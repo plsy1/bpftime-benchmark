@@ -263,6 +263,11 @@ uint64_t bpftime_get_current_pid_tgid(uint64_t, uint64_t, uint64_t, uint64_t,
 
 namespace
 {
+// Read the paper diagnostic switches and create the counters at load time, in the
+// process the agent is preloaded into (nginx's master), before workers are forked
+// with a cleared environment.
+const bool paper_diag_loaded = (bpftime::paper_diag::flags(),
+				bpftime::paper_diag::counters(), true);
 // Paper diagnostic: cached uid/gid, filled lazily, cleared in fork children.
 std::atomic<uint64_t> paper_diag_uidgid_cache{ UINT64_MAX };
 const int paper_diag_uidgid_atfork = pthread_atfork(nullptr, nullptr, [] {
