@@ -4,6 +4,8 @@
  * All rights reserved.
  */
 #if __linux__
+#include "bpftime_paper_diag.hpp"
+#include <pthread.h>
 #include "linux/perf_event.h"
 #elif __APPLE__
 #include "bpftime_epoll.h"
@@ -143,6 +145,14 @@ constexpr size_t software_perf_event_reclaim_shard_threshold = 64;
 thread_local std::unordered_map<const software_perf_event_data *,
 				software_perf_event_shard_cache_entry>
 	software_perf_event_shard_cache;
+
+// Paper diagnostic: per-thread producer identity, cleared in fork children.
+thread_local int paper_diag_pid = -1;
+thread_local int64_t paper_diag_tid = -1;
+const int paper_diag_identity_atfork = pthread_atfork(nullptr, nullptr, [] {
+	paper_diag_pid = -1;
+	paper_diag_tid = -1;
+});
 } // namespace
 
 bpf_perf_event_handler::bpf_perf_event_handler(
@@ -490,8 +500,25 @@ software_perf_event_data::~software_perf_event_data()
 
 software_perf_event_shard &software_perf_event_data::get_current_thread_shard()
 {
-	const int pid = getpid();
-	const int64_t tid = current_thread_id();
+	int pid;
+	int64_t tid;
+	if (bpftime::paper_diag::flags().cache_pidtid &&
+	    paper_diag_identity_atfork == 0) {
+		if (paper_diag_pid == -1) {
+			paper_diag_pid = getpid();
+			paper_diag_tid = current_thread_id();
+			bpftime::paper_diag::counters().pidtid_fill.fetch_add(
+				1, std::memory_order_relaxed);
+		} else {
+			bpftime::paper_diag::counters().pidtid_hit.fetch_add(
+				1, std::memory_order_relaxed);
+		}
+		pid = paper_diag_pid;
+		tid = paper_diag_tid;
+	} else {
+		pid = getpid();
+		tid = current_thread_id();
+	}
 	uint64_t current_buffer_generation =
 		READ_ONCE_U64(producer_buffer_generation);
 	if (auto itr = software_perf_event_shard_cache.find(this);

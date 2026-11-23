@@ -3,6 +3,9 @@
  * Copyright (c) 2022, eunomia-bpf org
  * All rights reserved.
  */
+#include "bpftime_paper_diag.hpp"
+#include <atomic>
+#include <pthread.h>
 #include "bpf_attach_ctx.hpp"
 #if BPFTIME_HAVE_TRAP_UPROBE_ATTACH
 #include "trap_uprobe_attach_impl.hpp"
@@ -258,9 +261,34 @@ uint64_t bpftime_get_current_pid_tgid(uint64_t, uint64_t, uint64_t, uint64_t,
 	return ((uint64_t)bpftime_cached_tgid << 32) | bpftime_cached_tid;
 }
 
+namespace
+{
+// Paper diagnostic: cached uid/gid, filled lazily, cleared in fork children.
+std::atomic<uint64_t> paper_diag_uidgid_cache{ UINT64_MAX };
+const int paper_diag_uidgid_atfork = pthread_atfork(nullptr, nullptr, [] {
+	paper_diag_uidgid_cache.store(UINT64_MAX, std::memory_order_relaxed);
+});
+} // namespace
+
 uint64_t bpf_get_current_uid_gid(uint64_t, uint64_t, uint64_t, uint64_t,
 				 uint64_t)
 {
+	if (unlikely(bpftime::paper_diag::flags().cache_uidgid) &&
+	    paper_diag_uidgid_atfork == 0) {
+		uint64_t v = paper_diag_uidgid_cache.load(
+			std::memory_order_relaxed);
+		if (v != UINT64_MAX) {
+			bpftime::paper_diag::counters().uidgid_hit.fetch_add(
+				1, std::memory_order_relaxed);
+			return v;
+		}
+		v = (static_cast<uint64_t>(getgid()) << 32) |
+		    static_cast<uint32_t>(getuid());
+		paper_diag_uidgid_cache.store(v, std::memory_order_relaxed);
+		bpftime::paper_diag::counters().uidgid_fill.fetch_add(
+			1, std::memory_order_relaxed);
+		return v;
+	}
 	// Credentials can change after startup, so query them on every call.
 	return (static_cast<uint64_t>(getgid()) << 32) |
 	       static_cast<uint32_t>(getuid());
@@ -487,6 +515,13 @@ uint64_t bpf_ringbuf_discard(uint64_t data, uint64_t flags, uint64_t, uint64_t,
 uint64_t bpf_perf_event_output(uint64_t ctx, uint64_t map, uint64_t flags,
 			       uint64_t data, uint64_t size)
 {
+	const auto &paper_flags = bpftime::paper_diag::flags();
+	if (unlikely(paper_flags.noop_output)) {
+		bpftime::paper_diag::counters().noop_output.fetch_add(
+			1, std::memory_order_relaxed);
+		return 0;
+	}
+	const bool paper_pin = !paper_flags.no_pin;
 	int32_t current_cpu = my_sched_getcpu();
 	if (unlikely(current_cpu == -1)) {
 		SPDLOG_ERROR(
@@ -496,13 +531,18 @@ uint64_t bpf_perf_event_output(uint64_t ctx, uint64_t map, uint64_t flags,
 	cpu_set_t mask, orig;
 	CPU_ZERO(&mask);
 	CPU_SET(current_cpu, &mask);
-	if (sched_getaffinity(0, sizeof(orig), &orig) < 0)
-		return (uint64_t)-1;
-	// Bind to the current cpu
-	if (sched_setaffinity(0, sizeof(mask), &mask) < 0) {
-		SPDLOG_ERROR("Failed to set cpu affinity: {}", errno);
-		errno = EINVAL;
-		return (uint64_t)(-1);
+	if (likely(paper_pin)) {
+		if (sched_getaffinity(0, sizeof(orig), &orig) < 0)
+			return (uint64_t)-1;
+		// Bind to the current cpu
+		if (sched_setaffinity(0, sizeof(mask), &mask) < 0) {
+			SPDLOG_ERROR("Failed to set cpu affinity: {}", errno);
+			errno = EINVAL;
+			return (uint64_t)(-1);
+		}
+	} else {
+		bpftime::paper_diag::counters().no_pin.fetch_add(
+			1, std::memory_order_relaxed);
 	}
 	int fd = (int)map;
 	// Check map type. userspace perf event array, or shared perf event
@@ -546,7 +586,8 @@ uint64_t bpf_perf_event_output(uint64_t ctx, uint64_t map, uint64_t flags,
 restore_affinity:
 	// Cleanup must not overwrite an error from the output operation.
 	const int saved_errno = errno;
-	if (sched_setaffinity(0, sizeof(orig), &orig) < 0 && ret >= 0)
+	if (likely(paper_pin) &&
+	    sched_setaffinity(0, sizeof(orig), &orig) < 0 && ret >= 0)
 		return (uint64_t)-1;
 	errno = saved_errno;
 	return (uint64_t)ret;
