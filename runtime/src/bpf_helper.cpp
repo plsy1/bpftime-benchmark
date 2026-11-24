@@ -66,6 +66,7 @@
 #include <utility>
 #include <bpftime_shm_internal.hpp>
 #include "producer_identity.hpp"
+#include <sys/prctl.h>
 #include <chrono>
 #include <thread>
 
@@ -845,6 +846,19 @@ const int current_comm_atfork_status =
 uint64_t bpftime_get_current_comm(uint64_t buf, uint64_t size, uint64_t,
 				  uint64_t, uint64_t)
 {
+	if (unlikely(bpftime::bpftime_diag_exact)) {
+		// Paper diag: the thread's comm, as the kernel helper returns it
+		// (TASK_COMM_LEN 16, NUL-padded), one prctl per call.
+		char comm[16] = {};
+		if (prctl(PR_GET_NAME, comm, 0, 0, 0) != 0)
+			return (uint64_t)-1;
+		size_t n = size < sizeof(comm) ? (size_t)size : sizeof(comm);
+		memset((void *)(uintptr_t)buf, 0, (size_t)size);
+		memcpy((void *)(uintptr_t)buf, comm, n);
+		if (n)
+			((char *)(uintptr_t)buf)[n - 1] = 0;
+		return 0;
+	}
 #if __linux__
 	// If the fork handler could not be registered, a forked child might keep
 	// an in-progress once word, so bypass the cache and resolve every call
