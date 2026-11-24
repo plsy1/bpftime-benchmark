@@ -763,6 +763,8 @@ __thread thread_credentials thread_credential_cache;
 uint64_t bpf_get_current_uid_gid(uint64_t, uint64_t, uint64_t, uint64_t,
 				 uint64_t)
 {
+	if (bpftime::bpftime_diag_exact)
+		return query_credentials();
 	if (__builtin_expect(bpftime_kernel_notify_active, 0))
 		return notified_uid_gid();
 	if (!credential_cache_enabled.load(std::memory_order_acquire))

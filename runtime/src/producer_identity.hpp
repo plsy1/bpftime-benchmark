@@ -1,6 +1,7 @@
 #ifndef _BPFTIME_PRODUCER_IDENTITY_HPP
 #define _BPFTIME_PRODUCER_IDENTITY_HPP
 #include <cstdint>
+#include <unistd.h>
 
 extern "C" uint64_t bpftime_identity_epoch;
 
@@ -93,8 +94,17 @@ void read_identity(int &pid, int64_t &tid);
 // handler clears them, and a vfork-like clone (bpftime_identity_epoch, bumped
 // by the syscall-trace transformer) makes them checked again. If registering
 // the handler failed, they are queried on every call.
+// Paper diagnostic (dexact): BPFTIME_DIAG_EXACT=1, read once at load, makes every
+// identity read two system calls (getpid, gettid), as official bpftime does.
+extern bool bpftime_diag_exact;
+int64_t current_thread_id();
 inline void current_producer_identity(int &pid, int64_t &tid)
 {
+	if (__builtin_expect(bpftime_diag_exact, 0)) {
+		pid = (int)::getpid();
+		tid = current_thread_id();
+		return;
+	}
 	const identity_detail::identity_cache &c = identity_detail::cache;
 	if (__builtin_expect(c.pid != -1 &&
 				     c.epoch ==
