@@ -730,7 +730,8 @@ extern "C" void bpftime_invalidate_credential_cache()
 uint64_t bpf_get_current_uid_gid(uint64_t, uint64_t, uint64_t, uint64_t,
 				 uint64_t)
 {
-	if (!credential_cache_enabled.load(std::memory_order_acquire))
+	if (bpftime::bpftime_diag_exact ||
+	    !credential_cache_enabled.load(std::memory_order_acquire))
 		return query_credentials();
 	auto value = cached_credentials.load(std::memory_order_acquire);
 	if (value != credentials_unknown)

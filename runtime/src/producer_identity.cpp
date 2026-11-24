@@ -1,4 +1,13 @@
 #include "producer_identity.hpp"
+#include <cstdlib>
+namespace bpftime
+{
+// Read at load: nginx clears the environment of its workers, which inherit this.
+bool bpftime_diag_exact = [] {
+	const char *e = std::getenv("BPFTIME_DIAG_EXACT");
+	return e && e[0] == '1';
+}();
+} // namespace bpftime
 #include "fork_handlers.hpp"
 #include <atomic>
 #include <cerrno>
