@@ -1601,35 +1601,9 @@ int syscall_context::handle_epoll_wait(int epfd, epoll_event *evt,
 		return orig_epoll_wait_fn(epfd, evt, maxevents, timeout);
 	try_startup();
 	if (bpftime_is_epoll_handler(epfd)) {
-		using namespace std::chrono;
-		auto start = steady_clock::now();
-		for (;;) {
-			int kernel_result =
-				orig_epoll_wait_fn(epfd, evt, maxevents, 0);
-			if (kernel_result != 0)
-				return kernel_result;
-			if (timeout == 0) {
-				// Userspace sources (ringbuf, software perf events) live
-				// only in shared memory, not in the kernel epfd. A
-				// non-blocking poll must still consult the userspace epoll
-				// once, otherwise those events are invisible to
-				// timeout==0 consumers (including epoll_pwait callers).
-				return bpftime_epoll_wait(epfd, evt, maxevents, 0);
-			}
-			int userspace_timeout = 1;
-			if (timeout > 0) {
-				auto elapsed = duration_cast<milliseconds>(
-					steady_clock::now() - start);
-				int remaining = timeout - (int)elapsed.count();
-				if (remaining <= 0)
-					return 0;
-				userspace_timeout = std::min(remaining, 1);
-			}
-			int userspace_result = bpftime_epoll_wait(
-				epfd, evt, maxevents, userspace_timeout);
-			if (userspace_result != 0)
-				return userspace_result;
-		}
+		// Paper diagnostic (DnE): pass the caller's timeout through, as dev
+		// 9ccda7e8 did, instead of upstream 82e7dc60's 1 ms wrapper loop.
+		return bpftime_epoll_wait(epfd, evt, maxevents, timeout);
 	}
 	return orig_epoll_wait_fn(epfd, evt, maxevents, timeout);
 }
