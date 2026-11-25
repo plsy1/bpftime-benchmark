@@ -1583,11 +1583,10 @@ bool bpftime_resolve_array_cpu_query_v1(void *registered_helper,
 	*hooks = {};
 	if (registered_helper != reinterpret_cast<void *>(bpftime_get_smp_processor_id))
 		return false; // A matching name alone must never bypass a custom helper.
-#if __linux__
-	hooks->read_cpu = ::sched_getcpu;
-#else
+	// Ladder build Dn730f: with the #730 per-CPU exec lock restored, the inlined lookup must use the CPU the
+	// lock was taken on (current_bpf_cpu), as the helper path does; ::sched_getcpu can name another CPU after
+	// a migration (x86 E4-20261125: Dn730 lost 1-54 updates per run in b1).
 	hooks->read_cpu = my_sched_getcpu;
-#endif
 	hooks->on_error = cpu_query_error;
 	return true;
 }
