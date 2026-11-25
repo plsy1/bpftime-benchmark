@@ -18,6 +18,7 @@
 #include <unistd.h>
 #include <spdlog/fmt/bin_to_hex.h>
 #include <atomic>
+#include <mutex>
 #include <cerrno>
 #include <exception>
 #include <limits>
@@ -589,9 +590,31 @@ software_perf_event_data::~software_perf_event_data()
 	pthread_spin_destroy(&shard_lock);
 }
 
+// Paper diagnostic (OlL3x730P): the producer's pid without a system call per
+// sample. Read once per process; fork children read it again (atfork child
+// handler, registered on first use; a child forked before that starts at 0).
+static std::atomic<int> paper_pid{ 0 };
+static void paper_pid_in_child()
+{
+	paper_pid.store((int)getpid(), std::memory_order_relaxed);
+}
+static int paper_cached_pid()
+{
+	int pid = paper_pid.load(std::memory_order_relaxed);
+	if (pid == 0) {
+		static std::once_flag registered;
+		std::call_once(registered, [] {
+			pthread_atfork(nullptr, nullptr, paper_pid_in_child);
+		});
+		pid = (int)getpid();
+		paper_pid.store(pid, std::memory_order_relaxed);
+	}
+	return pid;
+}
+
 software_perf_event_shard &software_perf_event_data::get_current_thread_shard()
 {
-	const int pid = getpid();
+	const int pid = paper_cached_pid();
 	const int64_t tid = current_thread_id();
 	uint64_t current_buffer_generation =
 		READ_ONCE_U64(producer_buffer_generation);
