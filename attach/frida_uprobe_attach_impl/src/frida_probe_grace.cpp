@@ -1,4 +1,6 @@
 #include "frida_probe_grace.hpp"
+// Ladder build Dnngp: compile with the grace-period counters removed.
+#define BPFTIME_LADDER_NO_GRACE 1
 #include <algorithm>
 #include <cerrno>
 #include <linux/membarrier.h>
@@ -108,6 +110,13 @@ bool barrier_on_other_threads()
 // enter/leave are the exposed ones, Gum guards the listeners).
 reader *bpftime::attach::probe_grace::enter()
 {
+#ifdef BPFTIME_LADDER_NO_GRACE
+	// Ladder build Dnngp (P13 ablation): callbacks keep no grace-period
+	// counter (no TLS access, no stores). synchronize() then finds no reader,
+	// so a detach can free what a running callback uses: for measuring the
+	// counter's cost only.
+	return nullptr;
+#endif
 	reader *r = self_reader;
 	if (r == nullptr) [[unlikely]]
 		r = register_self();
@@ -127,6 +136,10 @@ reader *bpftime::attach::probe_grace::enter()
 
 void bpftime::attach::probe_grace::leave(reader *self)
 {
+#ifdef BPFTIME_LADDER_NO_GRACE
+	(void)self;
+	return;
+#endif
 	if (--self->depth != 0)
 		return;
 	const uint64_t c = self->count.load(std::memory_order_relaxed);
