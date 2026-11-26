@@ -3,6 +3,7 @@
 #include <atomic>
 #include <cerrno>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <ctime>
 #include <pthread.h>
@@ -17,6 +18,18 @@ extern "C" {
 // and no fork handler runs for it; identities cached before the bump are
 // checked again. Exported for the transformer (agent.version).
 __attribute__((visibility("default"))) uint64_t bpftime_identity_epoch = 0;
+
+// Dnext careful mode switch (see producer_identity.hpp). `used`: the agent's
+// vfork stub reads it from asm, which LTO does not see.
+__attribute__((used)) bool bpftime_careful_mode = [] {
+	const char *e = getenv("BPFTIME_CAREFUL");
+	return e != nullptr && e[0] == '1';
+}();
+// Careful mode: nonzero while this thread is inside posix_spawn, system,
+// popen or a CLONE_VFORK clone. The child shares this TLS, so a refill there
+// (a signal handler or a probe between the epoch bump and the clone) must not
+// cache the parent's identity or comm for it.
+__thread unsigned bpftime_careful_spawning = 0;
 }
 
 namespace bpftime
@@ -33,6 +46,15 @@ namespace
 int process_pid = getpid();
 // UINT64_MAX: not read yet.
 std::atomic<uint64_t> cached_producer_namespace{ UINT64_MAX };
+// Careful mode: this thread's TLS is shared with a clone (never reset), and
+// "cache nothing" when the careful interposers are not bound.
+__thread bool tls_shared = false;
+// Careful mode caches identities only after the agent found its interposers
+// bound (bpftime_identity_enable_cache); hosts without the agent never do.
+std::atomic<bool> identity_cache_disabled{ bpftime_careful_mode };
+// Process-wide in careful mode after a CLONE_NEWPID|CLONE_VM clone: parent
+// and child share the cache but live in different pid namespaces.
+std::atomic<bool> pid_namespace_cache_disabled{ false };
 const int producer_identity_atfork_status =
 	register_fork_handlers(nullptr, nullptr, [] {
 		process_pid = getpid();
@@ -129,7 +151,10 @@ bool is_thread_gone(int pid, int64_t tid)
 uint64_t producer_pid_namespace()
 {
 	uint64_t ns = cached_producer_namespace.load(std::memory_order_relaxed);
-	if (ns == UINT64_MAX || producer_identity_atfork_status != 0) {
+	if (ns == UINT64_MAX || producer_identity_atfork_status != 0 ||
+	    __builtin_expect(pid_namespace_cache_disabled.load(
+				     std::memory_order_relaxed),
+			     0)) {
 		ns = current_pid_namespace();
 		cached_producer_namespace.store(ns, std::memory_order_relaxed);
 	}
@@ -144,6 +169,12 @@ void identity_detail::read_identity(int &pid, int64_t &tid)
 	tid = current_thread_id();
 	if (producer_identity_atfork_status != 0)
 		return;
+	// Careful mode: nothing is cached in a TLS block shared with a clone,
+	// or when the interposers that keep the cache correct are not bound.
+	if (__builtin_expect(bpftime_careful_mode, 0) &&
+	    (tls_shared || bpftime_careful_spawning ||
+	     identity_cache_disabled.load(std::memory_order_relaxed)))
+		return;
 	// Another pid than the process's: a vfork child, whose ids are not
 	// this thread's. Cache only the thread's own.
 	if (pid == process_pid) {
@@ -153,4 +184,67 @@ void identity_detail::read_identity(int &pid, int64_t &tid)
 			__atomic_load_n(&bpftime_identity_epoch, __ATOMIC_RELAXED);
 	}
 }
+
 } // namespace bpftime
+
+using namespace bpftime;
+using namespace bpftime::identity_detail;
+
+extern "C" void bpftime_identity_bump_epoch(void)
+{
+	__atomic_fetch_add(&bpftime_identity_epoch, 1, __ATOMIC_SEQ_CST);
+}
+
+extern "C" void bpftime_perf_after_raw_fork_child(void);
+extern "C" void bpftime_helpers_after_raw_fork_child(void);
+
+extern "C" void bpftime_identity_after_raw_fork_child(void)
+{
+	process_pid = (int)syscall(SYS_getpid);
+	cache.pid = -1;
+	cache.tid = -1;
+	bpftime_careful_spawning = 0;
+	cached_producer_namespace.store(UINT64_MAX, std::memory_order_relaxed);
+	// What the other fork child handlers reset that a raw child needs:
+	// perf shard cache, probe_read/write target pid, host NSpid cache.
+	bpftime_perf_after_raw_fork_child();
+	bpftime_helpers_after_raw_fork_child();
+}
+
+extern "C" void bpftime_identity_mark_tls_shared(void)
+{
+	tls_shared = true;
+	cache.pid = -1;
+	cache.tid = -1;
+}
+
+extern "C" bool bpftime_identity_tls_shared(void)
+{
+	return tls_shared;
+}
+
+extern "C" void bpftime_identity_disable_pid_namespace_cache(void)
+{
+	pid_namespace_cache_disabled.store(true, std::memory_order_relaxed);
+	cached_producer_namespace.store(UINT64_MAX, std::memory_order_relaxed);
+}
+
+extern "C" void bpftime_identity_disable_cache(void)
+{
+	identity_cache_disabled.store(true, std::memory_order_relaxed);
+	bpftime_identity_bump_epoch();
+}
+
+extern "C" void bpftime_identity_enable_cache(void)
+{
+	identity_cache_disabled.store(false, std::memory_order_relaxed);
+	bpftime_identity_bump_epoch();
+}
+
+extern "C" bool bpftime_identity_in_own_process(void)
+{
+	int pid;
+	int64_t tid;
+	current_producer_identity(pid, tid);
+	return pid == process_pid;
+}

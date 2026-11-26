@@ -898,6 +898,8 @@ extern "C" void **__cudaRegisterFatBinary(void *fatbin)
 }
 #endif
 extern "C" bool bpftime_agent_setup_credential_cache();
+extern "C" bool bpftime_agent_setup_careful();
+extern "C" bool bpftime_careful_mode;
 
 static void bpftime_agent_main_impl(const gchar *data,
 				    gboolean *stay_resident)
@@ -908,6 +910,13 @@ static void bpftime_agent_main_impl(const gchar *data,
 		bpftime_agent_setup_credential_cache();
 	SPDLOG_DEBUG("Credential cache for bpf_get_current_uid_gid: {}",
 		     credential_cache_enabled ? "enabled" : "disabled");
+	// Dnext careful mode (BPFTIME_CAREFUL=1): its caches need its
+	// interposers bound; off, they only forward to libc.
+	static const bool careful_bound = bpftime_agent_setup_careful();
+	if (bpftime_careful_mode)
+		SPDLOG_INFO("Careful mode: interposers {}",
+			    careful_bound ? "bound, caches on" :
+					    "not bound, no identity/comm cache");
 	bool force_reinit = false;
 	bool recorded_alive_pid = false;
 	bool ctx_constructed = false;

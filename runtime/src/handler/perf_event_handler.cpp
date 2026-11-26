@@ -205,6 +205,12 @@ const int shard_cache_atfork_status = register_fork_handlers(
 	nullptr, nullptr, clear_software_perf_event_shard_cache);
 } // namespace
 
+// Dnext careful mode: the child of a raw _Fork, which runs no fork handlers.
+extern "C" void bpftime_perf_after_raw_fork_child(void)
+{
+	clear_software_perf_event_shard_cache();
+}
+
 #if defined(BPFTIME_UNIT_TESTING)
 size_t cached_software_perf_event_shard_count()
 {

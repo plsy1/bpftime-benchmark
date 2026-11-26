@@ -66,6 +66,9 @@
 #include <utility>
 #include <bpftime_shm_internal.hpp>
 #include "producer_identity.hpp"
+#if __linux__
+#include <sys/prctl.h>
+#endif
 #include <chrono>
 #include <thread>
 
@@ -156,6 +159,7 @@ static const int probe_access_atfork_status = bpftime::register_fork_handlers(
 
 uint64_t bpftime_override_return(uint64_t ctx, uint64_t value);
 uint64_t bpftime_set_retval(uint64_t retval);
+void bpftime_helpers_after_raw_fork_child(void);
 
 } // extern "C"
 
@@ -737,6 +741,12 @@ uint64_t bpf_get_current_uid_gid(uint64_t, uint64_t, uint64_t, uint64_t,
 		return value;
 	auto generation = credential_generation.load(std::memory_order_acquire);
 	value = query_credentials();
+	// Careful mode: a vfork-like child shares this process's memory and
+	// may have other credentials (it called setuid before exec); it must
+	// not fill the parent's cache.
+	if (__builtin_expect(bpftime_careful_mode, 0) &&
+	    !bpftime_identity_in_own_process())
+		return value;
 	auto empty = credentials_unknown;
 	cached_credentials.compare_exchange_strong(empty, value,
 						   std::memory_order_acq_rel);
@@ -841,9 +851,102 @@ const int current_comm_atfork_status =
 } // namespace
 #endif
 
+// Dnext careful mode (N5a): the calling thread's comm, as the kernel helper
+// returns it (TASK_COMM_LEN 16, at most 15 characters, NUL-padded to size),
+// cached per thread. An entry is valid while its generation equals
+// careful_comm_epoch. The agent's prctl(PR_SET_NAME) and pthread_setname_np
+// interposers bracket every rename with rename_begin/rename_end: the entry
+// is not refilled in between (probes on the rename path, signal handlers),
+// and rename_end bumps the epoch, so a refill that read the name before the
+// rename ended is stale at once. Refills read the name with
+// prctl(PR_GET_NAME): no allocation, async-signal-safe. Nothing is cached
+// without bound interposers, in a TLS block shared with a clone, while the
+// thread spawns a TLS-sharing child, or in such a child (vfork-like: not
+// this process).
+#if __linux__
+namespace
+{
+struct careful_comm_entry {
+	char comm[16];
+	uint64_t gen; // 0: empty
+	unsigned renaming;
+};
+__thread careful_comm_entry careful_comm_tls;
+std::atomic<uint64_t> careful_comm_epoch{ 1 };
+std::atomic<bool> careful_comm_cache_enabled{ false };
+
+void careful_copy_comm(char *buf, uint64_t size, const char *comm)
+{
+	if (size == 0)
+		return;
+	const size_t n = size < 16 ? (size_t)size : 16;
+	memset(buf, 0, (size_t)size);
+	memcpy(buf, comm, n);
+	buf[n - 1] = '\0';
+}
+
+// Out of line and cold: the switch-off path of bpftime_get_current_comm stays
+// as it was.
+[[gnu::noinline, gnu::cold]] uint64_t careful_get_current_comm(uint64_t buf,
+							     uint64_t size)
+{
+	careful_comm_entry &e = careful_comm_tls;
+	const uint64_t epoch =
+		careful_comm_epoch.load(std::memory_order_acquire);
+	if (__builtin_expect(e.gen == epoch, 1)) {
+		careful_copy_comm((char *)(uintptr_t)buf, size, e.comm);
+		return 0;
+	}
+	char comm[16] = {};
+	if (prctl(PR_GET_NAME, comm, 0, 0, 0) != 0) {
+		if (size)
+			memset((void *)(uintptr_t)buf, 0, (size_t)size);
+		return (uint64_t)(int64_t)-EINVAL;
+	}
+	comm[15] = '\0';
+	if (careful_comm_cache_enabled.load(std::memory_order_relaxed) &&
+	    e.renaming == 0 && bpftime_careful_spawning == 0 &&
+	    !bpftime_identity_tls_shared() &&
+	    bpftime_identity_in_own_process()) {
+		memcpy(e.comm, comm, sizeof(e.comm));
+		// The epoch read before the name: a rename that ended after the
+		// read bumped it, so this entry is stale at once.
+		e.gen = epoch;
+	}
+	careful_copy_comm((char *)(uintptr_t)buf, size, comm);
+	return 0;
+}
+} // namespace
+
+extern "C" void bpftime_careful_comm_set_cache_enabled(bool enabled)
+{
+	careful_comm_epoch.fetch_add(1, std::memory_order_acq_rel);
+	careful_comm_cache_enabled.store(enabled, std::memory_order_release);
+}
+
+// Around a rename of this thread or (other) of another thread of this
+// process. Async-signal-safe.
+extern "C" void bpftime_careful_comm_rename_begin(void)
+{
+	careful_comm_tls.renaming++;
+	careful_comm_tls.gen = 0;
+}
+
+extern "C" void bpftime_careful_comm_rename_end(void)
+{
+	careful_comm_tls.gen = 0;
+	careful_comm_epoch.fetch_add(1, std::memory_order_acq_rel);
+	careful_comm_tls.renaming--;
+}
+#endif
+
 uint64_t bpftime_get_current_comm(uint64_t buf, uint64_t size, uint64_t,
 				  uint64_t, uint64_t)
 {
+#if __linux__
+	if (__builtin_expect(bpftime_careful_mode, 0))
+		return careful_get_current_comm(buf, size);
+#endif
 #if __linux__
 	// If the fork handler could not be registered, a forked child might keep
 	// an in-progress once word, so bypass the cache and resolve every call
@@ -2446,3 +2549,22 @@ std::map<int32_t, verifier::BpftimeHelperProrotype> get_ufunc_helper_protos()
 #endif
 
 } // namespace bpftime
+
+// Dnext careful mode: the child of a raw _Fork (or of a clone without
+// CLONE_VM) runs no fork handlers; reset what the handlers in this file
+// reset: the pid probe_read/probe_write target, the read-ahead window and the
+// host NSpid cache. Async-signal-safe.
+extern "C" void bpftime_helpers_after_raw_fork_child(void)
+{
+#if __linux__ && \
+	(defined(ENABLE_PROBE_READ_CHECK) || defined(ENABLE_PROBE_WRITE_CHECK))
+	probe_access_pid = (pid_t)syscall(SYS_getpid);
+#if defined(ENABLE_PROBE_READ_CHECK)
+	probe_read_ahead_invalidate();
+#endif
+#endif
+#if __linux__
+	host_procfs_state.store(-1, std::memory_order_relaxed);
+	host_identity_cache = { -1, -1, 0 };
+#endif
+}

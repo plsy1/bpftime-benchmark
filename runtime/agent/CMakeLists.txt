@@ -1,7 +1,12 @@
 add_library(bpftime-agent SHARED
   agent.cpp
   credential_hooks.cpp
+  careful_hooks.c
 )
+# careful_hooks.c holds a top-level asm stub that references C symbols; keep it
+# out of LTO so those references are seen by the linker (the symbols are also
+# marked `used`).
+set_source_files_properties(careful_hooks.c PROPERTIES COMPILE_OPTIONS -fno-lto)
 
 set(AGENT_DEPS spdlog::spdlog)
 if(BPFTIME_ENABLE_FRIDA)

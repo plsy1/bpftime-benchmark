@@ -12,8 +12,22 @@
 #include <dlfcn.h>
 #include <sys/types.h>
 
+// Dnext careful mode (careful_hooks.c): a vfork-like child that changes its
+// credentials shares the process-wide cache with its parent; turn the cache
+// off for good rather than let either side cache the other's ids.
+extern "C" bool bpftime_careful_mode;
+extern "C" bool bpftime_identity_in_own_process(void);
+
 namespace
 {
+inline void credentials_changed()
+{
+	if (__builtin_expect(bpftime_careful_mode, 0) &&
+	    !bpftime_identity_in_own_process())
+		bpftime_set_credential_cache_enabled(false);
+	bpftime_invalidate_credential_cache();
+}
+
 template <class F> F real_function(std::atomic<void *> &slot, const char *name)
 {
 	auto fn = slot.load(std::memory_order_acquire);
@@ -39,7 +53,7 @@ template <class F> F real_function(std::atomic<void *> &slot, const char *name)
 			ret = fn args;                                         \
 		else                                                           \
 			errno = ENOSYS;                                        \
-		bpftime_invalidate_credential_cache();                         \
+		credentials_changed();                                         \
 		return ret;                                                    \
 	}                                                                      \
 	extern "C" __attribute__((visibility("default"),                       \
