@@ -73,6 +73,10 @@ set(sources
   src/platform_utils.cpp
   src/fork_handlers.cpp
   src/producer_identity.cpp
+  # Dview read side: raw bpf(2) only, so it stays out of the
+  # BPFTIME_BUILD_WITH_LIBBPF list below and every build has it (one binary
+  # for all spike legs; the view is switched by BPFTIME_VIEW at run time).
+  src/kernel_view.cpp
 
   src/bpf_map/userspace/array_map.cpp
   src/bpf_map/array_map_binding.cpp

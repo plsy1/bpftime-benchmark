@@ -900,6 +900,10 @@ extern "C" void **__cudaRegisterFatBinary(void *fatbin)
 extern "C" bool bpftime_agent_setup_credential_cache();
 extern "C" bool bpftime_agent_setup_careful();
 extern "C" bool bpftime_careful_mode;
+// Dview (runtime/src/kernel_view.hpp).
+extern "C" bool bpftime_view_setup();
+extern "C" const char *bpftime_view_status();
+extern "C" bool bpftime_view_mode;
 
 static void bpftime_agent_main_impl(const gchar *data,
 				    gboolean *stay_resident)
@@ -917,6 +921,20 @@ static void bpftime_agent_main_impl(const gchar *data,
 		SPDLOG_INFO("Careful mode: interposers {}",
 			    careful_bound ? "bound, caches on" :
 					    "not bound, no identity/comm cache");
+	// Dview (BPFTIME_VIEW=1): map the kernel thread view before any probe
+	// is attached, so that no helper call races with the publication
+	// (raw bpf(2), no libbpf). Once per process image; a failure only
+	// leaves the helpers on their paths. "View: mapped" is what the
+	// harness looks for.
+	static const bool view_ok = bpftime_view_setup();
+	if (bpftime_view_mode) {
+		SPDLOG_INFO("View: {}", bpftime_view_status());
+		// The view is keyed by the cached (pid, tid); without the
+		// careful interposers bound that key is the plain cache, which
+		// a vfork-like child or a raw clone can make another thread's.
+		if (view_ok && !(bpftime_careful_mode && careful_bound))
+			SPDLOG_WARN("View: key from non-careful identity cache");
+	}
 	bool force_reinit = false;
 	bool recorded_alive_pid = false;
 	bool ctx_constructed = false;

@@ -143,6 +143,12 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     target_sources(bpftime_runtime_tests PRIVATE
         test_get_current_uid_gid.cpp
         test_get_current_comm.cpp
+        # Dview read side. In this target, not a separate one: it needs the
+        # --wrap=getuid/getgid of this link (the fallback goes through
+        # them) and the same runtime link set; every case publishes its fake
+        # view through a scoped guard and withdraws it before returning, so
+        # the other cases never see a view.
+        test_kernel_view.cpp
         ${CMAKE_SOURCE_DIR}/runtime/agent/credential_hooks.cpp)
     target_link_options(bpftime_runtime_tests PRIVATE
         -Wl,--wrap=getuid -Wl,--wrap=getgid -Wl,--wrap=sched_getcpu

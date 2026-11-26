@@ -66,6 +66,7 @@
 #include <utility>
 #include <bpftime_shm_internal.hpp>
 #include "producer_identity.hpp"
+#include "kernel_view.hpp"
 #if __linux__
 #include <sys/prctl.h>
 #endif
@@ -717,6 +718,31 @@ uint64_t query_credentials()
 	return (static_cast<uint64_t>(getgid()) << 32) |
 	       static_cast<uint32_t>(getuid());
 }
+
+// Dview (kernel_view.hpp): the calling thread's kuid/kgid from the kernel
+// view, keyed by the cached thread identity. A miss queries exactly and
+// never uses or fills the process-wide cache: that cache is what raw
+// setresuid in one thread defeats (it changes only that thread, and the
+// interposers never see it). Out of line, so that the view-off path of
+// bpf_get_current_uid_gid is one load and a branch.
+//
+// Semantics: the view holds cred->uid.val/gid.val, the init user namespace
+// ids, as the kernel helper returns; getuid() on a miss returns the ids of
+// the caller's user namespace. The two agree in the init user namespace
+// (E5, nginx).
+[[gnu::noinline]] uint64_t view_get_current_uid_gid()
+{
+	int pid;
+	int64_t tid;
+	bpftime::current_producer_identity(pid, tid);
+	uint32_t uid, gid;
+	bpftime_view_count_read();
+	if (bpftime_view_read((uint32_t)tid, (uint32_t)pid,
+			      TV_F_IDS | TV_F_CREDS, &uid, &gid, nullptr))
+		return (static_cast<uint64_t>(gid) << 32) | uid;
+	bpftime_view_count_miss();
+	return query_credentials();
+}
 } // namespace
 
 extern "C" void bpftime_set_credential_cache_enabled(bool enabled)
@@ -734,6 +760,11 @@ extern "C" void bpftime_invalidate_credential_cache()
 uint64_t bpf_get_current_uid_gid(uint64_t, uint64_t, uint64_t, uint64_t,
 				 uint64_t)
 {
+	// Before the credential cache: with a view, the cache is not used.
+	if (__builtin_expect(__atomic_load_n(&bpftime_view_slots,
+					     __ATOMIC_RELAXED) != nullptr,
+			     0))
+		return view_get_current_uid_gid();
 	if (!credential_cache_enabled.load(std::memory_order_acquire))
 		return query_credentials();
 	auto value = cached_credentials.load(std::memory_order_acquire);
@@ -885,6 +916,53 @@ void careful_copy_comm(char *buf, uint64_t size, const char *comm)
 	buf[n - 1] = '\0';
 }
 
+// The calling thread's comm, read now (prctl(PR_GET_NAME): no allocation,
+// async-signal-safe), as the kernel helper returns it. false: prctl failed.
+bool read_thread_comm(char comm[16])
+{
+	memset(comm, 0, 16);
+	if (prctl(PR_GET_NAME, comm, 0, 0, 0) != 0)
+		return false;
+	comm[15] = '\0';
+	return true;
+}
+
+// The exact comm path without any cache: the careful mode refill path,
+// minus the fill. On failure the buffer is zeroed and -EINVAL returned, as
+// careful_get_current_comm does.
+uint64_t read_comm_exact(uint64_t buf, uint64_t size)
+{
+	char comm[16];
+	if (!read_thread_comm(comm)) {
+		if (size)
+			memset((void *)(uintptr_t)buf, 0, (size_t)size);
+		return (uint64_t)(int64_t)-EINVAL;
+	}
+	careful_copy_comm((char *)(uintptr_t)buf, size, comm);
+	return 0;
+}
+
+// Dview (kernel_view.hpp): the calling thread's comm from the kernel view,
+// which also sees renames the careful interposers do not (raw prctl, writes
+// to /proc/<pid>/task/<tid>/comm by this or another thread). A miss reads
+// the name exactly and caches nothing. Out of line: the view-off path of
+// bpftime_get_current_comm stays one load and a branch.
+[[gnu::noinline]] uint64_t view_get_current_comm(uint64_t buf, uint64_t size)
+{
+	int pid;
+	int64_t tid;
+	bpftime::current_producer_identity(pid, tid);
+	char comm[16];
+	bpftime_view_count_read();
+	if (bpftime_view_read((uint32_t)tid, (uint32_t)pid,
+			      TV_F_IDS | TV_F_COMM, nullptr, nullptr, comm)) {
+		careful_copy_comm((char *)(uintptr_t)buf, size, comm);
+		return 0;
+	}
+	bpftime_view_count_miss();
+	return read_comm_exact(buf, size);
+}
+
 // Out of line and cold: the switch-off path of bpftime_get_current_comm stays
 // as it was.
 [[gnu::noinline, gnu::cold]] uint64_t careful_get_current_comm(uint64_t buf,
@@ -897,13 +975,12 @@ void careful_copy_comm(char *buf, uint64_t size, const char *comm)
 		careful_copy_comm((char *)(uintptr_t)buf, size, e.comm);
 		return 0;
 	}
-	char comm[16] = {};
-	if (prctl(PR_GET_NAME, comm, 0, 0, 0) != 0) {
+	char comm[16];
+	if (!read_thread_comm(comm)) {
 		if (size)
 			memset((void *)(uintptr_t)buf, 0, (size_t)size);
 		return (uint64_t)(int64_t)-EINVAL;
 	}
-	comm[15] = '\0';
 	if (careful_comm_cache_enabled.load(std::memory_order_relaxed) &&
 	    e.renaming == 0 && bpftime_careful_spawning == 0 &&
 	    !bpftime_identity_tls_shared() &&
@@ -944,6 +1021,12 @@ uint64_t bpftime_get_current_comm(uint64_t buf, uint64_t size, uint64_t,
 				  uint64_t, uint64_t)
 {
 #if __linux__
+	// The view first: it answers for the careful mode too (exactly, where
+	// the careful cache misses renames it cannot see).
+	if (__builtin_expect(__atomic_load_n(&bpftime_view_slots,
+					     __ATOMIC_RELAXED) != nullptr,
+			     0))
+		return view_get_current_comm(buf, size);
 	if (__builtin_expect(bpftime_careful_mode, 0))
 		return careful_get_current_comm(buf, size);
 #endif
