@@ -1,0 +1,296 @@
+{
+ "summary": "Today's GPU record path (prototype worktree /home/jetson/src/bpftime-proto-70f7, branch proto/map-model-70f7bc1f, HEAD 004216068), traced end to end from source only. Nothing was built or run. A GPU probe's bpf_perf_event_output is a call into the trampoline's _bpf_helper_ext_0025 in the same module. The routing pass does not touch that call. The helper computes a grid-linear thread index. A thread at or past map_info.max_thread_count returns 1 with nothing counted. Otherwise the helper picks that thread's fixed ring in a single grid-sized array: thread_count x (24 + max_entries x (8 + value_size)) bytes in the shared segment. The agent registers the whole segment with cuMemHostRegister. There is no budget and no hardware bound. The writer takes a per-thread busy word with a CAS try-lock, writes the size word and the data byte by byte to host-mapped memory, issues membar.sys and publishes tail. A record that is oversize, a ring that is full, or a writer collision increments one uint32 'dropped' per thread with no reason breakdown. The host side has four steps. (1) The syscall server sizes the map from BPFTIME_MAP_GPU_THREAD_COUNT, default 1024, halving it on bad_alloc with only a WARN. (2) The agent copies thread_count and the device pointer into each patched module's __constant__ map_info once. (3) Each poll walks every thread header, whether or not that thread wrote. (4) The tool, through a dlsym-ed bpftime-only function, gets (data, size) callbacks in thread-major order with no thread index, sequence number or drop count. Drops appear only as a server log line, and both examples stop without a final poll. The comparison tree (/home/jetson/src/bpftime at b9fee864b, with local edits unrelated to records) has the pre-fix protocol. It has a dirty flag and no busy word, no drop count and no fences, and it publishes tail before writing the record. Its drain takes one record per thread per poll, always returns 0, and aborts the poll at the first dirty thread. Thread-count sizing, halving, getGlobalThreadId and the mapping code are identical in both trees.",
+ "facts": [
+  {
+   "claim": "Helper 25's contract as documented in the prototype: return 0 = written, 1 = map or thread outside the ringbuf, 2 = thread's records full or another thread writing them, 3 = record larger than value_size; only 2 and 3 count in `dropped`.",
+   "evidence": "attach/nv_attach_impl/trampoline/default_trampoline.cu:524-531 (comment and signature `_bpf_helper_ext_0025(uint64_t ctx, uint64_t map, uint64_t flags, uint64_t data, uint64_t data_size)`, `extern \"C\" __noinline__ __device__`)",
+   "kind": "read"
+  },
+  {
+   "claim": "Map check: `map_info[map]` is indexed by the map argument with no bounds check against the 1024-entry constant array; a non-1527 map prints \"Calling bpf_perf_event_output on unsupported map!\" (no newline, no once-guard, so every calling thread prints) and returns 1, uncounted.",
+   "evidence": "default_trampoline.cu:114 (`__constant__ MapBasicInfo map_info[1024]`), :533-537; contrast the once-per-module guard warn_outside_map :206-215 used by array maps only",
+   "kind": "read"
+  },
+  {
+   "claim": "Silent loss: `tid = getGlobalThreadId(); if (tid >= map_info.max_thread_count) return 1;` with no counter, no message, nothing visible to the host.",
+   "evidence": "default_trampoline.cu:538-543; PTX trampoline_ptx.h:2020-2023 (`ld.const.u64 %rd38,[%rd23+32]; setp.ge.u64 %p2,%rd1,%rd38; mov.u64 %rd82,1`)",
+   "kind": "read"
+  },
+  {
+   "claim": "getGlobalThreadId: int x = blockIdx.x*blockDim.x+threadIdx.x (same for y, z), width = gridDim.x*blockDim.x, height = gridDim.y*blockDim.y, returns (uint64)z*width*height + y*width + x. This is a launch-linear index (x fastest), so ring identity depends on the grid, not on the hardware slot. In helper 25's PTX it is inlined; y*width is a 32-bit `mul.lo.s32` while width*height is `mul.wide.s32`.",
+   "evidence": "default_trampoline.cu:194-202; trampoline_ptx.h:1995-2019 (thread-id arithmetic inside _bpf_helper_ext_0025, no call), :2013 `mul.wide.s32 %rd30,%r27,%r25`, :2015 `mul.lo.s32 %r28,%r19,%r25`",
+   "kind": "read"
+  },
+  {
+   "claim": "y*width can overflow 32 bits in grids where (y extent) x (x extent) reaches 2^31 threads. This is not reachable on typical 1D launches.",
+   "evidence": "trampoline_ptx.h:2015 (32-bit multiply before cvt.s64.s32)",
+   "kind": "inferred"
+  },
+  {
+   "claim": "Per-thread layout: thread tid's header is at extra_buffer + tid*(sizeof(gpu_ringbuf_header) + max_entries*(8+value_size)). Header = {u64 head (host writes), u64 tail (GPU writes), int busy, uint32 dropped}, 24 bytes, static_asserted. Records = max_entries x {u64 size; char data[value_size]}, written at (tail % max_entries).",
+   "evidence": "default_trampoline.cu:544-548, 572-573; attach/nv_attach_impl/trampoline/gpu_helper_protocol.h:86-103",
+   "kind": "read"
+  },
+  {
+   "claim": "Order of checks: (1) data_size > value_size -> atomicAdd(&dropped,1), return 3 (before busy is taken); (2) atomicCAS(&busy,0,1)!=0 -> atomicAdd(&dropped,1), return 2 (a try-lock that never waits; comment: another kernel can run a thread with the same index); (3) fence_gpu, volatile read tail and head, if tail-head >= entries -> atomicAdd(&dropped,1), fence_gpu, atomicExch(&busy,0), return 2.",
+   "evidence": "default_trampoline.cu:550-553, 554-559, 560-568",
+   "kind": "read"
+  },
+  {
+   "claim": "Successful write: simple_memcpy of the 8-byte size, then simple_memcpy of (int)data_size bytes from the program's buffer. Then fence_system (membar.sys), volatile store tail+1, fence_gpu (membar.gl), atomicExch(&busy,0), return 0. simple_memcpy is a byte loop.",
+   "evidence": "default_trampoline.cu:574-584; simple_memcpy :188-192; fence_system = `membar.sys` :116-119, fence_gpu = `membar.gl` :120-123",
+   "kind": "read"
+  },
+  {
+   "claim": "In the shipped PTX each successful record costs these operations, all on host-registered memory: 1 atom.cas.b32, 2 ld.volatile.u64 (tail, head), 2 membar.gl, 1 membar.sys, 8 st.u8 for the size word, a byte-wise ld.u8/st.u8 loop unrolled by 4 for the data, 1 st.volatile.u64 (tail) and 1 atom.exch.b32.",
+   "evidence": "attach/nv_attach_impl/trampoline_ptx.h:2065, 2071, 2073-2074, 2118-2125, 2139-2171 (loops $L__BB7_15/$L__BB7_18), 2173, 2176, 2178, 2180",
+   "kind": "read"
+  },
+  {
+   "claim": "The `ctx` and `flags` arguments are never read. Return codes are positive (0/1/2/3), not the kernel's negative errno, so a program that tests `< 0` treats every loss as success.",
+   "evidence": "default_trampoline.cu:529-585 (no use of ctx or flags)",
+   "kind": "inferred"
+  },
+  {
+   "claim": "`dropped` is a single uint32 per thread for three reasons (full, busy collision, oversize), with no breakdown. It wraps at 2^32.",
+   "evidence": "gpu_helper_protocol.h:95-99 (`uint32_t dropped`); atomicAdd sites default_trampoline.cu:551, 557, 564",
+   "kind": "inferred"
+  },
+  {
+   "claim": "1527 has no case in check_map_attr (default: return 0), so max_entries, value_size and key_size are unchecked. With max_entries = 0, `tail - head >= 0` is always true and every call returns 2 and counts a drop, before any `%`. A value_size that is not a multiple of 8, combined with an odd max_entries, makes the per-thread stride non-8-aligned, so later threads' u64 volatile accesses and atomics would be misaligned.",
+   "evidence": "runtime/src/handler/map_handler.cpp:1125-1189 (no 1527 case, `default: return 0` at :1188-1189); default_trampoline.cu:546-548, 563; trampoline_ptx.h:2073 (`ld.volatile.u64 [%rd4+8]`)",
+   "kind": "inferred"
+  },
+  {
+   "claim": "How the call reaches the trampoline: the pass compiles the eBPF to PTX with llvmbpf (helper 25 registered as \"perf_event_output\"). The `.extern .func _bpf_helper_ext_NNNN` declarations are stripped. The patching path routes the module and then prepends the trampoline PTX (plus the probe switch), so helper 25 is a same-module `.func` call. The trampoline defines it as `.visible .func` without a PTX `.noinline` attribute.",
+   "evidence": "attach/nv_attach_impl/pass/ptxpass_core/src/core.cpp:240-241, 282 (extern-strip regex); attach/nv_attach_impl/nv_attach_impl.cpp:1242-1246; attach/nv_attach_impl/nv_attach_utils.cpp:26-29; trampoline_ptx.h:1973-1980",
+   "kind": "read"
+  },
+  {
+   "claim": "The routing pass leaves helper 25 calls untouched. route_function_body copies any call block whose helper id is outside 1-3 unchanged (no area argument added), and plan_by_value skips such blocks, so a helper 25 call does not block the by-value plan. guard_generic_atomics edits only probe functions (__probe_func__, __retprobe_func__, __memcapture__, bpf_main), not the trampoline's atomics.",
+   "evidence": "attach/nv_attach_impl/nv_thread_local_routing.cpp:1324-1328, 1098-1100, 54-59, 568",
+   "kind": "read"
+  },
+  {
+   "claim": "The exact PTX call shape (`call.uni (retval0), _bpf_helper_ext_0025, (param0..param4)`) is inferred from the shape of helper 1 calls. No patched module dump containing a helper 25 call site exists under bpftime-gpu-work.",
+   "evidence": "attach/nv_attach_impl/test/test_sum_map_routing.cpp:42 (helper 1 callseq shape); grep for a `_bpf_helper_ext_0025,` call line in bpftime-gpu-work/**/*.ptx: no match",
+   "kind": "inferred"
+  },
+  {
+   "claim": "Every probe function starts by loading __bpftime_probes_enabled and returns at once when it is 0 (the last detach writes 0). After detach no records are attempted, and none are counted.",
+   "evidence": "attach/nv_attach_impl/pass/ptxpass_core/src/core.cpp:196-224, 273; nv_attach_utils.cpp:21-24",
+   "kind": "read"
+  },
+  {
+   "claim": "Probe placements that emit records. kprobe entry inserts `call __probe_func__<kernel>` at the kernel body's start, or replaces calls of the stub `__bpftime_cuda__kernel_trace`, which allows arbitrary in-kernel points and multiple records per thread. kretprobe inserts the call before every ret/exit, keeping predicates. kprobe/__memcapture emits a probe before every matched ld/st.",
+   "evidence": "pass/ptxpass_kprobe_entry/main.cpp:39, 58-71, 95; pass/ptxpass_kretprobe/main.cpp:56-60; pass/ptxpass_kprobe_memcapture/main.cpp:32, 45",
+   "kind": "read"
+  },
+  {
+   "claim": "The GPU compile registers only helpers 1, 2, 3, 6, 14, 25 and 501-505, 507-511. There is no bpf_ringbuf_output/reserve/submit/discard on the GPU, and helper 25 is the only record helper. An unregistered helper fails with \"Ext func not found\", and generate_ptx's ExitOnError ends the process.",
+   "evidence": "pass/ptxpass_core/src/core.cpp:235-253; vm/llvm-jit/src/compiler_utils.cpp:366-369; vm/llvm-jit/src/llvm_jit_context.cpp:907, 938",
+   "kind": "read"
+  },
+  {
+   "claim": "Other GPU-to-CPU emitters are host calls. Helper 6 (trace_printk) copies fmt (up to 1000 B) and 3 args into the single CommSharedMem slot. Helper 501 (puts) copies up to 10000 B. The watcher serves them with bpftime_trace_printk and SPDLOG_INFO(\"eBPF: {}\") respectively. A host call costs about 10 us at any contention (2048 calls in about 20 ms).",
+   "evidence": "default_trampoline.cu:486-508, 587-602, host_call :147-187; runtime/src/attach/bpf_attach_ctx_cuda.cpp:171-181, 188-192; gpu_helper_protocol.h:45-52; CLAUDE.md:2306-2307",
+   "kind": "read"
+  },
+  {
+   "claim": "Per-thread arrays can only hold the last value per thread, not a stream. 1502/1512 lookup returns extra_buffer + idx*max_thread_count*value_size + tid*value_size (1512 adds membar.sys), and update copies plus membar.sys. A thread past max_thread_count gets NULL / E2BIG with one printf per module, uncounted. The CPU reads value_size x thread_count per key through bpf().",
+   "evidence": "default_trampoline.cu:219-230, 313-317, 326-332, 384-393, 407-417; map_handler.cpp:100-107",
+   "kind": "read"
+  },
+  {
+   "claim": "The model maps are not streams. 1530 lives in thread-local .local memory and the CPU sees no values. 1531 holds sharded u64 sums and 1532 per-thread u64 words in device memory, add-only (update returns -1), with the agent delivering copies to the CPU. 1533 is the device hash map.",
+   "evidence": "runtime/src/bpf_map/gpu/nv_gpu_model_maps.hpp:4-16; default_trampoline.cu:251-284, 379-383",
+   "kind": "read"
+  },
+  {
+   "claim": "Thread count source: get_thread_count reads BPFTIME_MAP_GPU_THREAD_COUNT with std::stoull (a non-numeric value throws), else attr.gpu_thread_count, whose default is 1024. It is read in the process that creates the map, the syscall server inside the tool.",
+   "evidence": "map_handler.cpp:1107-1117; runtime/include/bpftime_shm.hpp:43-46; runtime/unit-test/maps/test_gpu_map_without_ipc.cpp:56-63",
+   "kind": "read"
+  },
+  {
+   "claim": "1527 creation in the server, step by step. Mock is turned off. A CUDA context is created in the server with cuCtxCreate if none exists. The impl is constructed. On boost::interprocess::bad_alloc, thread_count = max(1, thread_count/2), retried; at 1 it rethrows. A WARN \"Clamped GPU ringbuf thread count from X to Y due to shared memory pressure\" follows, and mock is turned back on. Unlike 1512 and 1532, attr.gpu_thread_count is not updated for 1527.",
+   "evidence": "map_handler.cpp:1574-1620 (cuCtxCreate :1580, loop :1593-1611, WARN :1612-1616); compare 1512 :1622-1634 (`attr.gpu_thread_count = get_thread_count(attr)`)",
+   "kind": "read"
+  },
+  {
+   "claim": "BPFTIME_MAP_GPU_THREAD_COUNT=0 skips the construct loop entirely (`while (thread_count > 0)`). map_impl_ptr stays null and map_init returns 0.",
+   "evidence": "map_handler.cpp:1594, 1617-1619",
+   "kind": "inferred"
+  },
+  {
+   "claim": "Memory formula: entry_size = (value_size + 8) * max_entries + 24; data_buffer = entry_size * thread_count, a bytes_vec in the shared segment. An extra local_buffer of entry_size bytes is allocated and never used.",
+   "evidence": "runtime/src/bpf_map/gpu/nv_gpu_ringbuf_map.cpp:11-23 (local_buffer appears only at :17, :21 and nv_gpu_ringbuf_map.hpp:41)",
+   "kind": "read"
+  },
+  {
+   "claim": "The segment is 128 MB by default (BPFTIME_SHM_MEMORY_MB, 1..10240). Boost commits the whole segment at creation, and the agent prefaults every page before registering it, so the ring is resident memory.",
+   "evidence": "runtime/include/bpftime_config.hpp:86-87; runtime/src/bpftime_config.cpp:119-120; CLAUDE.md:1809; runtime/src/bpftime_shm_internal.cpp:1563-1571, 1610",
+   "kind": "read"
+  },
+  {
+   "claim": "Sizes of the example layouts. kernelretsnoop (value 1024 B, 16 entries): 16,536 B per thread, 16,932,864 B (16.1 MiB) at the default 1024 threads, about 8,116 threads max in 128 MiB if nothing else were in the segment, 203,194,368 B at the Orin's 12,288 resident threads, 6,349,824 B at 384 warp slots, and 69,357,830,144 B (64.6 GiB) at 4,194,304 threads. kernel_trace (value 56 B, 16 entries): 1,048 B per thread, 1,073,152 B at 1024 threads, 12,877,824 B at 12,288.",
+   "evidence": "formula at nv_gpu_ringbuf_map.cpp:19-22; values from example/gpu/kernelretsnoop/kernelretsnoop.bpf.c:9-18 and example/gpu/kernel_trace/kernel_trace.bpf.c:8-20; 64.6 GiB matches results gpu/dir1-design-space-20261115/README.md:151",
+   "kind": "computed"
+  },
+  {
+   "claim": "With a 128 MiB segment, requesting 8192 threads for the kernelretsnoop layout (135,462,912 B) cannot fit and would be halved to 4096. The halving is silent apart from the WARN line.",
+   "evidence": "map_handler.cpp:1593-1616; 8192 x 16,536 B vs 134,217,728 B",
+   "kind": "inferred"
+  },
+  {
+   "claim": "GPU mapping: in SHM_OPEN_ONLY mode the agent calls cuInit, retains and makes current the primary context, prefaults the whole segment and calls cuMemHostRegister(base, size, DEVICEMAP|PORTABLE). The ring's device address is cuMemHostGetDevicePointer(data_buffer.data()), cached per pid in a shm unordered_map (agent_gpu_shared_mem). The server side returns the host pointer. Records are therefore in pinned host memory, not GPU memory.",
+   "evidence": "bpftime_shm_internal.cpp:1195-1214 (call), 1557-1621 (cuMemHostRegister :1613-1615); nv_gpu_ringbuf_map.cpp:25-54",
+   "kind": "read"
+  },
+  {
+   "claim": "example/gpu/README.md describes 1527 as \"per-thread ring buffers in GPU memory\" with \"variable-size event records\". The code instead keeps fixed value_size slots (data_size up to value_size) in the host-registered segment.",
+   "evidence": "example/gpu/README.md:250-260 vs nv_gpu_ringbuf_map.cpp:19-22, 37-48",
+   "kind": "read"
+  },
+  {
+   "claim": "agent_gpu_shared_mem (a boost unordered_map in shm) is found and inserted into with no lock. Agents of two processes initializing at once could race on it.",
+   "evidence": "nv_gpu_ringbuf_map.cpp:30-50 (no lock); called through get_gpu_map_extra_buffer (map_handler.cpp:1962-1966) from create_map_basic_info",
+   "kind": "inferred"
+  },
+  {
+   "claim": "map_info for a module: create_map_basic_info(1024) sets extra_buffer = get_gpu_map_extra_buffer() and max_thread_count = get_gpu_map_max_thread_count(), which for 1527 is impl->thread_count (the value after halving). write_trampoline_globals copies it once into each patched library's __constant__ map_info, so the bound and the buffer are fixed for the module's life. Separately, `local_basic_info[i]` is taken before the `i >= size` check.",
+   "evidence": "runtime/src/attach/bpf_attach_ctx.cpp:648; bpf_attach_ctx_cuda.cpp:740-800 (:758, :761, :770-774, :782-784); map_handler.cpp:1898-1901; attach/nv_attach_impl/nv_attach_impl.cpp:2510-2519",
+   "kind": "read"
+  },
+  {
+   "claim": "Drain algorithm: for i in 0..thread_count-1: tail = acquire load, head = relaxed load. If tail-head > max_entries, WARN and skip to the last max_entries (skipped records are uncounted; reachable only on a protocol violation). For each record: memcpy size; if size > value_size, WARN and clamp; fn(record+8, size); records++; release-store head+1 after fn returns. Then dropped is summed (relaxed). After the loop a WARN fires if the sum exceeds reported_drops, and the function returns the record count.",
+   "evidence": "nv_gpu_ringbuf_map.cpp:56-104",
+   "kind": "read"
+  },
+  {
+   "claim": "Each poll visits every one of thread_count headers (3 loads each, at a stride of entry_size), whether or not that thread wrote. The idle poll cost therefore scales with thread_count, and the examples poll 100 times a second.",
+   "evidence": "nv_gpu_ringbuf_map.cpp:62-96; examples' usleep(10*1000) kernelretsnoop.c:101, kernel_trace.c:116",
+   "kind": "inferred"
+  },
+  {
+   "claim": "The consumer sees (data, size) only: no GPU thread index, no sequence number, no launch id and no drop count. Delivery order is thread-major (thread 0's records oldest-first, then thread 1's, ...), not time order. The ring's identity (i) is never passed.",
+   "evidence": "nv_gpu_ringbuf_map.hpp:63-67; nv_gpu_ringbuf_map.cpp:62, 76-94; C callback type `void (*)(const void *, uint64_t, void *)` runtime/include/bpftime_shm.hpp:513-516",
+   "kind": "read"
+  },
+  {
+   "claim": "The callback gets a zero-copy pointer into the slot, and head is released only after fn returns. The callback's cost (printf + fflush in kernelretsnoop) therefore keeps slots occupied.",
+   "evidence": "nv_gpu_ringbuf_map.cpp:88-93; example/gpu/kernelretsnoop/kernelretsnoop.c:42-57",
+   "kind": "read"
+  },
+  {
+   "claim": "No lock on the poll path: bpftime_shm::poll_gpu_ringbuf_map calls impl->drain_data directly. should_lock = true is declared but not used here. The contract is \"by one thread at a time\" / \"One poller per map\".",
+   "evidence": "bpftime_shm_internal.cpp:1775-1795; nv_gpu_ringbuf_map.hpp:49, 63; CLAUDE.md:2416",
+   "kind": "read"
+  },
+  {
+   "claim": "Poll entry chain: bpftime_syscall_server__poll_gpu_ringbuf_map returns ENOSYS if initialize_ctx fails and EIO/-1 on an exception. It goes to syscall_context::poll_gpu_ringbuf_map, then bpftime_poll_gpu_ringbuf_map (wraps the C callback), then bpftime_shm::poll_gpu_ringbuf_map, which returns -1 if the fd is not a map or not 1527. Otherwise it returns the number of records.",
+   "evidence": "runtime/syscall-server/syscall_server_main.cpp:744-758; runtime/syscall-server/syscall_context.cpp:1751-1758; runtime/src/bpftime_shm.cpp:841-850; bpftime_shm_internal.cpp:1775-1795",
+   "kind": "read"
+  },
+  {
+   "claim": "The tool cannot read drops or ring state through any API. Drops appear only as the server's spdlog WARN \"the GPU dropped N records since the last poll (M in all)\". bpf() lookup/update/delete/next_key on 1527 return -1 with errno set to -ENOTSUP (negative), and the mocked epoll_ctl accepts only ringbuf and software perf event fds.",
+   "evidence": "nv_gpu_ringbuf_map.cpp:97-101, 110-137; syscall_context.cpp:1565-1592",
+   "kind": "read"
+  },
+  {
+   "claim": "kernelretsnoop probe: kretprobe/_Z9vectorAddPKfS0_Pf. Every thread at exit emits one 56-byte struct data (block idx, thread idx, globaltimer) into a 1527 map with max_entries 16 and a 1024-byte value. The return code is ignored.",
+   "evidence": "example/gpu/kernelretsnoop/kernelretsnoop.bpf.c:9-18, 26-42",
+   "kind": "read"
+  },
+  {
+   "claim": "kernelretsnoop loader: finds the poll function with dlsym and loops `usleep(10 ms); poll`. The callback prints \"Thread (%lu, %lu, %lu) timestamp: %lu\" with the block indices (labelled Thread) and fflushes every event. It counts events and nonzero timestamps and prints totals after a poll returns >0. There is no final poll after SIGINT/SIGTERM.",
+   "evidence": "example/gpu/kernelretsnoop/kernelretsnoop.c:42-57, 89-112",
+   "kind": "read"
+  },
+  {
+   "claim": "kernel_trace: kprobe/_Z9vectorAddPKfS0_Pfi. Only thread (0,0,0) of block (0,0,0) emits, so one record per launch, into a map with 16 entries and a 56-byte value. The loader makes stdout/stderr unbuffered, loops `poll; usleep(10 ms)`, prints a per-event line and \"total events\", and does no final poll.",
+   "evidence": "example/gpu/kernel_trace/kernel_trace.bpf.c:14-20, 26-40; example/gpu/kernel_trace/kernel_trace.c:41-53, 60-63, 105-117",
+   "kind": "read"
+  },
+  {
+   "claim": "The measurement harness has no 1527 probe and no ringbuf poll yet.",
+   "evidence": "grep for 1527|perf_event_output|RINGBUF|poll_gpu|dlsym in /home/jetson/src/bpftime-gpu-work/proto/tools/pt_*.bpf.c, pt_loader.c, pt_common.h: no match",
+   "kind": "read"
+  },
+  {
+   "claim": "The comparison tree /home/jetson/src/bpftime is detached at b9fee864b (2026-10-14). Its local edits (benchmark.py, the per-CPU array lookup A/B in bpf_attach_ctx.cpp, per_cpu_array_map.*, map_handler.hpp) and the dirty vm/llvm-jit submodule do not touch the record path.",
+   "evidence": "git -C /home/jetson/src/bpftime status --short / diff --stat (5 files, 22+/5-) and diff of map_handler.hpp and bpf_attach_ctx.cpp",
+   "kind": "read"
+  },
+  {
+   "claim": "Comparison-tree helper 25: header {head, tail, int dirty}. The tid check is the same. Full is `tail - head == max_entries`, returning 2 uncounted. It sets dirty=1, does `__atomic_fetch_add(&tail,1)` before writing the record, writes size and copies data_size bytes with no size check (oversize overwrites later slots or the next thread's header), uses no fences, and sets dirty=0. There is no busy word and no dropped counter.",
+   "evidence": "/home/jetson/src/bpftime/attach/nv_attach_impl/trampoline/default_trampoline.cu:352-411",
+   "kind": "read"
+  },
+  {
+   "claim": "Comparison-tree drain: one acquire fence. For each thread: if dirty, WARN \"Ignored dirty pages\" and return 0, abandoning the rest of the poll. If head != tail, fetch_add head before reading and pass exactly one record. It always returns 0.",
+   "evidence": "/home/jetson/src/bpftime/runtime/src/bpf_map/gpu/nv_gpu_ringbuf_map.cpp:56-81",
+   "kind": "read"
+  },
+  {
+   "claim": "Comparison-tree examples poll once a second (sleep(1)) and record only thread idx. The prototype polls every 10 ms, records block and thread idx, counts nonzero timestamps and fflushes per event.",
+   "evidence": "/home/jetson/src/bpftime/example/gpu/kernelretsnoop/kernelretsnoop.c:96, kernel_trace.c:114; diff against prototype files",
+   "kind": "read"
+  },
+  {
+   "claim": "Identical in both trees: getGlobalThreadId; 1527 creation with halving (comparison tree uses a named instance, prototype anonymous_instance); get_thread_count; default gpu_thread_count 1024; cuMemHostGetDevicePointer mapping; map_info fill. gpu_helper_protocol.h exists only in the prototype. The prototype adds the probe switch and the ENOSYS/EIO handling of the poll entry.",
+   "evidence": "official default_trampoline.cu:180-188; official map_handler.cpp:793-803, 1081-1127; official bpftime_shm.hpp:45; official nv_gpu_ringbuf_map.cpp:26-54; official bpf_attach_ctx_cuda.cpp:338-359; official syscall_server_main.cpp:269-275; core.cpp diff (+196-225, 273)",
+   "kind": "read"
+  },
+  {
+   "claim": "Before the fix (old code): m-B-sample delivered 13 of 201 events. 185 of the 188 lost were dropped on the GPU within about 0.12 s.",
+   "evidence": "results gpu/examples-20261109/README.md:158-167 (\"13 of 201 events arrived\")",
+   "kind": "measured-before"
+  },
+  {
+   "claim": "After the protocol fix (d670246b, on the old dev base, before 70f7), the sampling probe (1M threads, 201 launches, thread 0 writing one record per launch) delivered 186 records plus 15 counted drops = 201. 16 records fill in about 17 launches x 0.58 ms, faster than the 10 ms poll. Per launch 579 us (584 before). Repeats: 187/184/184 delivered, 14/17/17 drops.",
+   "evidence": "results gpu/fixes-20261109/protocol/README.md:99-102; gpu/fixes-20261109/README.md:179-180",
+   "kind": "measured-before"
+  },
+  {
+   "claim": "gpu_ext revision notes (RTX 5090, not the Orin): kernelretsnoop on bpftime's per-thread ring lost about 91% of throughput (99% with full records), with 892 MiB allocated for 22 MiB of records.",
+   "evidence": "results origin/main:RESEARCH_DIRECTIONS.md:63-64",
+   "kind": "measured-before"
+  }
+ ],
+ "gaps": [
+  "Whether ptxas inlines the _bpf_helper_ext_0025 .func into probe functions at SASS level: not found. There is no SASS of a patched module with a helper 25 call, and the PTX has no .noinline attribute.",
+  "No patched PTX dump with an actual helper 25 call site exists, so the callseq shape is inferred from helper 1 fixtures.",
+  "Per-record GPU cost of helper 25 on the Orin with the 70f7 base: not measured. Earlier figures (579 us per launch) are on the old dev base with a sampling probe.",
+  "Whether CPU loads of the registered segment are coherent and cached on the Orin (needed to reason about the cost of reading tail/head/dropped): not read in code here. The research doc cites CUDA for Tegra Table 1 for the GPU side only.",
+  "Exact PTX memory-model scope of ld.volatile/st.volatile and of the scope-less atom.* on host memory after the sm_61 to sm_87 retarget: not verified.",
+  "Where the syscall server's spdlog WARN lines (the drop count, \"Clamped ...\") land by default in the tool process (file sink vs console): not verified.",
+  "Alignment of data_buffer.data() from the Boost segment allocator: not checked.",
+  "Behaviour when two GPU processes share one 1527 map, beyond the busy CAS: not traced. CommSharedMem has a documented multi-process limitation; the ring has none documented.",
+  "What happens later with a null map_impl_ptr after BPFTIME_MAP_GPU_THREAD_COUNT=0: inferred to crash where the impl is used; not traced further.",
+  "Records from overlapping launches or graph replays that share a ring index: no launch id exists. Interleaving was not measured."
+ ],
+ "measurement_ideas": [
+  "Knob: BPFTIME_MAP_GPU_THREAD_COUNT on the server (1024 default, 12,288 resident threads, the victim's grid size, above it). Record the effective value from the server's 'has space for thread count' INFO and any 'Clamped GPU ringbuf thread count' WARN, since halving is otherwise silent.",
+  "Knob: BPFTIME_SHM_MEMORY_MB (segment size). It sets the halving threshold and is resident memory (posix_fallocate plus the agent's prefault).",
+  "Knob: max_entries, the records per thread ring (16 in both examples).",
+  "Knob: value_size, the slot size, which drives memory: entry_size = (value_size+8)*max_entries+24 per thread.",
+  "Knob: record size data_size, which drives copy cost (8 + data_size single-byte stores to host memory). Include data_size > value_size to exercise return 3.",
+  "Knob: probe placement. kprobe entry (one call per thread per launch), kretprobe (before each ret/exit), a stub call __bpftime_cuda__kernel_trace placed in a loop (K records per thread per launch), or kprobe/__memcapture (every ld/st).",
+  "Knob: emitter filter inside the program (every thread, one lane per warp, thread 0 only as in kernel_trace) and records per thread per launch.",
+  "Knob: poll interval (10 ms in the examples, 1 s in the comparison tree) and callback cost (printf+fflush vs counting only). Head is released only after the callback returns.",
+  "Knob: grid geometry (total threads vs thread_count, 1D/2D/3D grids, block size). Threads with linear id >= thread_count are lost silently.",
+  "Knob: concurrent kernels or streams, CUDA graph replays, multiple victim processes. These cause busy collisions (counted) and shared rings with no launch id.",
+  "Knob: number of 1527 maps, and launch rate vs ring fill time (in the earlier run, 16 records filled in about 17 launches x 0.58 ms).",
+  "Knob: the victim workload (vec_add victims, pt_victim, llama.cpp kernels as in hash-current).",
+  "Idle-cost check: poll with zero records at several thread_count values. Every poll walks all headers.",
+  "Completeness counter: records drained = sum of poll() return values (or callback count).",
+  "Completeness counter: dropped (full + busy + oversize, one uint32 per thread). The tool can only see it by parsing the server WARN '(M in all)'. A measurement loader could read the headers directly through host_data_buffer()/thread_records_size() (prototype nv_gpu_ringbuf_map.hpp:69-78) if it links bpftime internals (idea, unverified).",
+  "Completeness counter: left in ring = per-thread tail - head after a final drain. Add a final poll after the victim exits; neither example does one.",
+  "Completeness counter: silent losses (return 1: tid >= thread_count or wrong map type) have no runtime counter. Compute them as expected attempts (launches x emitting threads, from the victim's geometry) minus the rest.",
+  "Identity to check: attempts = drained + dropped + silent (return 1) + left in ring.",
+  "Reason breakdown (unverified idea): have the program count helper 25's return codes 0/1/2/3 itself, for example with XADD into a 1531 sum map keyed by return code, which gives exact per-reason and silent counts without touching the runtime.",
+  "Record-content checks: embed the global tid, a per-thread sequence number, globaltimer, smid/warpid/laneid (helpers 502, 503, 505, 509-511) and a launch tag in each record. That lets the run verify per-thread order, find duplicates, detect clamped or torn records (the drain's size-clamp WARN) and rebuild (tid, value) streams, since the callback carries no tid.",
+  "Memory accounting: data_buffer = entry_size x thread_count plus one unused entry_size local_buffer. Compare it against the resident segment and the bytes of records actually delivered.",
+  "Cost measurement: victim kernel time with no agent, with an empty probe, and with a helper 25 probe at several data_size values and emitter densities (as in the probe-cost rounds). Also measure the tool's CPU time for polling at each thread_count."
+ ]
+}

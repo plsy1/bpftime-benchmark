@@ -1,0 +1,226 @@
+{
+ "summary": "Read-only survey of the tools and workloads that emit GPU records, for writing RULES for a current-state record-stream measurement on the Orin. Paths: code = /home/jetson/src/bpftime-proto-70f7 (proto/map-model-70f7bc1f); results = /home/jetson/src/results/gpu; gpu_ext = /home/jetson/src/refs-untrusted/gpu_ext@50a51ad4. That clone is blobless and sparse, so its files were read with `git show HEAD:<path>` only where the blob was already local (1,865 of 6,309 revision-rq4 blobs). Census = results/gpu/llama-census-20261113, and per-kernel warp and block counts were read from its local nsys SQLite files (/home/jetson/src/bpftime-gpu-work/llama/census/*.sqlite, opened read-only and immutable).\n\nCode: only two examples use 1527, kernelretsnoop and kernel_trace. kernelretsnoop is a kretprobe where every thread writes a 56-byte record into a 1024-byte value slot, 16 entries per thread, 16,536 B per thread. kernel_trace is a kprobe where only thread (0,0,0) writes, so one 56-byte record per launch, 1,048 B per thread. Every other GPU-to-CPU event path in the examples is printk through a host call (helper 6), usually with no thread guard. The 1527 ring is one ring per getGlobalThreadId() slot, held in the host shared-memory segment, which is prefaulted and host-registered. Its size is thread_count x ((value_size+8) x max_entries + 24). These losses are counted in `dropped`: ring full, a busy-word collision, or an oversize record. A thread past thread_count is not counted. The server halves thread_count on bad_alloc and logs only a WARN. Each poll scans every thread slot.\n\ngpu_ext: the ~91% (90.705%/90.812%) is warp-leader 32-B records written into per-thread rings: 524,288 slots x 44 entries, 892 MiB for 22 MiB of records. The original per-thread 80-B object lost 99.49-99.91%. The 5.57% is a hand-written 1503 per-warp device array: 5.573% over 5 pairs, 5.401% over 10, and 5.314% against NVBit's 9.556% in an interleaved matched campaign. Both numbers come from RTX 5090 runs of the RoPE-K kernel at pp512. gpu_ext's 720,896 events = 2 x 360,448, i.e. warm-up plus one repetition of the Orin census's RoPE-K per-warp count.\n\nComputed volumes, per census repetition (cold, graphs off, uninstrumented):\n- kernelretsnoop style, one 56-B record per thread exit, all kernels: pp512 192.56M records (10.04 GiB, 9.41e8/s over 204.6 ms GPU); tg128 5.04e9 (262.7 GiB, 2.47e9/s).\n- Per warp leader: pp512 6.02M records (321 MiB); tg128 157.4M (8.21 GiB).\n- 1527 memory at the needed thread_count: 63-64.6 GiB with kernelretsnoop's layout against 4.0-4.1 GiB with a 56-B value. This is the same for per-warp emission, because the slot is still the thread index.\n- On this board /dev/shm is 3.7G and about 4.6 GB of RAM was available, so only small cells are feasible. These are the tg128 rms_norm and RoPE-K kernels (512 and 1,024 threads per launch), mmq at pp512, and single kernels with a small value_size.\n\nOne procedure note: I wrote and then deleted two temporary blob-list files in the session scratchpad, against the \"create no files\" rule. Nothing else was written. No GPU program, build or git write was run.",
+ "facts": [
+  {
+   "claim": "Only two GPU examples use 1527: kernelretsnoop and kernel_trace. No other example calls bpf_perf_event_output.",
+   "evidence": "grep over example/gpu/*/*.bpf.c: kernelretsnoop/kernelretsnoop.bpf.c:7,14,40; kernel_trace/kernel_trace.bpf.c:6,15,38; no other hits for 1527/RINGBUF/perf_event_output",
+   "kind": "read"
+  },
+  {
+   "claim": "kernelretsnoop: kretprobe on _Z9vectorAddPKfS0_Pf, record struct data = 7 x u64 = 56 B (block_x/y/z, thread_x/y/z, globaltimer), map 1527 with value big_struct char[1024] (value_size 1024), max_entries 16; every thread emits unconditionally; return code ignored",
+   "evidence": "example/gpu/kernelretsnoop/kernelretsnoop.bpf.c:9-18 (big_struct 1024, max_entries 16), 26-30 (struct data), 32-41 (SEC kretprobe, unconditional bpf_perf_event_output)",
+   "kind": "read"
+  },
+  {
+   "claim": "kernelretsnoop consumer: resolves bpftime_syscall_server__poll_gpu_ringbuf_map with dlsym, polls every 10 ms, and does printf + fflush per record. It prints the block index under the label 'Thread'. It counts records and non-zero timestamps.",
+   "evidence": "example/gpu/kernelretsnoop/kernelretsnoop.c:42-57 (printf/fflush per record), 89-111 (dlsym, usleep(10*1000), poll)",
+   "kind": "read"
+  },
+  {
+   "claim": "kernel_trace: kprobe (ENTRY) on _Z9vectorAddPKfS0_Pfi, 56-B record, 1527 value = the 56-B struct, max_entries 16 ('fit 64MB /dev/shm CI'); only block (0,0,0) thread (0,0,0) emits = one record per launch; consumer polls every 10 ms with unbuffered stdout and printf per record",
+   "evidence": "example/gpu/kernel_trace/kernel_trace.bpf.c:8-20, 26-39; kernel_trace.c:41-53, 62-63, 89-117",
+   "kind": "read"
+  },
+  {
+   "claim": "The example READMEs size the run by hand. kernelretsnoop says to set BPFTIME_MAP_GPU_THREAD_COUNT small ('such as 10') to avoid bad_alloc and uses BPFTIME_SHM_MEMORY_MB=1000. kernel_trace uses 8192 threads and 256 MB. example/gpu/README describes 1527 as 'per-thread ring buffers in GPU memory', but the buffer is in the host shared-memory segment.",
+   "evidence": "example/gpu/kernelretsnoop/README.md:5,91; kernel_trace/README.md:27-28; example/gpu/README.md:250-260 vs runtime/src/bpf_map/gpu/nv_gpu_ringbuf_map.cpp:14-22,37-38 (data_buffer in segment, cuMemHostGetDevicePointer)",
+   "kind": "read"
+  },
+  {
+   "claim": "1527 layout: per thread a 24-B header {head, tail, busy, dropped} followed by max_entries records of (8-B size + value_size). entry_size = (value_size+8)*max_entries+24; the buffer is entry_size * thread_count",
+   "evidence": "runtime/src/bpf_map/gpu/nv_gpu_ringbuf_map.cpp:19-22; attach/nv_attach_impl/trampoline/gpu_helper_protocol.h:92-103 (static_assert 24)",
+   "kind": "read"
+  },
+  {
+   "claim": "Helper 25 on the GPU writes into the slot at getGlobalThreadId() (linearized grid index). Return codes: tid >= max_thread_count returns 1 and is NOT counted; data_size > value_size counts dropped and returns 3; a busy-word atomicCAS collision counts dropped and returns 2; full (tail-head >= entries) counts dropped and returns 2. The record is copied byte by byte (simple_memcpy: an 8-B size, then data_size bytes). Then membar.sys, the tail store, membar.gl and the busy release.",
+   "evidence": "attach/nv_attach_impl/trampoline/default_trampoline.cu:194-202 (getGlobalThreadId), 188-192 (byte loop), 524-584 (_bpf_helper_ext_0025), 116-123 (fence_system=membar.sys, fence_gpu=membar.gl)",
+   "kind": "read"
+  },
+  {
+   "claim": "The bytes the GPU writes depend on data_size, not value_size. value_size (1024 vs 56) changes memory and the drain stride but not the per-record GPU write traffic.",
+   "evidence": "default_trampoline.cu:572-576 (copies sizeof(size)+data_size), nv_gpu_ringbuf_map.cpp:19-22",
+   "kind": "inferred"
+  },
+  {
+   "claim": "Host drain: each poll walks ALL thread_count slots. For each slot it does an acquire load of tail and a relaxed load of head, skips ahead with a WARN if they are more than max_entries apart, then for each record does a memcpy of the size, clamps to value_size, calls the callback and stores head with release. It sums dropped into one WARN line and returns the number of records. Consumer cost therefore grows with thread_count even when there are no records.",
+   "evidence": "runtime/src/bpf_map/gpu/nv_gpu_ringbuf_map.cpp:56-104; call chain runtime/syscall-server/syscall_server_main.cpp:745-757 -> syscall_context.cpp:1752-1757 -> runtime/src/bpftime_shm.cpp:842-846 -> bpftime_shm_internal.cpp:1775-1793",
+   "kind": "read"
+  },
+  {
+   "claim": "The ring is readable only through that bpftime-only symbol. Lookup, update, delete and get_next_key return ENOTSUP, and drops reach the tool only as a log line.",
+   "evidence": "nv_gpu_ringbuf_map.cpp:110-137; results/gpu/dir1-design-space-20261115/README.md:76-79",
+   "kind": "read"
+  },
+  {
+   "claim": "thread_count = BPFTIME_MAP_GPU_THREAD_COUNT (std::stoull, unvalidated, one value for all GPU maps), else attr.gpu_thread_count (default 1024). On boost bad_alloc the server halves it until it fits and logs 'Clamped GPU ringbuf thread count from X to Y'.",
+   "evidence": "runtime/src/handler/map_handler.cpp:1107-1117, 1589-1616; runtime/include/bpftime_shm.hpp:46",
+   "kind": "read"
+  },
+  {
+   "claim": "The segment defaults to 128 MiB, and BPFTIME_SHM_MEMORY_MB accepts 1-10240. The whole segment is prefaulted page by page and registered with cuMemHostRegister(DEVICEMAP|PORTABLE), so its full size is resident RAM. On this board (read today) /dev/shm is a 3.7G tmpfs; RAM is 7533 MiB total with 4655 MiB available.",
+   "evidence": "runtime/include/bpftime_config.hpp:87; runtime/src/bpftime_config.cpp:119-120; runtime/src/bpftime_shm_internal.cpp:1564-1571, 1610-1619; df -h /dev/shm, free -m",
+   "kind": "read"
+  },
+  {
+   "claim": "The official tree (b9fee864b) has the old ring. It writes a dirty flag and does a fetch_add of tail before copying the data, and 'full' returns 2 with no counter. Its drain takes 1 record per thread per poll, stops at the first dirty slot and returns 0. Our fix (d4e73d884, 2026-11-09) is not in the 70f7bc1f base.",
+   "evidence": "/home/jetson/src/bpftime attach/nv_attach_impl/trampoline/default_trampoline.cu:360-410; runtime/src/bpf_map/gpu/nv_gpu_ringbuf_map.cpp:56-81; git -C bpftime-proto-70f7 show d4e73d884; merge-base check: not in 70f7bc1f3363",
+   "kind": "read"
+  },
+  {
+   "claim": "Other GPU-to-CPU event path in the examples: bpf_printk/bpf_trace_printk = helper 6, a synchronous host call (format up to 1000 B plus 3 args). Per-thread printk with no guard: cuda-counter (entry + exit, plus HASH host calls), launchlate (kprobe), launchlate-kernel-gpu-shared-map (kprobe), atomizer (kprobe, 2-3 per thread), host_map_test (entry + exit). Guarded to the thread with summed index 0: gpu_shared_map. ebpf_puts (501) is declared but never called. rocm-counter is ROCm only.",
+   "evidence": "default_trampoline.cu:486-508; runtime/src/attach/bpf_attach_ctx_cuda.cpp:171-179; gpu_helper_protocol.h:45-52; example/gpu/cuda-counter/cuda_probe.bpf.c:55,82-87; launchlate/launchlate.bpf.c:114-117; launchlate-kernel-gpu-shared-map/launchlate.bpf.c (3 printk); atomizer/atomizer.bpf.c:48-74; host_map_test/host_map_test.bpf.c:108,154; gpu_shared_map/gpu_shared_map.bpf.c:48-53,70-74",
+   "kind": "read"
+  },
+  {
+   "claim": "These examples keep aggregated state, not records: the threadhist family (1502 per-thread counter), threadscheduling (HASH maps through host calls), mem_trace and the cutlass counter (1503), and cudagraph (HASH). The prototype harness (proto/tools) has no record tool: no 1527/ringbuf/perf_event_output anywhere in proto/tools or proto/meas, and its map types are 1502/1503/1530-1533.",
+   "evidence": "grep of example/gpu/*.bpf.c map types; grep -ril ringbuf over bpftime-gpu-work/proto/tools and proto/meas (only a log line); proto/tools/pt_common.h:8-16",
+   "kind": "read"
+  },
+  {
+   "claim": "Earlier Orin measurement of 1527 (kernel_trace shape: thread 0 writes 1 record per launch, vec_add, 1M threads, 201 launches). Official ring: 13 of 201 records delivered. After the fix: 186-187 records plus 14-17 counted drops, because a slot's 16 entries fill in about 17 launches x 0.58 ms, within the 10 ms poll. Per launch 579-586 us, against 162 us with no agent and 170-178 us with an empty probe.",
+   "evidence": "results/gpu/fixes-20261109/README.md:95,175-180; fixes-20261109/protocol/README.md:99-103; examples-20261109/README.md:93-97,158-166",
+   "kind": "measured-before"
+  },
+  {
+   "claim": "Exit probes fire for every thread of every launch on llama kernels. With BPFTIME_MAP_GPU_THREAD_COUNT=262144-720896 the counts matched the census exactly (RoPE-K pp512: 524,288 slots, 11,534,336 counts, 22 per slot). With the default 1,024 threads, 99.60% went uncounted.",
+   "evidence": "results/gpu/llama-census-20261113/README.md:66-79",
+   "kind": "measured-before"
+  },
+  {
+   "claim": "Census (llama.cpp 7874988, TinyLlama Q4_K_M, graphs off, cold, llama-bench --no-warmup -r 1, so one repetition): pp512 = 444 launches, 192,560,640 thread executions, 204.6 ms GPU; tg128 = 54,272 launches (424 per token), 5,037,359,104 thread executions, 2,036.9 ms; pp32 = 488 launches, 17,630,720 thread executions, 23.8 ms. Graphs change neither kernels nor thread counts. /home/jetson/src/workloads/llama.cpp is still at 7874988.",
+   "evidence": "llama-census-20261113/README.md:33,37-49,152; census/*-nograph.csv; git -C workloads/llama.cpp log -1 = 7874988",
+   "kind": "measured-before"
+  },
+  {
+   "claim": "Every llama kernel's block size is a multiple of 32 (block dims (32,8,1), (32,4,1), (128,1,1), (1,256,1), (512,1,1), (256,1,1), (64,1,1)), so warp executions = thread executions / 32 exactly: pp512 6,017,520, tg128 157,417,472, pp32 550,960. Blocks per run: pp512 1,009,600, tg128 39,100,288.",
+   "evidence": "read-only query of /home/jetson/src/bpftime-gpu-work/llama/census/{pp512,tg128,pp32}-nograph.sqlite CUPTI_ACTIVITY_KIND_KERNEL grid/block columns",
+   "kind": "computed"
+  },
+  {
+   "claim": "Harness kernels (pt_common.h K_RMS/K_MMQ/K_MMVQ/K_ROPEK) per census repetition, as launches / thread executions / warps / largest launch / own GPU time. pp512: rms_norm 45 / 11,273,216 / 352,288 / 262,144 / 4.053 ms; mul_mat_q 21 / 1,892,352 / 59,136 / 90,112 / 82.888 ms; mul_mat_vec_q 2 / 983,040 / 30,720 / 720,896 / 0.449 ms; RoPE-K 22 / 11,534,336 / 360,448 / 524,288 / 1.633 ms. tg128: rms 5,760 / 2,949,120 / 92,160 / 512 / 30.3 ms; mmvq 7,040 / 3,137,339,392 / 98,041,856 / 720,896 / 1,278.1 ms; RoPE-K 2,816 / 2,883,584 / 90,112 / 1,024 / 10.8 ms. K_MMQ (the Li128 instance) does not launch in tg128 or in pp32.",
+   "evidence": "census/pp512-nograph.csv, tg128-nograph.csv, pp32-nograph.csv; nsys SQLite; bpftime-gpu-work/proto/tools/pt_common.h:47-57",
+   "kind": "computed"
+  },
+  {
+   "claim": "llama-bench's warm-up is a full prompt for pp and ONE token for tg. So one harness process (-r 5 with warm-up) runs 6 x pp volume and 5 x tg128 + 1 token. For the four kernels this gives 540 launches on pp512 and 78,202 on tg128 (5 x 15,616 + 122), which equals hash-current's exact per-launch counts.",
+   "evidence": "workloads/llama.cpp/tools/llama-bench/llama-bench.cpp:2418-2444 (test_prompt(n_prompt), test_gen(ctx,1)); results/gpu/hash-current-20261126/README.md:77",
+   "kind": "computed"
+  },
+  {
+   "claim": "kernelretsnoop style, one 56-B record per thread exit, ALL kernels, per repetition. pp512: 192,560,640 records, 10.78e9 B (10.04 GiB), 9.41e8 records/s and 52.7 GB/s over the run's 204.6 ms GPU time. tg128: 5,037,359,104 records, 282.1e9 B (262.7 GiB), 2.47e9/s, 138.5 GB/s. pp32: 17.63M records (0.92 GiB), 7.42e8/s. Ring slots carry 64 B per record (8-B size word).",
+   "evidence": "census totals x 56 B; denominators = census GPU time of the uninstrumented cold run; agrees with dir1-design-space-20261115/README.md:26 (192.56M, 941M/s)",
+   "kind": "computed"
+  },
+  {
+   "claim": "Per-warp-leader variant (lane 0 of each warp, 56 B), ALL kernels, per repetition: pp512 6,017,520 records (321.4 MiB, 2.94e7/s, 1.65 GB/s); tg128 157,417,472 (8.21 GiB, 7.73e7/s, 4.33 GB/s). With 32-B compact records: 183.6 MiB and 4.69 GiB.",
+   "evidence": "nsys SQLite warp counts x 56/32 B; agrees with dir1-design-space README:26 (6.02M, 29.4M/s, 77.3M/s)",
+   "kind": "computed"
+  },
+  {
+   "claim": "Per-kernel record volumes per repetition, given as per thread / per warp, with burst rate over the kernel's own GPU time. pp512 RoPE-K: 11.53M (616 MiB) / 360,448 (19.3 MiB), 7.06e9 / 2.21e8 per s. pp512 rms: 11.27M (602 MiB) / 352,288 (18.8 MiB), 2.78e9 / 8.69e7. pp512 mmq: 1.89M (101 MiB) / 59,136 (3.2 MiB), 2.28e7 / 7.1e5. tg128 mmvq: 3.137e9 (163.6 GiB) / 98.0M (5.11 GiB), 2.46e9 / 7.67e7. tg128 rms: 2.95M (157.5 MiB) / 92,160 (4.9 MiB), 9.7e7 / 3.0e6. tg128 RoPE-K: 2.88M (154 MiB) / 90,112 (4.8 MiB), 2.7e8 / 8.4e6. All four kernels: pp512 25.68M / 802,592; tg128 3.143e9 / 98.2M.",
+   "evidence": "census CSV + SQLite, x 56 B",
+   "kind": "computed"
+  },
+  {
+   "claim": "Per harness process (warm-up + 5): four kernels per thread = pp512 154.1M records (8.04 GiB at 56 B), tg128 15.74e9 (820.9 GiB); per warp = 4.82M (257 MiB) and 491.9M (25.65 GiB). RoPE-K pp512 = 69.2M per thread and 2.16M per warp. rms pp32 = 4,233,216 per thread, which equals hash-current's exact per-thread count.",
+   "evidence": "per-repetition figures x 6 (pp) or x 5 + 1 token (tg); hash-current-20261126/README.md:81",
+   "kind": "computed"
+  },
+  {
+   "claim": "1527 memory at the needed thread_count (= the largest launch among the probed kernels), with kernelretsnoop's layout (value 1024, 16 entries = 16,536 B per thread) against a 56-B value (1,048 B per thread). All kernels pp512, 4,194,304: 64.59 GiB vs 4,192 MiB. tg128/pp32, 4,096,000: 63.08 GiB vs 4,094 MiB. mmvq or the four kernels, 720,896: 11.10 GiB vs 720.5 MiB. RoPE-K pp512, 524,288: 8.07 GiB vs 524 MiB. rms pp512, 262,144: 4.04 GiB vs 262 MiB. mmq pp512, 90,112: 1.39 GiB vs 90.1 MiB. tg128 RoPE-K, 1,024: 16.1 MiB vs 1.0 MiB. tg128 rms, 512: 8.1 MiB vs 0.5 MiB.",
+   "evidence": "nv_gpu_ringbuf_map.cpp:19-22 formula x census max threads per launch; matches census README:108 (63-65 GiB; 8.1 GiB for RoPE-K)",
+   "kind": "computed"
+  },
+  {
+   "claim": "Warp-leader, per-block and per-launch emission into 1527 need the SAME thread_count as per-thread emission, because the slot is always the writer's getGlobalThreadId; only the record count drops (32x for warps). Exception: emission only by global thread 0 (kernel_trace) needs thread_count >= 1.",
+   "evidence": "default_trampoline.cu:538-548; gpu_ext measured the same effect: 892 MiB allocated for 22 MiB of warp-leader records (gpu_ext@50a51ad4 workloads/llama.cpp/observability_overhead/revision-rq4/device-array-runtime-notes.md:20-27)",
+   "kind": "inferred"
+  },
+  {
+   "claim": "Feasibility on this Orin: the segment must fit in /dev/shm (3.7G) and in RAM. So kernelretsnoop's unmodified layout fits only about 0.22-0.24M thread slots: mmq pp512 (1.39 GiB), and tg128 rms/RoPE-K, which fit even the default 1,024 threads in the default 128 MiB segment (16.9 MB). rms/RoPE-K/mmvq at pp512 need a small value_size. A probe on all kernels (4.19M slots) does not fit even at 1,048 B per thread (4.09 GiB). An over-large request is silently halved: only a WARN, and threads past the clamped count are uncounted losses.",
+   "evidence": "memory figures above; df /dev/shm 3.7G; map_handler.cpp:1593-1616; default_trampoline.cu:539-543",
+   "kind": "inferred"
+  },
+  {
+   "claim": "Per-slot capacity pressure: slot 0 (and every low warp-leader slot) gets one record per probed launch. Maximum probed launches in any 10 ms window of the cold, graphs-off census timeline: tg128 all kernels 277, four kernels 81, mmvq 38, rms 29, RoPE-K 15; pp512 all kernels 27, four kernels 6, rms 3. With max_entries 16 and a 10 ms poll (plus drain time), the tg128 rms, mmvq and all-kernel cells can overrun low slots, which gives counted drops (return 2). These are upper-bound arrival estimates, not measurements.",
+   "evidence": "sliding 10 ms window over CUPTI start times in the nsys SQLite; kernelretsnoop.c:100-102 and kernel_trace.c:105-117 (10 ms); consistent with fixes-20261109 (14-17 drops per 201 launches)",
+   "kind": "computed"
+  },
+  {
+   "claim": "With CUDA graphs on (tg128), 10,905 of 54,272 kernel starts in the census timeline fall before the previous kernel's end: median 320 ns, max 672 ns. The pairs are rms->quantize_q8_1, mmvq->rms, quantize->mmvq and mmvq->quantize. There is no overlap with graphs off or in pp512. A probe on adjacent kernels could then see a same-tid busy collision, which is counted as a drop. This may be a timestamp artifact.",
+   "evidence": "read-only query of tg128-graph.sqlite / tg128-nograph.sqlite / pp512-*.sqlite (start < running max end)",
+   "kind": "computed"
+  },
+  {
+   "claim": "Base rates for later harness runs (graphs on, -r 5 with warm-up): tg128 68.01 / 67.81 t/s (about 1.88 s per 128-token repetition); pp512 2,490 / 2,509 t/s (about 0.205 s per repetition).",
+   "evidence": "results/gpu/map-model-byvalue-20261126/README.md:39",
+   "kind": "measured-before"
+  },
+  {
+   "claim": "A filter (thread/block index helpers) on every thread of the four kernels costs 16.2-16.3% on tg128 with graphs on (15.5-15.8% with graphs off) before any map operation. Leader and per-launch emission classes therefore need a filter-only control.",
+   "evidence": "results/gpu/hash-current-20261126/README.md:64-72",
+   "kind": "measured-before"
+  },
+  {
+   "claim": "Record write cost on the Orin (microbenchmark, registered memory): one 32-B record per warp from lane 0 with membar.sys costs 10.06 ns per warp record, against 1.61 ns without the fence. Projected for one record per warp into a per-SM ring on every pp512 kernel: 7.0-7.7% without a fence, 25.8-27.1% with membar.sys.",
+   "evidence": "results/gpu/step0b-checks-20261116/README.md:56; step0-checks-20261115/README.md:48-50 (C4)",
+   "kind": "measured-before"
+  },
+  {
+   "claim": "gpu_ext's ~91%: gpubpf kernelretsnoop 90.7050859% (3,493.67 vs 37,586.32 tok/s, 10 blocks) and final-only drain 90.811502%; NVBit 99.6210304%. The configuration is a warp-leader guard ((linear_thread&31)!=0 -> return) and a 32-B {coordinate x,y,z, timestamp} record on 1527 with flags 0, written into the leader's per-thread ring: 524,288 slots x (24 + 44 x 40) + 32 = 935,329,824 B (about 892 MiB) for 720,896 x 32 B = 22 MiB. The kretprobe is on rope_norm<float,half> (RoPE-K), RTX 5090, pp512 TinyLlama Q4_K_M.",
+   "evidence": "gpu_ext@50a51ad4 workloads/llama.cpp/observability_overhead/revision-rq4/results-table1-warp-plt-575-06/README.md:9-13; results-final-only-575-20260907/README.md:10-15,28-33; device-array-runtime-notes.md:20-27; results-table1-warp-plt-575-03/gpubpf_tool_build/kernelretsnoop/kernelretsnoop.bpf.c:9-19,27,42-50; kernelretsnoop-phase-capacity.patch; run_revision_rq4.py:60-68,114-136",
+   "kind": "read"
+  },
+  {
+   "claim": "gpu_ext's original per-thread kernelretsnoop object (80-B record = block/thread/blockdim xyz + ts, 256 entries per thread, 524,288 slots) lost 99.9099% (legacy transport) and 99.4936% (aligned copy + encoded publication, a 5.77x improvement). Its first attempt requested a 12,301 MiB segment and failed against a 10 GiB ceiling.",
+   "evidence": "gpu_ext@50a51ad4 revision-rq4/results-original-ring-encoded-20260908.md:3-14,17-19,31-33; run_table1_perf.py:70-84,203-209",
+   "kind": "read"
+  },
+  {
+   "claim": "gpu_ext's 5.57%: 5.572554% mean paired loss over 5 pairs (35,861.5 vs 37,979.3 tok/s), 5.400619% over 10 pairs, for a hand-written 1503 (cuMemAlloc) single-value per-warp array. It holds 16,384 warp counters plus 44 x 32-B events per warp = 23,199,768 B; the leader stores into it non-atomically and counts overflow and out-of-range; the bulk lookup takes 10.38-10.60 ms after the run. The ring rows were from other campaigns, not interleaved. An interleaved matched campaign gave gpubpf 5.314% against NVBit 9.556% (NVBit warp array, same buffer).",
+   "evidence": "gpu_ext@50a51ad4 revision-rq4/results-onevalue-array-bootstrap-575-20260907/README.md:15-17,46-53,80-94; onevalue-array-candidate/onevalue-array.bpf.c:15-71; onevalue_array_value.h:18-44; results-warp-array-matched-575-20260908/README.md:26-28,55-62",
+   "kind": "read"
+  },
+  {
+   "claim": "Cross-check: gpu_ext's 720,896 events = 2 x 360,448 = (warm-up + one repetition) x 22 RoPE-K launches x 16,384 warps. That equals the Orin census's RoPE-K pp512 per-warp count (22 launches x 524,288 threads / 32). gpu_ext's RoPE geometry is block (1,256,1) with 524,288 threads at pp512; the Orin's is 256 threads per block and 524,288 per launch.",
+   "evidence": "gpu_ext@50a51ad4 run_table1_perf.py:70-81; run_revision_rq4.py:62-63 (44 entries, 44 exit launches); census pp512 RoPE-K; nsys SQLite",
+   "kind": "computed"
+  },
+  {
+   "claim": "gpu_ext's other device-side record emitters among the locally present blobs: (a) cross-layer raw_map.bpf.c, a 56-B raw_record (sequence + block/thread xyz) from every thread at exit into 1527 with max_entries 4. Its overflow cells reported all 2,560 drops; this figure is from the overlap survey only. (b) full-record-device-buffer, a hand-written 1503 arena of 32 banks x 16,384 thread slots x 256 x 80 B (335,675,408 B per bank), with AoS/SoA/AoSoA/soa-warp layouts. Per the survey: ring 99.10% vs arena AoS 39.10%, SoA 27.6%, soa-warp 12.9%. tools/cuda_sched_trace.bpf.c and extension/*_trace.bpf.c are host-kernel eBPF (BPF_MAP_TYPE_RINGBUF, e.g. 1 MiB on tp_btf/sched_switch), not GPU records.",
+   "evidence": "gpu_ext@50a51ad4 workloads/cross-layer-raw-map/raw_map.bpf.c:9-62; revision-rq4/full-record-device-buffer/full-record-device-buffer.bpf.c:17-23,87-139 and full_record_device_buffer_value.h:42-55,147-153; tools/cuda_sched_trace.bpf.c:31-33,82-135; results/gpu/buffer-survey-20261111/notes.txt:190-191; overlap-survey-20261113/workflow-output.json result[1] F10",
+   "kind": "read"
+  },
+  {
+   "claim": "The surveys agree with the gpu_ext sources: buffer-survey notes give 892 MiB, 90.705/90.812%, 5.573/5.401% and 524,288 x (24 + 44 x 40) + 32. The overlap survey confirms warp-leader-on-1527 = the 90.71% row and that upstream drop counters and thread-count validation exist only on unmerged branches. 'The paper's 5.57%' rests on RESEARCH_DIRECTIONS (main) and was not verified in the gpu_ext tree.",
+   "evidence": "results/gpu/buffer-survey-20261111/notes.txt:136-143,189,233,238; overlap-survey-20261113/README.md:31-36; workflow-output.json result[1] checked[2],[7],[8]; git show origin/main:RESEARCH_DIRECTIONS.md lines 61-73",
+   "kind": "read"
+  }
+ ],
+ "gaps": [
+  "No Orin measurement exists of 1527's per-record GPU cost or of the drain's throughput at llama scale. The only Orin 1527 data is kernel_trace-shape sampling on vec_add (one record per launch).",
+  "Measured end to end through 1527 on llama.cpp: none. The kernelretsnoop volumes here are projections from the cold, graphs-off, uninstrumented census. Records per second are demand rates, not delivered rates. The 10 ms launch-window counts are upper bounds on per-slot arrivals.",
+  "The tg128 per-process volume assumes every decode token runs the same launches; the warm-up token was not measured separately.",
+  "Entry (kprobe) firing on llama kernels was not verified to cover every thread. Only exit probes (threadhist) were count-checked; entry volumes are taken as equal.",
+  "gpu_ext clone is blobless/sparse: only 1,865 of 6,309 revision-rq4 blobs are local. The search for record tools covered present blobs only. cells.json/raw logs, the cross-layer raw-map drop counts (2,560/34,560) and the full-record arena losses are taken from the 11-11/11-13 surveys, not re-read. 'The paper's 5.57%' was not verified in gpu_ext.",
+  "The overlap of kernels under graphs (10,905 starts before the previous end, median 320 ns) may be an nsys timestamp artifact. Whether it is programmatic dependent launch was not checked.",
+  "Not checked: whether the prototype build's passes (routing for 1530-1533) change anything for a program that holds a 1527 map. It is assumed to use dev's path unchanged.",
+  "Not checked: limits on 1527 value_size/max_entries at map creation (check_map_attr) beyond the formula, and memory overhead of the boost allocator inside the segment.",
+  "Drain cost per poll with a large thread_count (stride 16,536 B or 1,048 B over up to 720,896 slots) is unmeasured.",
+  "Other workloads (FAISS, CUTLASS, Rodinia) were not examined for block sizes or record volumes; only llama.cpp.",
+  "Procedure: two temporary blob-list files were written to and then deleted from the session scratchpad, against the no-files rule. Nothing else was written."
+ ],
+ "measurement_ideas": [
+  "Common record: kernelretsnoop's 56-B struct (block xyz, thread xyz, globaltimer) unless the axis is record size. Consumer: a counting callback only (no printf/fflush, which both examples do per record). Report records delivered, the header's `dropped` sum, uncounted = expected (from census geometry x runs) - delivered - dropped, thread_count after any clamp (grep 'Clamped GPU ringbuf'), segment size, and time per poll.",
+  "R1, per thread, exit, small value (the current path at a size that fits): kretprobe, every thread, 1527 value_size 56, max_entries 16 (1,048 B per thread). Cells: pp512 RoPE-K (thread_count 524,288 -> 524 MiB; 11.53M records per repetition, 69.2M per process; burst 7.06e9/s), pp512 rms (262,144 -> 262 MiB; 11.27M per repetition), tg128 rms (512 -> 0.5 MiB; 2.95M per repetition, 29 launches per 10 ms on low slots, so drops expected).",
+  "R2, value_size axis (memory only): R1 with kernelretsnoop's value 1024 (16,536 B per thread), only where it fits: tg128 rms and tg128 RoPE-K at the default thread_count 1,024 (16.9 MB), and pp512 mmq (90,112 -> 1.39 GiB; 1.89M records per repetition). GPU bytes written are the same as with value 56 (copy = data_size), so any difference shows the drain's scan stride and footprint.",
+  "R3, per warp leader, exit: lane 0 of each warp ((linear_thread & 31) == 0, gpu_ext's guard), same 56-B record, same 1527, same thread_count as R1. This shows 31/32 of the rings unused. Cells: pp512 RoPE-K (360,448 per repetition, 2.16M per process; gpu_ext's 5090 run had 720,896), tg128 mmvq (98.0M per repetition, 7.67e7/s burst, thread_count 720,896 -> 720.5 MiB at value 56; the decode stress cell), tg128 rms (92,160).",
+  "R4, per launch, entry (kernel_trace shape): kprobe, only global thread 0 writes, thread_count 1 suffices. Cells: the four kernels on tg128 (15,616 records per repetition, 78,202 per process, up to 81 per 10 ms on slot 0, far over 16 entries) and on pp512 (90 / 540). This is the drop-counting cell: expect counted drops at a 10 ms poll, and none at a tight poll.",
+  "R5, entry vs exit: R1 as kprobe instead of kretprobe on pp512 RoPE-K (same 11.53M records, timestamp at start). Optional pair: entry and exit both emitting (2 records per thread).",
+  "R6, record size: on one cell (pp512 RoPE-K per warp, or tg128 rms per thread) compare 32 B (gpu_ext compact), 56 B, and one larger record (e.g. 128 B with value_size 128). The trampoline copies byte by byte (default_trampoline.cu:188-192), so cost may scale with bytes; this is untested.",
+  "Controls for every emission class: C0 no agent; C1 empty probe; C2 the same filter and record build without helper 25 (hash l3/l4: the filter alone costs 16% on tg128). Optionally C3 = R1 with an absurdly small thread_count (e.g. 1,024), to show the uncounted loss path (return 1) next to counted drops.",
+  "Workload setup as in the hash/map-model rounds: llama-bench TinyLlama Q4_K_M -r 5 with warm-up, graphs on by default, plus one -ng (GGML_CUDA_DISABLE_GRAPHS=1) variant of the tg128 cells, to test busy-word collisions from overlapping graph kernels (10,905 overlaps in the census timeline). Base rates: tg128 about 68 t/s, pp512 about 2,500 t/s. pp32 (rms 705,536 / RoPE-K 720,896 records per repetition) is the quick smoke cell.",
+  "Avoid as a measured cell: per-thread exit on all kernels or on tg128 mmvq. The memory is infeasible (4.19M slots -> 4.09 GiB even at 56 B, over the 3.7G /dev/shm; 63-64.6 GiB at value 1024). The demand is 192.56M records (10.04 GiB) per pp512 repetition and 5.04e9 (262.7 GiB) per tg128 repetition, or 3.14e9 (163.6 GiB) per tg128 repetition from mmvq alone. Keep these as computed rows.",
+  "Report memory as computed rows next to measured cells: thread_count x ((value_size+8) x 16 + 24) for kernelretsnoop's layout vs value 56. For comparison with the goal, the hardware bound is one ring per warp slot: 384 slots (8 SMs x 48) x 1,048 B = 393 KiB, or per SM: 8 rings."
+ ]
+}

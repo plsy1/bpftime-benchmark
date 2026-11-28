@@ -1,0 +1,13 @@
+--- dump/ldr/dd6667e03f75e77da140d9af4b5da66d2c390a7de007830eee1bc2a0d27dc910.ptx	2026-11-28 22:31:22.384413264 +0900
++++ ovr/ldr/ret/dd6667e03f75e77da140d9af4b5da66d2c390a7de007830eee1bc2a0d27dc910.ptx	2026-11-28 22:32:07.986030840 +0900
+@@ -1982,6 +1982,10 @@
+ 	.reg .b32 	%r<45>;
+ 	.reg .b64 	%rd<83>;
+ 
++	// override ret: the call alone
++	mov.u64 	%rd82, 0;
++	st.param.b64 	[func_retval0+0], %rd82;
++	ret;
+ 	ld.param.u64 	%rd18, [_bpf_helper_ext_0025_param_1];
+ 	mul.lo.s64 	%rd21, %rd18, 40;
+ 	mov.u64 	%rd22, map_info;

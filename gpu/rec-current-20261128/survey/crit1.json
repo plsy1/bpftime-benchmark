@@ -1,0 +1,151 @@
+{
+ "problems": [
+  {
+   "issue": "Nothing in the draft measures demand per SM or per warp slot, which is the number the hardware-sized ring design has to be sized against. Section 3.6's 'bounded by the hardware' rows give only supply (384 x 408 B, 8 x 408 B), and the record {tid, val, zeros} carries no hardware position.",
+   "why_it_matters": "A per-SM or per-warp-slot ring drained every I ms drops records once the records that land on one slot between two drains exceed its size. Today's per-thread rings never show that number, so the round cannot tell whether a 3,264-B per-SM ring at 10 ms would drop 0% or 99%. Today a ring fills only across launches. Per-SM rings would also take in-launch bursts: one p32 rms_norm launch is 16,384 threads, about 2,048 records per SM per launch [computed].",
+   "evidence": "Helpers 509 (%smid) and 510 (%warpid) are already registered for GPU programs (P/attach/nv_attach_impl/pass/ptxpass_core/src/core.cpp:251-252) and implemented (P/attach/nv_attach_impl/trampoline/default_trampoline.cu:664-680). Requirements 1 and 3 are in RESEARCH_DIRECTIONS origin/main:110-115. The entry/exit ceiling of one or two records per thread per launch is at origin/main:152-155. Every record already carries globaltimer, so arrivals per time window can be computed once the slot is in the record.",
+   "fix": "In every rec and none variant, pack %smid, %warpid and %laneid into the high 32 bits of the tid word. tid < 2^22 in every cell, because the largest launch is 4,194,304 [computed], so the record size stays 16 B and the zero point makes the same helper calls. Analysis, per SM and per (SM, warp slot): records per launch; records per 1 ms and 10 ms window (peak and median); in-launch arrival rate. Also report the per-slot ring size that would have kept drops at 0 at 1 ms and 10 ms drains [computed]. Optional: a te+t pair recording the slot at entry and at exit, to see whether ids stay the same under llama (origin/main:165-166).",
+   "severity": "major"
+  },
+  {
+   "issue": "No item splits helper 25's write cost into its parts (call, CAS on the busy word, 2 x membar.gl, byte copy, membar.sys, volatile tail store, atomicExch). Q2/Q3/Q5 give only totals, write minus drop, and a per-byte slope.",
+   "why_it_matters": "The design choice (warp-level reservation, one fence per warp or chunk, a warp-contiguous layout) depends on which part dominates in place on real kernels. step0 timed hand-written pieces on empty kernels only (R/step0-checks-20261115/README.md:78, 'empty kernels'). gpu_ext saw a 1.65x change from layout alone (R/buffer-survey-20261111/notes.txt, transport 2 vs 3).",
+   "evidence": "Helper 25 PTX, P/attach/nv_attach_impl/trampoline_ptx.h:1974-2183: a .visible .func (not inlined), atom.cas.b32 at :2065, eight st.u8 for the size word at :2118-2125, a 4-way unrolled ld.u8/st.u8 loop at :2144-2165 (24 single-byte stores per lane for a 16-B record, 408 B apart across lanes), membar.sys, st.volatile tail, atom.exch at the end. The override needs no rebuild: BPFTIME_CUDA_PTX_OVERRIDE_DIR (P/attach/nv_attach_impl/nv_attach_fatbin_record.cpp:107-138), which S8 already used (W/proto/hashdesign/build/S8-RULES.md section B1). Helper 25's PTX is the same at 7d02d677 and 004216068 (identical md5 of the function) [computed].",
+   "fix": "Dump rec-store's patched PTX on p32 (never-full, the Q2 cell) and make PTX override variants: (a) membar.sys removed; (b) the byte copy replaced by st.u64 (or v2.u64); (c) CAS/exch removed. Each is valid only with a 'PTX override' log line, as in S8. If that is out of scope, at least report the decomposition write - drop - copy(24 B) [computed] and mark it as such.",
+   "severity": "major"
+  },
+  {
+   "issue": "Q5's size items rec-t-56 and rec-t-128 change data_size and value_size together, so ring stride (408 / 1,048 / 2,200 B per thread) changes with the copy length. The zero point none-t also declares a different map (16-B value). The draft's 'only the copy length differs' is wrong. The layout pair rec-56x/rec-krsx is drop-dominated, so it measures stride on the drop path, not on writes.",
+   "why_it_matters": "The ns-per-byte fit would mix copy cost with stride and TLB effects of host-registered memory, and the layout verdict would describe the CAS/atomicAdd drop path, not record writes.",
+   "evidence": "The helper accepts data_size < value_size (P/attach/nv_attach_impl/trampoline/default_trampoline.cu:550), and the copy length is data_size (:576-577). Stride is (value_size+8) x entries + 24 (:546-548). p32 krsx/56x at 16 entries with drain at exit: tid 0 makes 270 attempts and delivers 16, so up to 94% drops [computed]. Draft 3.4 rows rec-t-56 / rec-t-128 and Q5.",
+   "fix": "Size: keep the value at 128 B for all three (data 16 / 56 / 128 into value 128, with the zero point declaring the same 128-B map). Then only the copy length differs, and a separate pair (16 into 16 vs 16 into 128) isolates the stride. Layout on writes: pt_victim D/D16 at thread_count 100,096 with a 1,024-B value (100,096 x 16,536 B = 1,578 MiB [computed], under the 2,047 MiB cap) or G/G8 at 14,400 threads (227 MiB [computed]), both never-full. Label the p32 krsx/56x comparison 'drop path'.",
+   "severity": "major"
+  },
+  {
+   "issue": "rec-t-silent's D16-vs-D slope does not measure the silent path. With thread_count 65,536 the extra attempts are 983,040 writes plus 518,400 silent returns [computed], so Q3's 'cost of a silent call' would mostly be write cost.",
+   "why_it_matters": "Q3 reports a figure under a name it does not measure. Taking the write cost out by subtraction needs rec-t's slope, which the draft itself expects to be below resolution.",
+   "evidence": "Draft table 3.4: rec-t-silent gives D 65,536 / 0 / 34,560 and D16 1,048,576 / 0 / 552,960. Differences: 983,040 delivered, 518,400 silent [computed]. The silent check is default_trampoline.cu:538-543.",
+   "fix": "Use thread_count 1 (or 32) for the silent item. Then almost all extra attempts in D16 vs D (1,501,440 [computed]) and G8 vs G are silent, and memory is under 1 KiB. Keep the 65,536 item only as a k1 count check.",
+   "severity": "major"
+  },
+  {
+   "issue": "Zero points do not match the exit-drain llama items. Section 3.3 says each zero point declares the same 1527 map, but in 3.5 p32's decl/none-t/none-te are (16 entries, 10 ms) while rec-store, rec-te-store and rec-silent are (288 entries, drained at exit; 108.4 / 54.2 MiB vs 6.4 MiB). Q2's headline per-record cost is rec-store minus none-t. There is also no llama pair that holds the layout and changes only the drain mode.",
+   "why_it_matters": "The headline per-record cost would mix in map size, ring stride across 108 MiB and the drain mode. The draft's drain-mode rule covers only the poll-loop part, and only by a later addendum. Whether draining while the GPU writes slows the producer is a design question ('drained while running'), and on llama it is confounded with entries (rec-t 16/10 ms vs rec-store 288/exit). gpu_ext's 'drain timing made no difference' was on a discrete 5090 (RD origin/main:67-69), not on the Orin's shared DRAM.",
+   "evidence": "Draft 3.3 'Zero points, each declaring the same 1527 map'. Draft 3.5 p32 item list. Q2 'p32 rec-store against none-t'. Q9 drain-mode rule.",
+   "fix": "Add none-store (288 entries, 16-B, drain at exit, same thread_count) and decl-store from the start, not by conditional addendum. Add rec-store-10ms (288 entries, 10 ms poll; still never-full since 270 <= 288) so that rec-store-10ms minus rec-store gives drain interference at a fixed layout. Do the same for te-store if Q4 is to be read per record.",
+   "severity": "major"
+  },
+  {
+   "issue": "Q12 (busy collisions in the ldr cell) is a null test. A collision needs two threads with the same getGlobalThreadId writing at the same time, but every cell runs its kernels serially on one stream, and in ldr only thread 0 writes. The -ng items, added for this question, repeat hash-current l3/l4's graphs-off figures. So exactly-once under concurrent writers is checked nowhere.",
+   "why_it_matters": "'0 observed' would say nothing. About 5 llama items per pass (4 x ~123 s plus base-ng) go to a question the code already answers. Concurrency is the case RD flags ('concurrent kernels share them', origin/main:46), and llama.cpp at 7874988 can produce it with one environment variable.",
+   "evidence": "pt_victim uses one non-blocking stream and a serial graph (W/proto/tools/pt_victim.cu:66-83). In llama.cpp (/home/jetson/src/workloads/llama.cpp, 7874988), concurrent streams are opt-in: GGML_CUDA_GRAPH_OPT=1 (ggml/src/ggml-cuda/ggml-cuda.cu:5670-5677) forks Q/K/V branches onto separate streams (:5190-5204, :5835-5870, comment '[attn-norm, QMul, KMul, VMul, ...]'). PDL is Hopper-only (ggml/src/ggml-cuda/common.cuh:144). Graphs-off figures already measured: 62.95/62.85 base, 53.03/53.08 filter (R/hash-current-20261126/README.md:66-72).",
+   "fix": "Replace ldr's -ng pair with GGML_CUDA_GRAPH_OPT=1 variants of ldr-r (thread 0 of three concurrent mul_mat_vec_q launches shares ring 0; full and oversize are impossible there, so every counted drop is a collision) and of tg rec-w. Prove concurrency first: 'Adding stream at node' debug lines, or an nsys overlap [inferred until seen]. Keep ldr-r vs ldrf-r with graphs on, framed as the cost of a sparse record (one membar.sys on a launch's critical path), not as a collision test. Optionally add a two-stream pt_victim variant with REC_CHK for exact attribution.",
+   "severity": "major"
+  },
+  {
+   "issue": "The content checks cannot prove exactly-once delivery or untorn records. A non-decreasing val per tid lets a duplicated record through. Each ring holds only one tid and the padding is zeros, so the tid field cannot show tearing. A never-written slot (tid 0, val 0) passes 'tid < thread_count'. 'left' is inferred from a poll that returns 0, not read.",
+   "why_it_matters": "The round's stated correctness goal is every record delivered exactly once, in order per thread, untorn. A duplicate plus a loss in the same tid keeps the counts equal and passes every listed check. The copy is byte-wise, and the WAR order between the host's read and the next overwrite rests on a control dependency (code comment), which the PTX memory model does not guarantee.",
+   "evidence": "Byte copy: trampoline_ptx.h:2118-2165. The code comment at default_trampoline.cu:569-571 relies on the branch; there is no fence between the head load (:562) and the record stores (:575-577). The drain is thread-major: it walks rings in index order and passes (data, size) only (P/runtime/src/bpf_map/gpu/nv_gpu_ringbuf_map.cpp:62-94; P/runtime/src/bpftime_shm.cpp:842-850). The unit test already writes {i, seq, 0xbeef, 0xbeef} records with the real _bpf_helper_ext_0025 (P/runtime/unit-test/cuda/test_cuda_host_call.cpp:124-175) and asserts drop-newest at 64 threads (:665-678).",
+   "fix": "In k1 (untimed, so a side map is acceptable), carry a per-tid sequence number from a 1512 counter plus a check word (for example ~val or tid^val). Require: seq = 0,1,2... per tid, with no repeats and gaps only where counted drops fall; check word intact; val != 0. In timed items require strictly increasing val per tid (and report the smallest positive globaltimer step seen), no repeated (tid, val), and tids non-decreasing within one poll. The last check also proves the tool's 3-D tid equals getGlobalThreadId (default_trampoline.cu:194-202). For drop-by-construction items, require that the delivered records are each tid's first `entries` attempts (drop-newest). State 'left = 0' as inferred from a poll that returned 0 after the victim exited.",
+   "severity": "major"
+  },
+  {
+   "issue": "Q6's 50% rule against gpu_ext's 90.7% compares percent losses between two very different base rates. The same per-record cost gives a much smaller percentage on the Orin, so the rule can report 'does not carry over' when it does.",
+   "why_it_matters": "The rule writes its verdict into RESEARCH_DIRECTIONS, and that verdict would be wrong. The workloads also differ: gpu_ext had 720,896 warp-leader records per run, against 360,448 per run on TinyLlama's RoPE-K [computed: 11,534,336/32], and its tool targets a different rope_norm signature.",
+   "evidence": "gpu_ext: 3,493.665 vs 37,586.323 t/s at 720,896 records per run (R/buffer-survey-20261111/notes.txt, revision-rq4 lines). 512/3,493.665 - 512/37,586.323 = 0.1329 s per run, 184 ns per record, 5.8 ns per thread execution of the filter [computed]. The same 184 ns on the Orin pp512 (base 2,490 t/s, 0.2056 s per run) adds 66.5 ms per run, a 24% loss [computed], below the 50% threshold. gpu_ext's SEC: /home/jetson/src/refs-untrusted/gpu_ext/workloads/llama.cpp/observability_overhead/revision-rq4/results-table1-warp-plt-575-03/gpubpf_tool_build/kernelretsnoop/kernelretsnoop.bpf.c:27 (rope_norm ...iiiiiPKifff..., a different signature from K_ROPEK in W/proto/tools/pt_common.h).",
+   "fix": "Report pp:rec-gx minus pp:none-w as s per run per record and per thread execution, next to gpu_ext's 184 ns / 5.8 ns [computed]. Write RESEARCH_DIRECTIONS in those units and give the percent losses only as context, with both base rates named.",
+   "severity": "major"
+  },
+  {
+   "issue": "Validity rule 4 and Q8 take the effective thread_count from the server INFO line 'has space for thread count N'. That line is printed before the halving loop with the requested count, so it always equals the request.",
+   "why_it_matters": "As worded, the check cannot detect halving. Only the WARN shows it.",
+   "evidence": "P/runtime/src/handler/map_handler.cpp:1589-1592 (INFO with the requested count), then the halving loop :1594-1611, then 'Clamped GPU ringbuf thread count from {} to {}' :1612-1616. The GPU uses the map's effective count (P/runtime/src/attach/bpf_attach_ctx_cuda.cpp:783-784).",
+   "fix": "Define effective = requested if and only if there is no 'Clamped' WARN and no 'Unable to allocate map'. Take the effective count from the Clamped text when present. Drop the INFO line as evidence.",
+   "severity": "minor"
+  },
+  {
+   "issue": "P1 checks only that none-t's patched PTX contains the record stores and the never-taken call. Stores that LLVM sinks into the never-taken block would pass that check and never execute.",
+   "why_it_matters": "Every 'rec - none' figure (Q2-Q6) rests on the zero point doing the same record build.",
+   "evidence": "Draft 5.3 P1 and 3.3 'never-taken call also keeps the same stack frame'. The data buffer is read only by the helper call (default_trampoline.cu:576), so a compiler may move the stores to that branch.",
+   "fix": "Require the 128-B stack stores to sit on the fall-through path before the val==0 branch in none-t's patched PTX. If they do not, make the build observable (for example an asm-volatile-free but used checksum written to a 1513 word only under REC_CHK) or restructure the tool.",
+   "severity": "minor"
+  },
+  {
+   "issue": "The pt_victim figures are planned as resolution bounds (about 8.6 ns for D16 vs D, 127 ns for G8 vs G [estimate]), so v1-v3 (about 25 min) mostly produce '< resolution'.",
+   "why_it_matters": "The per-record cost then rests on p32 alone, where per-record and drain effects are harder to separate.",
+   "evidence": "Draft 3.2 and section 7. At S8's implied D spread of 12.9 ms, D64 (64 launches, 64 entries) vs D adds 63 x 100,096 = 6,306,048 records [computed], about 2.0 ns resolution [estimate]. Memory 131,072 x ((16+8) x 64 + 24) = 195.0 MiB [computed], inside the 512 MiB segment.",
+   "fix": "Use D64 vs D (and G32 vs G: 64 launches of pt_kflat, 64 entries) for the write-path slopes. Keep D16 for the drop item, where 1 entry makes the regime exact.",
+   "severity": "minor"
+  },
+  {
+   "issue": "pt_kdiv's exits are divergent by design, but llama.cpp's exit probes run with 32 active lanes. D's exit-probe write slope therefore includes a separate helper call and fence per divergent group.",
+   "why_it_matters": "Per-record figures from D would overstate the converged-warp cost that applies to llama.cpp [inferred], and the D and G slopes are not the same quantity.",
+   "evidence": "W/proto/tools/pt_victim.cu:3-5 and :35-46 (predicated exits, spins). R/step0-checks-20261115/README.md:110 (every llama exit-probe call had 32 active lanes). step0 also found that one membar.sys per converged warp costs about what one per lane costs (README:50).",
+   "fix": "Report D (divergent exits) and G (pt_kflat, single exit) separately. Use G, or the entry items, as the converged per-record reference.",
+   "severity": "minor"
+  },
+  {
+   "issue": "Three corrections to section 0. The return-1 row calls 'map is not 1527' silent, but that path prints a GPU printf on every call. Q3's drop-path expectation leaves out the atomicExch release. Return codes and the unused ctx/flags are read directly from code, so they are not [inferred].",
+   "why_it_matters": "The rules get these facts from section 0, so its row and tag errors carry into them.",
+   "evidence": "P/attach/nv_attach_impl/trampoline/default_trampoline.cu:533-536 (printf 'Calling bpf_perf_event_output on unsupported map!', return 1), :538-543 (silent). Full path :563-567 (atomicAdd, membar.gl, atomicExch). Return codes are in the comment at :524-528 and the returns at :536/:542/:552/:558/:567/:584. ctx and flags are never used in :530-585.",
+   "fix": "Cite :534-543 for return 1 and split it into 'not 1527 (printf)' and 'tid >= thread_count (silent)'. Add the atomicExch to Q3's list. Drop the [inferred] tag on the return-code statement.",
+   "severity": "minor"
+  },
+  {
+   "issue": "Drop counts read during a run are not reliable as written. The GPU's atomics are gpu-scope, while the server reads `dropped` with plain relaxed loads during the run. The known limit 'coherence not read' also ignores a source the project already has.",
+   "why_it_matters": "Per-poll drop deltas (Q7, the mixed-regime cells) are outside the memory model while kernels run. Only the final '(M in all)' after the victim exits is authoritative.",
+   "evidence": "atom.add.u32 / atom.cas.b32 / atom.exch.b32 without .sys (P/attach/nv_attach_impl/trampoline_ptx.h:2037, 2065, 2091, 2096, 2100). Host relaxed load: nv_gpu_ringbuf_map.cpp:95. step0's note that GPU-CPU atomicity needs .sys scope: R/step0-checks-20261115/README.md:12. RESEARCH_DIRECTIONS origin/main:239-242: the Orin's GPU does not cache pinned or registered host memory (CUDA for Tegra, Table 1).",
+   "fix": "State that only the final cumulative count is used, and that per-poll deltas are approximate. Replace the coherence limit with a citation of origin/main:239-242, and keep 'CPU-side caching not documented in our results'.",
+   "severity": "minor"
+  },
+  {
+   "issue": "Q7 ('the examples' settings') uses a fixed-rate poller. The example sleeps 10 ms and then polls, so its period is 10 ms plus the poll time. The example also does no final drain, so records left at exit are neither delivered nor counted: a loss class that pt_loader_rec's final drain hides.",
+   "why_it_matters": "At large N the poll time may be a sizable part of 10 ms (part D will show it), so the 'examples' settings' figure would not be the example's. The exit loss is a real uncounted loss for tools written like the examples, and the design has to count it.",
+   "evidence": "P/example/gpu/kernelretsnoop/kernelretsnoop.c:100-102 (usleep(10*1000), then poll_fn) and :100-113 (the loop ends on SIGINT with no further poll before cleanup).",
+   "fix": "For the Q7 items, use sleep-then-poll as in the example (or report both). Report 'left at consumer exit without a final drain' [computed: records delivered by the final drain] as its own uncounted class.",
+   "severity": "minor"
+  },
+  {
+   "issue": "Q6's split names decl - base as 'the map, the loader's CUDA context and the drain loop'. decl also includes the agent and a probe call on every thread, because decl's probes run and return at once.",
+   "why_it_matters": "The three-way split could charge probe-call cost to the map.",
+   "evidence": "Draft 3.3 'decl: probes return at once'. An empty kretprobe on rms_norm cost 0.0% at pp512 with graphs off (R/llama-census-20261113/README.md:89), but not on pp/tg or with graphs on.",
+   "fix": "Add an empty-probe item (agent, no 1527) per cell, or cite census:89 and state the assumption for p32. Name the decl - base term 'agent + empty probe + map + drain loop' otherwise.",
+   "severity": "minor"
+  },
+  {
+   "issue": "Part D measures the idle poll only at the 408-B stride. The drain-mode rule must also judge items with 1,784-B (rec-gx) and 16,536-B (krsx) strides, where each header sits on its own page or pages. No consumer stat shows how many rings are scanned for nothing.",
+   "why_it_matters": "Poll time depends on header stride (cache and TLB behaviour), so the 1% rule cannot be applied to rec-gx or krsx from 408-B data. The share of empty rings (1 in 32 used in rec-w) is the scan waste a hardware-sized layout removes.",
+   "evidence": "drain_data reads every header at i x entry_size (nv_gpu_ringbuf_map.cpp:62-64). Draft 3.6 layouts. Draft 5.4 step 3 (part D: 16-B value, 16 entries only).",
+   "fix": "Add part D points for 1,784 B at 524,288 threads and 16,536 B at 16,384 threads. In pt_loader_rec's callback, count the non-empty rings per poll (a tid change in thread-major order) and report it next to thread_count.",
+   "severity": "minor"
+  },
+  {
+   "issue": "Section 2 leaves out existing evidence. The [cuda-ringbuf] unit tests already assert drain-once, head == tail after a drain, drop-newest (6 written, 4 kept, dropped = 2), counted oversize and size clamping, with the real helper 25 at 64 threads. step0 measured a drain's effect on pp512. P2's middle case may not exercise halving, and P2 has editorial residue.",
+   "why_it_matters": "k1 then reads as a first accounting check when it is a scale-up. P2 may report 'created' for the case that was meant to halve, leaving RD:45 uncorrected.",
+   "evidence": "P/runtime/unit-test/cuda/test_cuda_host_call.cpp:487-535 and :626-705, all passing on 70f7 (R/map-model-move-70f7bc1f-20261126/README.md:20). R/step0-checks-20261115/README.md:104 (6.7M records/s drain slowed pp512 0.1%) and :129 (0.03% in pass 2). P2's middle request is 125,000 x 1,048 = 124.9 MiB in a 128 MiB segment [computed], and the segment's free space is unknown. The length_error path is already described at map_handler.cpp:1240-1255. Draft 5.3 P2 contains '(51.0 MiB of 16-B... no: 131.0 MiB, ...)'.",
+   "fix": "Cite the unit tests and step0:104/129 in section 2, and frame k1 as scale plus the real attach path. In P2, declare a large ARRAY before the 1527 map (for example 64 MiB, then a 1527 of about 80 MiB), so 'above free space, below segment size' is certain. Remove the residue.",
+   "severity": "minor"
+  },
+  {
+   "issue": "The t1/t2 gate's projected wall double-counts the runs and uses 6 runs for tg.",
+   "why_it_matters": "The gate is conservative by about 11 s plus one Delta, which could wrongly skip t1/t2 near the 1,800 s line.",
+   "evidence": "Draft 5.4 step 7: '64 s + 6 x (1.88 s + Delta)'. The 62-64 s mmvq-only wall already contains its runs (about 6 x 1.88 = 11.3 s [computed]). tg has 5 + 1/128 runs (W/proto/hashdesign/build/s8/analyze_s8_llama.py:19-22).",
+   "fix": "Use 64 s + (5 + 1/128) x Delta.",
+   "severity": "minor"
+  },
+  {
+   "issue": "The Q1 rule 'ret0+ret1+ret2+ret3 = probe runs = expected attempts' does not hold for the filtered rates (w, l). There the filter runs on every thread, but only leaders call helper 25.",
+   "why_it_matters": "Applied literally, the rule would flag every rec-w k1 item as a count failure.",
+   "evidence": "Draft Q1 and 3.4 (rec-w D: 3,128 attempts out of 100,096 probe runs).",
+   "fix": "State the rule as ret0+ret1+ret2+ret3 = attempts, with probe runs = threads checked separately.",
+   "severity": "minor"
+  },
+  {
+   "issue": "Several design-relevant facts can be read from code and should be stated as facts, not left as 'not measured'. The poll takes no lock, so several pollers are unsafe by construction. Each GPU-map creation in the loader calls cuCtxCreate again. 1527 has no epoll or standard bpf() view.",
+   "why_it_matters": "These facts set the CPU-side view and the multi-consumer rules for the design (requirement 5, origin/main:117), and they need no runs.",
+   "evidence": "bpftime_shm::poll_gpu_ringbuf_map calls drain_data with no lock (P/runtime/src/bpftime_shm_internal.cpp:1775-1793). head and reported_drops are plain state (nv_gpu_ringbuf_map.cpp:46, :92-101). `static CUdevice device` stays 0 after cuDeviceGet(&device, 0), so `if (!device)` is true on every 1527 creation (map_handler.cpp:1265, :1575-1587) [inferred]; harmless with one 1527 per tool. On epoll, lookup and the dlsym-only read: R/dir1-design-space-20261115/README.md:76-79.",
+   "fix": "Move 'several pollers' from 'not measured' to a section 0 fact: unsafe by construction. Add the epoll/bpf() view and the per-map context to section 0, tagged [inferred] where not observed.",
+   "severity": "minor"
+  }
+ ]
+}

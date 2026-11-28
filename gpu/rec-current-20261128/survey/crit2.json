@@ -1,0 +1,158 @@
+{
+ "problems": [
+  {
+   "issue": "Q3's silent-path cost is measured with a mixed item. rec-t-silent (thread_count 65,536) still writes a record for 65.5% of its threads, so its slope against none-t is mostly write cost.",
+   "why_it_matters": "Most of what Q3 would report as the cost of a silent call is the write path. Neither the silent-vs-write comparison nor any 'silent calls are cheap' statement can be read from this item.",
+   "evidence": "Draft table 3.4 counts for rec-t-silent: D = 65,536 / 0 / 34,560 and D16 = 1,048,576 / 0 / 552,960. Over the D16-D slope that gives 983,040 extra writes and 518,400 extra silent calls [computed]. The silent return sits before any memory access (P/attach/nv_attach_impl/trampoline/default_trampoline.cu:538-543), the write path after it (:556-584).",
+   "fix": "Give the silent item a thread_count so small that almost every call is silent, for example 32 or 1. On D, 100,064 of 100,096 calls per launch are then silent at 32 [computed]. Keep the 16-entry, 16-B map layout and drain at exit, and compare against none-t (drain at exit, as in the draft). Alternatively, report silent = c_write + (slope_silent - slope_rec-t) x extra / 518,400 with the error carried through. Keep the 65,536 item for k1's accounting only.",
+   "severity": "blocker"
+  },
+  {
+   "issue": "Q5's size items change the ring layout as well as the copy length. rec-t-56 and rec-t-128 use maps with 56-B and 128-B values. The draft says 'only the copy length differs', which is wrong.",
+   "why_it_matters": "The per-thread stride goes from 408 to 1,048 to 2,200 B, and the map from 51 to 131 to 275 MiB [computed: (v+8) x 16 + 24]. GPU stores to registered memory therefore touch different pages and lines in each item. A 'ns per byte [fit]' would mix copy length with stride, TLB and footprint effects, so the fit is not a per-byte cost.",
+   "evidence": "The ring address is extra_buffer + tid x (24 + entries x (8 + value_size)) (default_trampoline.cu:544-548); value_size is the map's. Draft section 3.4: rec-t-56 and rec-t-128 have 'data and value 56 / 128 B', at 131.0 / 275.0 MiB.",
+   "fix": "Use one map for all three sizes: a 128-B value, 16 entries, 131,072 threads (275 MiB, fits in the 512 MiB segment). Vary only REC_SZ (16 / 56 / 128, plus 8 for an intercept point), against a none-t on that same map. Report the intercept as the fixed part (CAS, fences, loads, tail store) and the slope as per byte. Measure the layout effect separately: rec-t with data 16 into value 16 against data 16 into value 128.",
+   "severity": "blocker"
+  },
+  {
+   "issue": "Q6 labels decl - base as 'the map, the loader's CUDA context and the drain loop'. decl also includes the agent, the patched kernels and an empty probe call on every thread, and no llama cell has a probe-without-map item.",
+   "why_it_matters": "An empty exit probe alone has cost 2.2-2.5% of tg128 and 0.5-1.0% of pp512. The draft would book that cost to the 1527 map, its CUDA context and the drain. The split would also differ from cell to cell for reasons unrelated to 1527.",
+   "evidence": "R/map-model-proto-20261116/README.md:176: 'empty exit probe (hist's floor) | 1.03% / 0.52% | 2.23% / 2.54%' (pp512 / tg128); :173 gives 3.42-3.79% for the entry+exit floor. The draft defines decl as 'probes return at once and 1527 is declared' (section 3.3) and has no 'empty' item in table 3.5.",
+   "fix": "In every llama cell, add an exit-only probe-without-map item: the pt_rec build with REC_DECL and the map removed, or an empty1 object of that cell's kernel set. Then empty - base = agent + patched kernel + probe floor, and decl - empty = map + loader CUDA context + drain loop. Otherwise relabel decl - base to name everything it contains.",
+   "severity": "major"
+  },
+  {
+   "issue": "Q3's drop path (rec-t-full) is measured on a 1-entry map, a 48-B per-thread stride, while the write path is measured at 408 B. The drop/write ratio compares two layouts.",
+   "why_it_matters": "At 48 B, adjacent threads' headers share 64-B lines. Each drop is a CAS, an atomicAdd and an atomicExch on registered memory, so neighbouring lanes' atomics land on shared lines; at 408 B every header has its own lines. The drop figure, and the ratio reported from it, would not be the drop cost of the 16-entry rings used in every llama cell.",
+   "evidence": "Entry size = (16 + 8) x 1 + 24 = 48 B [computed] against 408 B for 16 entries (draft section 3.4). The drop path is default_trampoline.cu:556-568. The rec-t-full extras are all drops (D16-D: 1,501,440; G8-G: 172,800), so the item is clean apart from its layout.",
+   "fix": "Measure drops on the rec-t map itself (16 entries, drain at exit): add a D32 size ('pt_victim 32 0'). Then D32-D16 adds 1,601,536 attempts, all drops [computed], at a 408-B stride. Keep rec-t-full for k1 and P3 accounting, or report its slope only as 'drop path at a 48-B stride'.",
+   "severity": "major"
+  },
+  {
+   "issue": "Q2's llama per-record figure (p32 rec-store) comes from a 288-entry map with a 6,936-B per-thread stride, 108 MiB. The pt_victim write path is measured at 408 B, and the live llama items use 16 entries. Stride is never varied with the record count held fixed.",
+   "why_it_matters": "'Cost of a successful record' would be quoted from one layout and compared with others. At 6.9 KB every thread's ring lies in its own 4-KiB page, so TLB and page effects in registered memory may dominate [inferred]. The p32 figure cannot then be carried over to the 16-entry live cells.",
+   "evidence": "16,384 x ((16+8) x 288 + 24) = 113,639,424 B = 108.4 MiB, stride 6,936 B [computed]. Draft section 3.5: rec-store (288, at exit) against none-t (16, 10 ms).",
+   "fix": "Add a pt_victim rec-t-288 item (D16 and G8 stay never-full) and compare it with rec-t (16 entries) to price the stride. Label the p32 figure with its layout ('at a 6.9 KB stride, drained at exit').",
+   "severity": "major"
+  },
+  {
+   "issue": "The producer and the live consumer are never separated on a never-full item. Live-drained rec items (p32 rec-t, rec-w, rec-t-1ms; pp; tg) are mixed-regime. The only never-full llama items drain at exit, and decl only times the poller walking empty rings.",
+   "why_it_matters": "A live consumer reads record lines, stores head into the header line the GPU writes to, and runs on 1 of 6 cores beside llama.cpp's 6 spin-polling threads. It also adds DRAM traffic, and membar.sys has been measured at 28 us under load against 5-6 us otherwise. The rec - none difference therefore mixes GPU write cost, drop path, consumer CPU and consumer-induced fence delay, and no item separates them. decl does not bound this: its rings stay empty, so the walk causes no coherence traffic.",
+   "evidence": "llama-bench settings: W/runs/s8l-l6-20261128-165350-tg-ldrf/client.log has \"n_threads\": 6 and \"poll\": 50. R/step0-checks-20261115/README.md:90: 'under load a membar.sys lasted 28 us at the median (p99 41 us; normal 5-6 us)'; :104: a CPU memory hog at 12.6 GB/s slowed pp512 by 7.9%. drain_data stores head for every record (P/runtime/src/bpf_map/gpu/nv_gpu_ringbuf_map.cpp:92-93); the header is 24 B (gpu_helper_protocol.h:92-100). A 720,896-header walk touches 44 MiB of lines per poll [computed], above the 2 MiB L3 per cluster (sysfs index3).",
+   "fix": "Add p32 rec-store-live (288 entries, 10 ms poll) next to rec-store (288, at exit). Both are never-full with the same producer, so their difference is the live consumer's effect. Add the at-exit zero points (none-x, none-te-x) now rather than by addendum, so rec-store and rec-te-store each have a zero point with the same drain mode. Report the consumer CPU per delivered record and the poll duty during the timed runs.",
+   "severity": "major"
+  },
+  {
+   "issue": "The resolution of the pt_victim slopes is understated, and the passes are too thin for the rules applied to them. Resolution is taken from the zero point's spread alone, and every pass has one run per (item, size).",
+   "why_it_matters": "In S8, items with real GPU work varied between passes by 2-3 times the empty item's 'resolution'. Figures below the actual noise would be reported as measured, and the '10% between passes' rule will fire on nearly everything. The 8.6 ns estimate for D16 also assumes S8's spread at a 128 MiB segment, while this round uses 512 MiB.",
+   "evidence": "W/proto/hashdesign/build/s8/analysis-nochk.txt:9: hdn-cnt-t 'n1 0.0 ns, n2 -103.4 ns'; :11: 'resolution D4-D: the empty item's spread 13 ms ... = 43.3 ns per call'. Agent start-up grows with the segment (R/step0-checks-20261115/README.md:105: 0.27 s at 128 MiB, 1.64 s at 2,047 MiB), about 0.54 s at 512 MiB [computed, linear], and the agent prefaults and pins the whole segment (P/runtime/src/bpftime_shm_internal.cpp:1564-1608).",
+   "fix": "Define resolution as the larger pass-to-pass spread of the item and of its zero point, scaled by the extra attempts. Run each (item, size) at least 3 times per pass and take medians. Keep the pt_victim segment as small as the largest map allows (384 MiB fits rec-t-128's 275 MiB). Replace the 10% rule with 'difference between passes compared to resolution'.",
+   "severity": "major"
+  },
+  {
+   "issue": "Section 4 defines silent as expected - delivered - dropped. With that definition, Q1's llama rule (delivered + M + silent = expected) holds by construction. Q1 itself says silent comes from the census.",
+   "why_it_matters": "Implemented as section 4 reads, the llama accounting can never fail. Records lost by a drop not logged, by a ring skip, or by a missing WARN line (dropped is taken as '0 if absent') would all be absorbed into 'silent'.",
+   "evidence": "Draft section 4: 'silent: expected - delivered - dropped [computed]'. Q1 (llama): 'Silent is 0 where thread_count >= the probed kernel's largest launch; for rec-silent it is computed from the census'. Drops are visible only as the cumulative WARN (nv_gpu_ringbuf_map.cpp:97-101).",
+   "fix": "Use a predicted silent count: 0, or \u03a3 max(0, n_launch - thread_count) from census/p32-*.csv. Report unaccounted = expected - delivered - dropped - predicted_silent, which must be 0. Treat a missing WARN in an item whose expected drops are non-zero as invalid, not as 0.",
+   "severity": "major"
+  },
+  {
+   "issue": "The none-* zero points are checked only at the PTX level (P1); the SASS check is optional. The record build exists only to feed a call that never runs, so a compiler may move it into that branch or drop it.",
+   "why_it_matters": "If the record stores move into the never-taken branch, none-t no longer builds the record. rec - none would then include the record build, inflating every helper-25 figure (Q2-Q6). ptxas has already removed probe work in this project's own variants.",
+   "evidence": "R/map-model-proto-20261116/README.md:198: 'carry only (exit timer and bucket removed by ptxas, see Corrections)'. Draft 5.3 P1: 'Optional: ptxas for sm_87 on both'.",
+   "fix": "Make P1's SASS step mandatory for none-t, none-te, none-w and the ldrf-r tool: compile the dumped PTX for sm_87 and confirm the 128-B record stores outside the branch. Otherwise make the build observable, for example by storing one record word to a scratch location the program keeps.",
+   "severity": "major"
+  },
+  {
+   "issue": "The pt_victim 'empty' zero point (empty2_test) has entry and exit probes; decl, none-t and rec-t are exit-only. The draft uses decl against empty for Q10 (start-up client_ms) and for Q8 (the loader's CUDA context).",
+   "why_it_matters": "client_ms(decl) - client_ms(empty) would include the entry pass's patching and an extra probe call on every thread, so the start-up attributed to 1527 is off by an unknown and possibly negative amount.",
+   "evidence": "W/proto/tools/Makefile:22-27: empty2_% is built without -DPT_EXIT_ONLY and empty1_% with it. W/proto/tools/pt_empty.bpf.c: without PT_EXIT_ONLY both a kprobe and a kretprobe are defined. bpf/ holds empty2_test.bpf.o but no empty1_test.bpf.o.",
+   "fix": "Build empty1_test with the existing Makefile rule (PT_SET_TEST, -DPT_EXIT_ONLY), or a pt_rec 'probe without map' variant (see the Q6 finding), and use it as the zero point for decl, Q8 and Q10.",
+   "severity": "major"
+  },
+  {
+   "issue": "Q5's layout comparison (p32 rec-krsx against rec-56x) mostly prices drops. With 16 entries drained only at exit, 254 of each tid's 270 calls are drops.",
+   "why_it_matters": "The rule would report a 'layout (stride) effect' that is really the header stride's effect on the drop path. It says little about writing kernelretsnoop's 1,032-B records, which is how the result would be read.",
+   "evidence": "Draft 3.5: both items have 16 entries and drain at exit, with at most 270 records per tid. 254 / 270 = 94.1% drops [computed]. Strides 16,536 B and 1,048 B [computed].",
+   "fix": "Label the result 'stride effect on the drop path (94% drops)'. For a write-path layout figure, run the comparison never-full on pt_victim D16 with thread_count 100,096. kernelretsnoop's layout is then 100,096 x 16,536 B = 1,578 MiB [computed], under the 2,047 MiB cap, though the segment must grow and P5-style memory rules apply.",
+   "severity": "major"
+  },
+  {
+   "issue": "The gpu_ext cross-check (Q6) turns one number from different hardware, a different 1527 implementation and an unverified configuration into a verdict sentence for RESEARCH_DIRECTIONS, using a 50% threshold that is a choice.",
+   "why_it_matters": "On the RTX 5090 a host-mapped ring is written across PCIe; on the Orin it is the same LPDDR5 as device memory. gpu_ext's runtime also differs: its ring has a 32-byte error-counter block that 70f7's does not. Its baseline is about 15x faster (37,586 against 2,490 t/s). 'Reproduced' or 'does not carry over' would therefore not test the same mechanism. The 44-entry configuration appears only in notes: both local tool sources declare 256 entries. gpu_ext's run had 0 drops, while the Orin item may drop: 132 records per tid against 44 entries, with a poll sweeping 892 MiB.",
+   "evidence": "R/buffer-survey-20261111/notes.txt:137 ('935329824 B ... including a 32-byte error-counter block'), :141 ('720896 events per run, all collected, 0 full-ring drops'). The local gpu_ext copies refs-untrusted/gpu_ext/.../revision-rq4/results-table1-warp-plt-575-03/gpubpf_tool_build/kernelretsnoop/kernelretsnoop.bpf.c:16 and raw/preflight-575-06/.../kernelretsnoop.bpf.c:18 both have 'max_entries, 256'. Base rates are in R/map-model-byvalue-20261126/README.md:39 and buffer-survey notes:139.",
+   "fix": "Drop the verdict rule. Report the Orin rec-gx loss with its own split (base / empty / decl / none-w / rec-gx), the drops and the silent count. State the differences: PCIe against shared DRAM, gpu_ext's implementation, and 44 entries taken from notes, not source. If a comparison sentence is kept, require dropped = 0 and silent = 0 in both passes for it to stand.",
+   "severity": "major"
+  },
+  {
+   "issue": "Fence cost and copy cost are never separated. Helper 25 per record does a CAS, two membar.gl, two uncached loads, (8 + n) single-byte stores, a membar.sys and an exchange. The round reports only totals, and the Q5 fit's intercept is not stated as a result.",
+   "why_it_matters": "For per-warp records, earlier rounds found the system fence was most of the cost: 63% of today's 1512 op. Whether per-record publication should be batched is the first design decision for record streams, and this current-state round would leave it unanswered even though the means to answer it exists.",
+   "evidence": "default_trampoline.cu:556-584 (membar.sys at :579). R/step0b-checks-20261116/README.md:53: 'the fence 0.230 ns (21.7 points) ... In registered memory the fence is the same (0.236)'. A PTX override is available without rebuilding: BPFTIME_CUDA_PTX_OVERRIDE_DIR (P/attach/nv_attach_impl/nv_attach_fatbin_record.cpp:110-137), already used in S0.2 and S8 B1.",
+   "fix": "Add one override item: rec-t's dumped patched PTX with helper 25's membar.sys removed (or turned into membar.gl), valid only if the agent logs 'PTX override'. Run it on D, D16, G and G8 and report write minus no-fence as the fence share. Also report the intercept of the corrected Q5 size fit.",
+   "severity": "major"
+  },
+  {
+   "issue": "Part D's idle-poll fit and the Q9 'achievable at N' rule rest on idle conditions that do not hold during a run. A straight line is fitted across the CPU cache boundary.",
+   "why_it_matters": "With no victim, the segment is not registered (only the agent registers it) and the GPU never invalidates header lines. 16,384 headers (1 MiB of lines) fit in the 2 MiB L3 per cluster; 131,072 to 720,896 headers (8-44 MiB) do not. t_poll = a + b\u00b7N is therefore misspecified, and achievability judged from idle polls is optimistic for rec items.",
+   "evidence": "/sys/devices/system/cpu/cpu0/cache/index3: L3 2048K, line 64. Registration happens only on the agent side (bpftime_shm_internal.cpp:1559-1562: 'Only agent side can register cuda host memory'). drain_data reads every header (nv_gpu_ringbuf_map.cpp:62-69).",
+   "fix": "Report t_poll per N, or fit piecewise, and add N points around the L3 boundary (for example 32,768 and 65,536). Judge achievability from the in-run poll statistics the loader already records (Q9's histogram), with part D marked as an idle lower bound.",
+   "severity": "minor"
+  },
+  {
+   "issue": "Several Q4, Q5 and Q7 thresholds cannot work as written. Q4 uses 'resolution' for llama items, where it is not defined. pt_victim rec-w's resolution is far too coarse for Q4. Q5's layout rule and the 'both passes' rules rest on two passes.",
+   "why_it_matters": "rec-w adds only 46,920 records from D to D16, so its resolution is about 275 ns per record [computed: 12.9 ms / 46,920]. The pt_victim w-against-t comparison is therefore uninformative. A spread taken from two values is a single difference and can be near zero by chance, which produces false 'layout effects'.",
+   "evidence": "Draft table 3.4 (rec-w D 3,128, D16 50,048). Q4: 'greater than max(10%, resolution)'. Q5: 'greater than the larger pass-to-pass spread of the two items'. Each llama item has 5 samples_ts values per pass (analyze_s8_llama.py:20-24).",
+   "fix": "Define llama resolution from base's spread over the 5 samples per pass and across passes, divided by attempts per run. For example, p32 base 0.02300-0.02319 s per run gives about 0.27 ns per attempt [computed from S8 analysis-add3.txt and analysis-B23-add2.txt]. Use the within-pass sample spread in the Q5 rule. Say in advance that the pt_victim w-against-t comparison is below resolution, and let llama carry Q4.",
+   "severity": "minor"
+  },
+  {
+   "issue": "Validity rule 4 and Q8 treat the server's INFO 'has space for thread count N' as the effective count. That line is printed before construction, with the requested count. Rule 2's 'non-zero matched=' count is hard-coded to 1.",
+   "why_it_matters": "Only the absence of 'Clamped GPU ringbuf thread count' and of 'Unable to allocate map' shows the effective count; the INFO line proves nothing. matched=1 shows only that the kernel body was found, not how many exits were rewritten.",
+   "evidence": "P/runtime/src/handler/map_handler.cpp:1590-1592 (INFO with the requested count) comes before the construct-and-halve loop (:1595-1610); the WARN is at :1612-1616. P/attach/nv_attach_impl/pass/ptxpass_kretprobe/main.cpp:63 and ptxpass_kprobe_entry/main.cpp:97 call log_transform_stats(..., 1, ...).",
+   "fix": "Word the rule as 'effective = requested iff no Clamped WARN and no Unable to allocate'. Keep 'loaded the patched image ... probes on <kernel>' as the attach proof, and drop the reliance on the matched count.",
+   "severity": "minor"
+  },
+  {
+   "issue": "'left' (tail - head after the final drain) cannot be observed through the poll API, and the content checks cannot catch a record placed in the wrong ring.",
+   "why_it_matters": "The callback receives only (data, size), with no ring index or header access. 'left = 0' therefore holds by construction once a poll returns 0. A tool tid that differs from the trampoline's getGlobalThreadId would also pass the 'tid < thread_count' check.",
+   "evidence": "P/runtime/syscall-server/syscall_server_main.cpp:745-758; bpftime_shm.cpp:842-850; nv_gpu_ringbuf_map.cpp:62-88 (rings are delivered in ascending index, thread-major).",
+   "fix": "State 'left = 0 by construction (last poll returned 0)'. Add a check that within each poll the record tids never decrease. Because delivery runs in ring-index order, this checks tool tid = ring index.",
+   "severity": "minor"
+  },
+  {
+   "issue": "Section 0 and Q3 describe the ring-full drop path incompletely. Smaller wording errors: P2's text is garbled, and the ldr cell's drain mode is not stated.",
+   "why_it_matters": "The drop path also does an atomicExch on busy after its second membar.gl. The busy-collision drop takes a different, shorter path (CAS fails, then atomicAdd). Reading Q3's slope against this description would mis-attribute it. P2 reads '(51.0 MiB of 16-B... no: 131.0 MiB, above the segment)'.",
+   "evidence": "default_trampoline.cu:556-559 (busy-collision drop), :563-568 (full: atomicAdd, fence_gpu, atomicExch). Draft 5.3 P2 text; draft 3.5 ldr row gives no drain.",
+   "fix": "Correct the code description to list both drop paths. Clean P2's text. State the ldr drain mode (10 ms or at exit).",
+   "severity": "minor"
+  },
+  {
+   "issue": "Some items have no question or no use: rec-t-live has no rule and no matching zero point, and the ldr cell's timed items (ldrf-r, base-ng) feed no rule.",
+   "why_it_matters": "Each costs runs (about 10 s per pt_victim run, about 123 s per ldr item) without producing a stated result. rec-t-live against rec-t would mix the 1 ms poller's own cost with its effect on the producer.",
+   "evidence": "Draft 3.4 lists rec-t-live, but no question in Q1-Q12 uses its time. Q12 uses ldr counts only. Draft 5.5 estimates ldr at 'about 123 s' per item.",
+   "fix": "Either give rec-t-live a question and a none-t-live zero point (the consumer's cost on pt_victim), or keep it in k1 only. Either state what ldrf-r and base-ng timings are for (for example, a per-call cost reported with its about 1.2 us resolution [computed: 0.0186 s per run spread from S8 analysis-add3.txt, over 15,616 calls]), or drop them.",
+   "severity": "minor"
+  },
+  {
+   "issue": "The memory figures under-report the real footprint. The agent prefaults and pins the whole segment, so MemAvailable follows the segment size chosen for each cell (128 to 1,024 MiB) rather than the map's formula.",
+   "why_it_matters": "'reserved/delivered' and 'reserved bytes' would understate what today's path really costs, against the user's goal of low memory. Segments also differ between cells, so MemAvailable minima cannot be compared across cells.",
+   "evidence": "bpftime_shm_internal.cpp:1564-1608 (prefault_range over seg_size, then cuMemHostRegister of seg_size). R/step0-checks-20261115/README.md:105: segments 'registered whole and fully resident'. Draft p32 uses a 512 MiB segment for a 6.4 MiB map.",
+   "fix": "Report the minimum segment today's path needs (map + segment overhead, from P2) as the provisioning cost, pinned. Compare MemAvailable only between items with equal segments. Note that a CUDA context's memory appears in MemAvailable, not in loader RSS [inferred].",
+   "severity": "minor"
+  },
+  {
+   "issue": "Consumer CPU and drain throughput are diluted or inflated by the harness. p32's timed window is a small slice of the item, and the final-drain rate includes the harness callback's per-tid bookkeeping.",
+   "why_it_matters": "'CPU s per wall s' over a 35 s p32 item is mostly idle polling during start-up. The 'drain throughput' would be partly the harness's cost, not drain_data's.",
+   "evidence": "p32 timed work is 6 x 0.0233 s = about 0.14 s [computed] in a 35-36 s item (draft section 2, 'Item walls'). Draft 6 (4c) counts per tid, last val and order in the callback.",
+   "fix": "Use the poll timestamps to report consumer CPU over the polls that returned records, or per delivered record. Time the final drain once with a count-only callback, or report the callback's share separately.",
+   "severity": "minor"
+  },
+  {
+   "issue": "The clock check omits the memory (EMC) clock, although most of the costs in this round are DRAM and registered-memory traffic.",
+   "why_it_matters": "If EMC is not pinned (for example after a reboot without jetson_clocks), tg128, the drain and fence costs move while the cpu5 and GPU checks still pass.",
+   "evidence": "run_s8_llama.sh:33-37 checks only cpu5 cur/min and the GPU devfreq. Draft 5.1 does the same.",
+   "fix": "Record the EMC rate in state() (for example from the EMC devfreq or bpmp debugfs, whichever is readable). At least log it before and after each item.",
+   "severity": "minor"
+  }
+ ]
+}

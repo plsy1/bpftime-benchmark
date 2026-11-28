@@ -1,0 +1,12 @@
+--- /home/jetson/src/bpftime-gpu-work/proto/tools/pt_common.h.orig-20261128rec	2026-11-28 21:55:18.283085104 +0900
++++ /home/jetson/src/bpftime-gpu-work/proto/tools/pt_common.h	2026-11-28 21:55:18.307085829 +0900
+@@ -53,6 +53,9 @@
+ /* PT_PAIRS(X): X(fn_suffix, kidx, kernel) for the build's kernel set */
+ #if defined(PT_SET_EXITFAST)
+ #define PT_PAIRS(X) X(kslow, 0, "pt_kslow")
++#elif defined(PT_SET_SPIN)
++/* pt_victim2's two-stream mode (records, 2026-11-28) */
++#define PT_PAIRS(X) X(kspin, 0, "pt_kspin")
+ #elif defined(PT_SET_TEST)
+ #define PT_PAIRS(X) X(kdiv, 0, "pt_kdiv") X(kflat, 1, "pt_kflat")
+ #elif defined(PT_SET_LLAMA4)

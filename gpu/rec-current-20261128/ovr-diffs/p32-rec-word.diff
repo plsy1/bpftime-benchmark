@@ -1,0 +1,68 @@
+--- dump/rec/e91931f94f7413d4a40d55c28267721323294acbe5fb4c108868414019de596c.ptx	2026-11-28 22:01:59.383664924 +0900
++++ ovr/word/e91931f94f7413d4a40d55c28267721323294acbe5fb4c108868414019de596c.ptx	2026-11-28 22:03:59.347558687 +0900
+@@ -2113,59 +2113,13 @@
+ 	shr.u64 	%rd63, %rd20, 40;
+ 	shr.u64 	%rd64, %rd20, 48;
+ 	shr.u64 	%rd65, %rd20, 56;
+-	st.u8 	[%rd58], %rd20;
+-	st.u8 	[%rd58+1], %rd59;
+-	st.u8 	[%rd58+2], %rd60;
+-	st.u8 	[%rd58+3], %rd61;
+-	st.u8 	[%rd58+4], %rd62;
+-	st.u8 	[%rd58+5], %rd63;
+-	st.u8 	[%rd58+6], %rd64;
+-	st.u8 	[%rd58+7], %rd65;
+-	cvt.u32.u64 	%r1, %rd20;
+-	setp.lt.s32 	%p7, %r1, 1;
+-	@%p7 bra 	$L__BB7_19;
++	st.u64 	[%rd58], %rd20;	// override word: the size word in one store
++	// override word: a 16-B record in two 8-byte loads and stores
+ 	ld.param.u64 	%rd19, [_bpf_helper_ext_0025_param_3];
+-	add.s64 	%rd10, %rd58, 8;
+-	and.b32  	%r43, %r1, 3;
+-	setp.lt.u32 	%p8, %r1, 4;
+-	mov.u32 	%r44, 0;
+-	@%p8 bra 	$L__BB7_16;
+-	cvt.u64.u32 	%rd67, %r1;
+-	and.b64  	%rd11, %rd67, 4294967292;
+-	mov.u64 	%rd80, 0;
+-	cvt.u32.u64 	%r39, %rd11;
+-$L__BB7_15:
+-	and.b64  	%rd68, %rd80, 4294967295;
+-	add.s64 	%rd69, %rd19, %rd80;
+-	ld.u8 	%rs1, [%rd69];
+-	add.s64 	%rd70, %rd10, %rd68;
+-	st.u8 	[%rd70], %rs1;
+-	ld.u8 	%rs2, [%rd69+1];
+-	st.u8 	[%rd70+1], %rs2;
+-	ld.u8 	%rs3, [%rd69+2];
+-	st.u8 	[%rd70+2], %rs3;
+-	ld.u8 	%rs4, [%rd69+3];
+-	st.u8 	[%rd70+3], %rs4;
+-	add.s64 	%rd80, %rd80, 4;
+-	cvt.u32.u64 	%r44, %rd80;
+-	setp.ne.s32 	%p9, %r39, %r44;
+-	@%p9 bra 	$L__BB7_15;
+-$L__BB7_16:
+-	setp.eq.s32 	%p10, %r43, 0;
+-	@%p10 bra 	$L__BB7_19;
+-	cvt.u64.u32 	%rd71, %r44;
+-	add.s64 	%rd81, %rd19, %rd71;
+-$L__BB7_18:
+-	.pragma "nounroll";
+-	cvt.u64.u32 	%rd72, %r44;
+-	ld.u8 	%rs5, [%rd81];
+-	add.s64 	%rd73, %rd10, %rd72;
+-	st.u8 	[%rd73], %rs5;
+-	add.s32 	%r44, %r44, 1;
+-	add.s64 	%rd81, %rd81, 1;
+-	add.s32 	%r43, %r43, -1;
+-	setp.ne.s32 	%p11, %r43, 0;
+-	@%p11 bra 	$L__BB7_18;
++	ld.u64 	%rd66, [%rd19];
++	st.u64 	[%rd58+8], %rd66;
++	ld.u64 	%rd67, [%rd19+8];
++	st.u64 	[%rd58+16], %rd67;
+ $L__BB7_19:
+ 	// begin inline asm
+ 	membar.sys;

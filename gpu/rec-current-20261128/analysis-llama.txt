@@ -1,0 +1,87 @@
+== validity
+  0 invalid runs of 98
+
+== p32 (attempts per process 4233216, per timed run 705536 per thread / 22048 per warp leader; s per run = 32 tokens / median t/s)
+  item       t/s per pass        s per run           s1,s2/med   over zero, ns per attempt [resolution, term] per delivered rec, ns  delivered / dropped / silent (unaccounted)   consumer
+  base       1377.78 / 1379.44   0.02323 / 0.02320   0.82,0.98 0.82,1.00 -                                            -                      -                                            
+  decl       1350.11 / 1381.56   0.02370 / 0.02316   0.86,1.00 0.84,0.98 0.67 / -0.14 vs empty [0.81, samples 3-5] within -                      -                                            
+  decl-live  1343.93 / 1375.54   0.02381 / 0.02326   0.86,1.00 0.79,0.98 0.15 / 0.14 vs decl [2.26, samples 3-5] within -                      -                                            polls 2118 cpu 0.57s/22s p50 0.26ms p99 0.55ms maxrec 0 | polls 2114 cpu 0.54s/22s p50 0.23ms p99 0.55ms maxrec 0
+  drop1      925.47 / 909.55     0.03458 / 0.03518   0.85,0.99 0.86,1.00 15.43 / 16.36 vs none [0.88, samples 3-5]    -                      16384 / 4216832 / 0 (0) | 16384 / 4216832 / 0 (0) final 16384 in 0.7 ms | final 16384 in 0.7 ms
+  drop16     1070.19 / 1067.94   0.02990 / 0.02996   0.84,1.00 0.83,0.98 8.80 / 8.96 vs none [0.71, samples 3-5]      -                      262144 / 3971072 / 0 (0) | 262144 / 3971072 / 0 (0) final 262144 in 6.4 ms | final 262144 in 6.3 ms
+  empty      1377.69 / 1375.67   0.02323 / 0.02326   0.79,0.97 0.84,0.98 0.00 / 0.09 vs base [0.21, samples 3-5] within -                      -                                            
+  ex         535.75 / 535.97     0.05973 / 0.05971   0.90,0.99 0.90,0.99 51.07 / 51.12 vs none [0.19, A/A]            51.07 / 51.12          4233216 / 0 / 0 (0) | 4233216 / 0 / 0 (0)    polls 2188 cpu 0.47s/22s p50 0.12ms p99 4.06ms maxrec 180143 | polls 2167 cpu 0.50s/22s p50 0.21ms p99 4.01ms maxrec 179601
+  ex-1ms     518.82 / 522.87     0.06168 / 0.06120   0.95,1.00 0.91,1.00 53.84 / 53.24 vs none [0.70, samples 3-5]    53.84 / 53.24          4233216 / 0 / 0 (0) | 4233216 / 0 / 0 (0)    polls 19027 cpu 2.23s/22s p50 0.09ms p99 0.53ms maxrec 32768 | polls 19065 cpu 2.22s/22s p50 0.10ms p99 0.43ms maxrec 32768
+  krs-def    1007.18 / 1014.64   0.03177 / 0.03154   0.84,1.00 0.84,0.99 11.45 / 11.19 vs none [0.75, samples 3-5]    -                      268857 / 1479 / 3962880 (0) | 268164 / 2172 / 3962880 (0) polls 2200 cpu 0.06s/22s p50 0.01ms p99 0.06ms maxrec 16384 | polls 2187 cpu 0.05s/22s p50 0.01ms p99 0.06ms maxrec 16384
+  none       1350.55 / 1353.63   0.02369 / 0.02364   0.80,0.98 0.79,0.97 -0.01 / 0.68 vs decl [0.81, samples 3-5] within -                      -                                            
+  none-aa    1348.02 / 1345.96   0.02374 / 0.02377   0.79,0.98 0.78,0.98 0.06 / 0.19 vs none [0.19, A/A]              -                      -                                            
+  none-te    1350.99 / 1344.15   0.02369 / 0.02381   0.78,0.97 0.79,0.98 -0.02 / 0.91 vs decl [0.81, samples 3-5]     -                      -                                            
+  none-w     1348.51 / 1346.09   0.02373 / 0.02377   0.79,0.97 0.79,0.98 1.28 / 27.68 vs decl [25.88, samples 3-5]    -                      -                                            
+  o-nolock   535.68 / 537.33     0.05974 / 0.05955   0.92,1.00 0.91,1.00 51.09 / 50.90 vs none [1.26, samples 3-5]    51.09 / 50.90          4233216 / 0 / 0 (0) | 4233216 / 0 / 0 (0)    final 4233216 in 94.4 ms | final 4233216 in 96.8 ms
+  o-nosys    525.55 / 524.88     0.06089 / 0.06097   0.91,0.99 0.91,0.99 52.72 / 52.90 vs none [0.41, samples 3-5]    52.72 / 52.90          4233216 / 0 / 0 (0) | 4233216 / 0 / 0 (0)    final 4233216 in 97.2 ms | final 4233216 in 97.5 ms
+  o-ret      1316.62 / 1344.23   0.02430 / 0.02381   0.80,1.00 0.79,0.98 0.87 / 0.23 vs none [0.89, samples 3-5] within -                      -                                            
+  o-word     938.37 / 942.88     0.03410 / 0.03394   0.85,0.98 0.88,0.98 14.75 / 14.60 vs none [0.23, x shift]        14.75 / 14.60          4233216 / 0 / 0 (0) | 4233216 / 0 / 0 (0)    final 4233216 in 96.9 ms | final 4233216 in 96.9 ms
+  rec        512.79 / 518.59     0.06240 / 0.06171   0.94,1.00 0.92,1.00 54.87 / 53.95 vs none [1.04, samples 3-5]    54.87 / 53.95          4233216 / 0 / 0 (0) | 4233216 / 0 / 0 (0)    final 4233216 in 97.2 ms | final 4233216 in 97.0 ms
+  rec-live   509.00 / 507.08     0.06287 / 0.06311   0.94,0.99 0.95,1.00 55.52 / 55.94 vs none [0.64, samples 3-5]    55.52 / 55.94          4233216 / 0 / 0 (0) | 4233216 / 0 / 0 (0)    polls 2161 cpu 0.45s/22s p50 0.13ms p99 4.00ms maxrec 237256 | polls 2146 cpu 0.61s/22s p50 0.17ms p99 4.24ms maxrec 180012
+  rec-te     516.35 / 522.16     0.06197 / 0.06128   0.92,1.00 0.91,1.00 54.27 / 53.12 vs none-te [3.28, samples 3-5] 54.27 / 53.12          4233216 / 0 / 0 (0) | 4233216 / 0 / 0 (0)    final 4233216 in 96.9 ms | final 4233216 in 96.5 ms
+  rec-w      1209.02 / 1209.95   0.02647 / 0.02645   0.81,0.98 0.86,0.98 124.18 / 121.32 vs none-w [6.37, samples 3-5] 124.18 / 121.32        132288 / 0 / 0 (0) | 132288 / 0 / 0 (0)      final 132288 in 3.9 ms | final 132288 in 4.0 ms
+  silent     1333.15 / 1331.08   0.02400 / 0.02404   0.79,0.98 0.79,0.98 0.44 / 0.57 vs none [0.19, A/A]              214.76 / 278.12        8640 / 0 / 4224576 (0) | 8640 / 0 / 4224576 (0) final 8640 in 0.2 ms | final 8640 in 0.2 ms
+  sz128      21.86 / 21.84       1.46403 / 1.46542   1.00,1.00 0.99,1.00 2041.48 / 2043.52 vs none [3.84, samples 3-5] 2041.48 / 2043.52      4233216 / 0 / 0 (0) | 4233216 / 0 / 0 (0)    final 4233216 in 109.2 ms | final 4233216 in 109.7 ms
+  sz16v128   166.72 / 165.23     0.19194 / 0.19367   0.96,1.00 0.96,0.99 238.47 / 240.99 vs none [3.71, samples 3-5]  238.47 / 240.99        4233216 / 0 / 0 (0) | 4233216 / 0 / 0 (0)    final 4233216 in 108.9 ms | final 4233216 in 111.6 ms
+  sz56       50.88 / 51.06       0.62892 / 0.62667   0.99,1.00 0.99,1.00 857.82 / 854.71 vs none [4.01, samples 3-5]  857.82 / 854.71        4233216 / 0 / 0 (0) | 4233216 / 0 / 0 (0)    final 4233216 in 109.9 ms | final 4233216 in 109.3 ms
+  pair rec       - o-nosys   membar.sys                       2.15 / 1.05 ns per attempt [resolution 1.04, samples 3-5]
+  pair rec       - o-word    byte copy (vs 8-byte stores)     40.11 / 39.36 ns per attempt [resolution 1.04, samples 3-5]
+  pair rec       - o-nolock  CAS + exchange                   3.78 / 3.05 ns per attempt [resolution 1.26, samples 3-5]
+  pair o-ret     - none      the call alone                   0.87 / 0.23 ns per attempt [resolution 0.89, samples 3-5] within resolution
+  pair rec       - o-ret     the body                         54.00 / 53.72 ns per attempt [resolution 1.04, samples 3-5]
+  pair rec-live  - rec       live consumer (10 ms)            0.66 / 1.98 ns per attempt [resolution 1.04, samples 3-5]
+  pair decl-live - decl      polling empty rings              0.15 / 0.14 ns per attempt [resolution 2.26, samples 3-5] within resolution
+  pair rec-te    - rec       entry vs exit (raw)              -0.61 / -0.60 ns per attempt [resolution 3.28, samples 3-5] within resolution
+  pair sz16v128  - rec       stride 39,192 vs 6,936 B         183.60 / 187.04 ns per attempt [resolution 3.71, samples 3-5]
+  pair sz56      - sz16v128  +40 B of record                  619.35 / 613.72 ns per attempt [resolution 4.01, samples 3-5]
+  pair sz128     - sz16v128  +112 B of record                 1803.01 / 1802.53 ns per attempt [resolution 3.84, samples 3-5]
+  pair drop1     - drop16    drop stride 48 vs 408 B          6.63 / 7.40 ns per attempt [resolution 0.88, samples 3-5]
+  pair ex-1ms    - ex        1 ms vs 10 ms polls              2.76 / 2.12 ns per attempt [resolution 0.70, samples 3-5]
+  memory: minimum MemAvailable (MiB) per item: base 2546/2523, decl 2152/2191, decl-live 2125/2054, drop1 2068/2107, drop16 1995/2000, empty 2261/2119, ex 1862/2089, ex-1ms 2131/1938, krs-def 2119/2089, none 2076/2050, none-aa 2053/1967, none-te 2012/2143, none-w 2058/2069, o-nolock 2092/2121, o-nosys 2144/2141, o-ret 2053/2080, o-word 1882/1989, rec 2075/2089, rec-live 2122/1986, rec-te 2094/1990, rec-w 2162/2193, silent 1914/2047, sz128 2013/2056, sz16v128 2049/2179, sz56 2118/2081
+  content checks with failures (sum over passes): none
+
+== pp (attempts per process 69206016, per timed run 11534336 per thread / 360448 per warp leader; s per run = 512 tokens / median t/s)
+  item       t/s per pass        s per run           s1,s2/med   over zero, ns per attempt [resolution, term] per delivered rec, ns  delivered / dropped / silent (unaccounted)   consumer
+  base       2521.39 / 2509.19   0.20306 / 0.20405   0.97,1.00 0.97,1.00 -                                            -                      -                                            
+  decl       2504.99 / 2483.74   0.20439 / 0.20614   0.96,0.99 0.97,1.00 0.08 / 0.06 vs empty [0.17, z shift] within  -                      -                                            polls 1321 cpu 10.07s/23s p50 7.63ms p99 8.44ms maxrec 0 | polls 1315 cpu 10.00s/23s p50 7.57ms p99 9.07ms maxrec 0
+  empty      2516.56 / 2492.34   0.20345 / 0.20543   0.97,1.00 0.98,1.00 0.03 / 0.12 vs base [0.17, x shift] within   -                      -                                            
+  krs-def    2355.39 / 2336.17   0.21737 / 0.21916   0.97,1.00 0.98,1.00 0.61 / 0.88 vs none [0.16, x shift]          310.71 / 453.02        135168 / 0 / 69070848 (0) | 135168 / 0 / 69070848 (0) polls 2309 cpu 0.05s/23s p50 0.01ms p99 0.08ms maxrec 2048 | polls 2301 cpu 0.06s/23s p50 0.01ms p99 0.08ms maxrec 2048
+  none       2433.76 / 2450.27   0.21037 / 0.20896   0.98,1.00 0.97,1.00 0.52 / 0.24 vs decl [0.15, z shift]          -                      -                                            polls 1323 cpu 10.07s/23s p50 7.62ms p99 8.29ms maxrec 0 | polls 1311 cpu 10.00s/23s p50 7.60ms p99 8.39ms maxrec 0
+  none-aa    2446.62 / 2441.52   0.20927 / 0.20971   0.97,1.00 0.97,1.00 -0.10 / 0.06 vs none [0.12, z shift] within  -                      -                                            polls 1316 cpu 9.90s/23s p50 7.50ms p99 8.35ms maxrec 0 | polls 1321 cpu 9.92s/23s p50 7.45ms p99 9.00ms maxrec 0
+  none-gx    2424.61 / 2411.05   0.21117 / 0.21236   0.97,1.00 0.98,1.00 1.28 / 9.53 vs none-w [5.54, samples 3-5]    -                      -                                            polls 1254 cpu 10.28s/23s p50 8.18ms p99 9.48ms maxrec 0 | polls 1233 cpu 10.50s/23s p50 8.44ms p99 11.27ms maxrec 0
+  none-w     2429.92 / 2450.68   0.21071 / 0.20892   0.97,1.00 0.97,1.00 17.52 / 7.72 vs decl [4.95, x shift]         -                      -                                            polls 1287 cpu 9.99s/23s p50 7.73ms p99 9.06ms maxrec 0 | polls 1322 cpu 9.95s/23s p50 7.47ms p99 8.73ms maxrec 0
+  rec-ex     604.03 / 600.78     0.84764 / 0.85223   0.99,1.00 0.99,1.00 55.25 / 55.77 vs none [0.40, x shift]        55.25 / 55.77          69206016 / 0 / 0 (0) | 69206016 / 0 / 0 (0)  polls 1421 cpu 12.65s/27s p50 7.65ms p99 19.52ms maxrec 445674 | polls 1420 cpu 12.73s/27s p50 7.67ms p99 19.65ms maxrec 451397
+  rec-gx     2046.49 / 2038.70   0.25018 / 0.25114   0.98,1.00 0.98,1.00 108.24 / 107.60 vs none-gx [5.54, samples 3-5] 108.24 / 107.60        2162688 / 0 / 0 (0) | 2162688 / 0 / 0 (0)    polls 1249 cpu 10.53s/23s p50 8.33ms p99 10.69ms maxrec 31063 | polls 1249 cpu 10.53s/23s p50 8.36ms p99 10.36ms maxrec 31278
+  rec-w      2113.02 / 2115.13   0.24231 / 0.24207   0.98,1.00 0.97,1.00 87.67 / 91.95 vs none-w [4.95, z shift]      87.67 / 91.95          2162688 / 0 / 0 (0) | 2162688 / 0 / 0 (0)    polls 1327 cpu 9.87s/23s p50 7.33ms p99 8.74ms maxrec 31982 | polls 1318 cpu 10.21s/23s p50 7.69ms p99 8.92ms maxrec 31229
+  pair none-gx   - none-w    gx layout, 32-B build            1.28 / 9.53 ns per attempt [resolution 5.54, samples 3-5]
+  memory: minimum MemAvailable (MiB) per item: base 2463/2499, decl 1886/1942, empty 2089/2055, krs-def 2015/1903, none 1992/2000, none-aa 1854/1931, none-gx 2094/1844, none-w 2023/2032, rec-ex 1919/2082, rec-gx 1952/1903, rec-w 1925/1957
+  content checks with failures (sum over passes): none
+
+== tg (attempts per process 15711207424, per timed run 3137339392 per thread / 98041856 per warp leader; s per run = 128 tokens / median t/s)
+  item       t/s per pass        s per run           s1,s2/med   over zero, ns per attempt [resolution, term] per delivered rec, ns  delivered / dropped / silent (unaccounted)   consumer
+  base       68.04 / 67.99       1.88132 / 1.88273   0.99,1.00 0.99,1.00 -                                            -                      -                                            
+  decl       66.47 / 66.34       1.92582 / 1.92947   1.00,1.00 1.00,1.00 0.00 / 0.00 vs empty [0.02, A/A] within      -                      -                                            polls 2463 cpu 26.87s/52s p50 10.85ms p99 11.63ms maxrec 0 | polls 2475 cpu 26.62s/52s p50 10.70ms p99 11.37ms maxrec 0
+  empty      66.69 / 66.56       1.91927 / 1.92297   1.00,1.00 0.99,1.00 0.01 / 0.01 vs base [0.02, A/A] within       -                      -                                            
+  none-t     47.00 / 46.72       2.72348 / 2.73965   1.00,1.00 0.99,1.00 0.25 / 0.26 vs decl [0.02, A/A]              -                      -                                            polls 2631 cpu 29.38s/56s p50 10.89ms p99 12.56ms maxrec 0 | polls 2630 cpu 29.60s/56s p50 10.95ms p99 12.69ms maxrec 0
+  none-w     45.92 / 46.68       2.78734 / 2.74194   1.00,1.00 1.00,1.00 8.79 / 8.29 vs decl [0.67, A/A]              -                      -                                            polls 2631 cpu 29.36s/56s p50 10.80ms p99 12.64ms maxrec 0 | polls 2635 cpu 29.31s/56s p50 10.80ms p99 12.47ms maxrec 0
+  none-w-aa  46.51 / 45.59       2.75203 / 2.80773   1.00,1.00 1.00,1.00 -0.36 / 0.67 vs none-w [0.67, A/A]           -                      -                                            polls 2621 cpu 29.63s/56s p50 10.95ms p99 12.87ms maxrec 0 | polls 2606 cpu 29.68s/56s p50 10.89ms p99 13.42ms maxrec 0
+  rec-t      0.84 / 0.80         151.74093 / 160.18120 1.00,1.00 1.00,1.00 47.50 / 50.18 vs none-t [2.69, x shift]      47.50 / 50.18          15711207424 / 0 / 0 (0) | 15711207424 / 0 / 0 (0) polls 20511 cpu 594.39s/802s p50 30.76ms p99 37.82ms maxrec 1132462 | polls 22074 cpu 620.65s/844s p50 29.53ms p99 37.43ms maxrec 1056052
+  rec-w      9.72 / 9.73         13.17358 / 13.15354 1.00,1.00 1.00,1.00 105.94 / 106.20 vs none-w [0.67, A/A]        -                      474425812 / 16549420 / 0 (0) | 472144177 / 18831055 / 0 (0) polls 4112 cpu 66.35s/108s p50 18.99ms p99 24.71ms maxrec 243940 | polls 4071 cpu 66.57s/108s p50 19.37ms p99 25.62ms maxrec 245059
+  memory: minimum MemAvailable (MiB) per item: base 2593/2495, decl 1825/1939, empty 1925/2024, none-t 1880/1982, none-w 1843/1901, none-w-aa 1802/1775, rec-t 1840/1953, rec-w 1852/1860
+  content checks with failures (sum over passes): none
+
+== ldr (attempts per process 78202, per timed run 15616 per thread / 0 per warp leader; s per run = 128 tokens / median t/s)
+  item       t/s per pass        s per run           s1,s2/med   over zero, ns per attempt [resolution, term] per delivered rec, ns  delivered / dropped / silent (unaccounted)   consumer
+  ldr        47.79 / 47.91       2.67849 / 2.67163   1.00,1.00 1.00,1.00 5726.22 / 1849.49 vs ldrf [3437.82, z shift] 5726.22 / 1849.49      78202 / 0 / 0 (0) | 78202 / 0 / 0 (0)        final 78202 in 1.7 ms | final 78202 in 1.7 ms
+  ldrf       49.44 / 48.43       2.58906 / 2.64275   1.00,1.00 1.00,1.00 45321.54 / 48669.33 vs base [3437.82, x shift] -                      -                                            
+  ldrf-aa    49.00 / 48.86       2.61250 / 2.61994   1.00,1.00 1.00,1.00 1500.77 / -1460.39 vs ldrf [3437.82, z shift] within -                      -                                            
+  o-nosys    48.20 / 48.16       2.65586 / 2.65799   1.00,1.00 1.00,1.00 4277.04 / 976.25 vs ldrf [3437.82, z shift]  4277.04 / 976.25       78202 / 0 / 0 (0) | 78202 / 0 / 0 (0)        final 78202 in 1.7 ms | final 78202 in 1.7 ms
+  o-ret      48.49 / 49.00       2.63990 / 2.61221   1.00,1.00 1.00,1.00 3255.62 / -1955.83 vs ldrf [3437.82, z shift] within -                      -                                            
+  pair ldr       - o-nosys   membar.sys of a sparse record    1449.18 / 873.24 ns per attempt [resolution 1500.77, A/A] within resolution
+  pair o-ret     - ldrf      the call alone                   3255.62 / -1955.83 ns per attempt [resolution 3437.82, z shift] within resolution
+  memory: minimum MemAvailable (MiB) per item: ldr 1715/1858, ldrf 1894/1807, ldrf-aa 1915/1946, o-nosys 1979/1816, o-ret 1960/1931
+  content checks with failures (sum over passes): none

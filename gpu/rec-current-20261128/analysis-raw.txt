@@ -1,0 +1,15 @@
+records 4233216, threads 16384, GPU-time span 13474.7 ms (first to last record)
+SMs seen [0, 1, 2, 3, 4, 5, 6, 7]; warp slots per SM: [48, 48, 48, 48, 48, 48, 48, 48]; lanes 0-31
+records per thread index: {258: 15872, 270: 512}
+per_tid.bin agrees with the raw records: True
+SM: 8 in use; records each: min 520192, median 529920, max 535040
+  most records in any 0.1 ms window: max over SMs 1536, median 1536 -> a ring of 1536 16-B records (36888 B) keeps a 0.1 ms drain lossless
+  most records in any 1.0 ms window: max over SMs 3072, median 3072 -> a ring of 3072 16-B records (73752 B) keeps a 1.0 ms drain lossless
+  most records in any 10.0 ms window: max over SMs 18432, median 17152 -> a ring of 18432 16-B records (442392 B) keeps a 10.0 ms drain lossless
+(SM, warp slot): 384 in use; records each: min 8256, median 8656, max 16480
+  most records in any 0.1 ms window: max over (SM, warp slot)s 32, median 32 -> a ring of 32 16-B records (792 B) keeps a 0.1 ms drain lossless
+  most records in any 1.0 ms window: max over (SM, warp slot)s 64, median 64 -> a ring of 64 16-B records (1560 B) keeps a 1.0 ms drain lossless
+  most records in any 10.0 ms window: max over (SM, warp slot)s 512, median 336 -> a ring of 512 16-B records (12312 B) keeps a 10.0 ms drain lossless
+whole GPU: most records in any 1 ms window 20448 (20.4 M records/s at that peak)
+whole GPU: most records in any 10 ms window 128000 (12.8 M records/s at that peak)
+bursts (gap > 50 us): 715; records per burst: {32: 19, 64: 5, 160: 1, 192: 3, 224: 1, 256: 2, 288: 1, 320: 1}; burst length median 50.2 us, max 364.6 us

@@ -1,0 +1,11 @@
+name=rec-l2-20261128-230218-ldr-ldr exdir=/home/jetson/src/bpftime-gpu-work/proto/rec
+server: SRV_ENV='BPFTIME_MAP_GPU_THREAD_COUNT=1 BPFTIME_SHM_MEMORY_MB=1024 PT_DRAIN_US=0 PT_REC_SZ=16 ' ./pt_loader_rec bpf/l_rec_leader.bpf.o /home/jetson/src/bpftime-gpu-work/runs/rec-l2-20261128-230218-ldr-ldr
+victim: VIC_ENV='BPFTIME_MAP_GPU_THREAD_COUNT=1 BPFTIME_SHM_MEMORY_MB=1024 ' NO_AGENT='' /home/jetson/src/workloads/llama.cpp/build-ptx87/bin/llama-bench -m /home/jetson/src/workloads/models/tinyllama-1.1b-chat-v1.0.Q4_K_M.gguf -r 5 -o json -p 0 -n 128
+start 2026-11-28 23:27:07.769844877
+emc 3199000000 gpu 1020000000 cpu5 1728000
+server ready 23:27:08.187928435
+client_rc=0 client_ms=77894
+server_rc=0
+memavail_min_kb=1902852 memavail_samples=85
+emc_end 3199000000
+end 2026-11-28 23:28:32.409475334

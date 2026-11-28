@@ -1,0 +1,29 @@
+--- dump/rec/e91931f94f7413d4a40d55c28267721323294acbe5fb4c108868414019de596c.ptx	2026-11-28 22:01:59.383664924 +0900
++++ ovr/nolock/e91931f94f7413d4a40d55c28267721323294acbe5fb4c108868414019de596c.ptx	2026-11-28 22:03:59.347558687 +0900
+@@ -2060,7 +2060,7 @@
+ 	ret;
+ $L__BB7_5:
+ 	add.s64 	%rd47, %rd4, 16;
+-	atom.cas.b32 	%r31, [%rd47], 0, 1;
++	mov.u32 	%r31, 0;	// override nolock: no CAS
+ 	setp.eq.s32 	%p4, %r31, 0;
+ 	@%p4 bra 	$L__BB7_7;
+ 	bra.uni 	$L__BB7_6;
+@@ -2095,7 +2095,7 @@
+ 	// begin inline asm
+ 	membar.gl;
+ 	// end inline asm
+-	atom.exch.b32 	%r34, [%rd47], 0;
++	// override nolock: no exchange
+ 	mov.u64 	%rd82, 2;
+ 	bra.uni 	$L__BB7_20;
+ $L__BB7_10:
+@@ -2175,7 +2175,7 @@
+ 	// begin inline asm
+ 	membar.gl;
+ 	// end inline asm
+-	atom.exch.b32 	%r40, [%rd47], 0;
++	// override nolock: no exchange
+ 	mov.u64 	%rd82, 0;
+ 	bra.uni 	$L__BB7_20;
+ 
