@@ -12,6 +12,9 @@ results branch, and the earlier full versions of this file ("Earlier versions" a
 - **Hash maps, stage one:** built and measured on the prototype branch (11-28): about 0.04 ns per
   thread over the sum array, 0.2-0.3 ns per operation against 10.3 us host calls (direction 1,
   Focus).
+- **Record streams:** today's path (1527) measured on the Orin (11-28/29): out of the box nearly
+  every record is lost silently; a record costs about 54 ns, most of it the byte copy into host
+  memory; the consumer walks every per-thread ring on every poll (direction 1, Focus).
 - **Open:** the advisor's view; a discrete GPU for the evaluation; the evidence steps below.
 - `TIMELINE.md`'s 11-14 entry ("both directions are needed") predates this decision, which was
   first recorded in fce97abb.
@@ -149,6 +152,30 @@ from an unpublished thesis: re-check before citing.
     slots, and misses then walk all of it.
   - Open: an independent read of the final writer-slot and claim code and of the agent's copy and
     delivery.
+- **Record streams, today's path measured** (user decision 11-28; results `gpu/rec-current-20261128`,
+  rules before the runs, 98 timed runs on llama.cpp, all valid):
+  - Today a GPU probe's record goes through helper 25 into map type 1527: one fixed ring per
+    launch-linear thread index, as many rings as the server's thread count (default 1,024), in
+    registered host memory; the consumer's poll walks every ring header.
+  - Accounting is exact (every attempt delivered, counted as dropped, or silent), but out of the box
+    nearly all is silent: kernelretsnoop's map with 1,024 threads delivered 6.3-6.4% of rms_norm's
+    records (p32) and 0.20% of RoPE-K's (pp512), with no log line. Too large a request is halved with
+    a WARN only, or refused (ENOMEM).
+  - A 16-B record costs about 54 ns over the same probe without the call; the byte-by-byte copy is
+    about 40 of them, the busy word 3-4, the system fence 1-2. 128-B slots (rings 39 KB apart) cost
+    238-241 ns and each extra byte 15.3-16.1 ns. One record per thread takes rms_norm p32 from 1,378 to
+    513-519 tokens/s, RoPE-K pp512 from 2,509-2,521 to 601-604, tg128's mul_mat_vec_q from 68.0 to
+    0.80-0.84 (all 15.7 billion records delivered); one per warp leader takes tg128 to 9.7 (3.4-3.8%
+    dropped). gpu_ext's warp-leader setting on pp512: about 19% fewer tokens/s, all delivered.
+  - The consumer: an idle poll costs 90 µs at 16,384 threads and 10.75 ms at 720,896, so at
+    llama.cpp's largest launches a 10 ms interval cannot be kept and the poller uses half a core with
+    nothing to read; one consumer drains about 44M records per second at most.
+  - Two kernels sharing thread indices (two streams): 19-48% of attempts dropped as busy-word
+    collisions; without the busy word 27.9% lost with a success return and torn records.
+  - Demand at llama.cpp's own speed, spread over the 384 warp slots [assumption]: one record per warp
+    leader needs 3-203 entries per slot per ms; one per thread 85-6,485, and tg128's every-thread rate
+    (1,668M records per second on average) exceeds what any consumer here drains.
+  - Open: the design of bounded record rings (not started).
 - **Ceiling:** entry and exit probes give a thread at most one or two records per launch;
   `__memcapture` fires at every load and store but gives no address. Scenarios that need new attach
   points (correctness checking, instruction mix, region timing, address traces) would raise record
@@ -162,8 +189,9 @@ from an unpublished thesis: re-check before citing.
 - Which storage GPU-native tools need: counters, per-thread state, or record streams.
 - The cost on the Orin of a warp-level reservation in host-registered memory against per-thread
   rings.
-- Concurrent kernels and CUDA graphs sharing buffers; `%warpid` and `%smid` can change after
-  preemption (PTX), which hardware-position slots must allow for.
+- Concurrent kernels and CUDA graphs sharing buffers: today's per-index rings lose 19-48% of two
+  concurrent streams' records to busy-word collisions (`gpu/rec-current-20261128`); `%warpid` and
+  `%smid` can change after preemption (PTX), which hardware-position slots must allow for.
 - The `bpf()` view of a map whose storage follows the hardware.
 - Prior work on per-thread state on GPUs (privatization plus reduction, per-thread counters) has
   not been searched yet; it bears on requirement 2.
@@ -175,7 +203,8 @@ from an unpublished thesis: re-check before citing.
 1. Tell the advisor: direction 2's research scheme dropped, a GPU map model as the candidate focus
    (the earlier email leaned to direction 2 first).
 2. A map-usage survey of GPU-native tools (gpu_ext, Neutrino, NVBit tools, KPerfIR/Proton).
-3. Reproduce per-thread ring vs bounded buffer on llama.cpp on the Orin: overhead, memory, loss.
+3. Per-thread ring vs bounded buffer on llama.cpp on the Orin: today's per-thread ring measured
+   (overhead, memory, loss: `gpu/rec-current-20261128`); the bounded buffer remains.
 4. Then the tier-2 design, and a discrete-GPU platform.
 
 ## Direction 2: GPU-to-CPU host calls (research scheme dropped 2026-11-14)

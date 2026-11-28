@@ -611,6 +611,34 @@ Stage one of the device hash map (1533) is built and measured (results `gpu/hash
     delivery.
 - **Open:** an independent read of the final writer-slot and claim code and of S5 (after 11-30).
 
+## 11-28 – 11-29: record streams from GPU probes, the current state
+
+The next direction after the device hash map (user, 11-28: "做记录流"). As for hash maps, today's
+record path was measured before any design (results `gpu/rec-current-20261128`; four read-only
+readers, rules reviewed twice before the runs, two addenda before the runs they govern, the write-up
+checked figure by figure).
+
+- **Today's path:** helper 25 (`bpf_perf_event_output`) into map type 1527, one fixed ring per
+  launch-linear thread index, as many as the server's thread count (default 1,024); the consumer's poll
+  walks every ring.
+- **Correctness:** every attempt is delivered, counted as dropped or silent, exactly; full rings keep
+  the oldest records; no torn or duplicated record with one writer per ring. Two streams sharing
+  thread indices: 19-48% of attempts dropped as busy-word collisions (without the busy word, 27.9% lost
+  with a success return and torn records).
+- **Out of the box:** kernelretsnoop's map with 1,024 threads delivered 6.3-6.4% of rms_norm's records
+  (p32) and 0.20% of RoPE-K's (pp512); the rest were silent, with no log line.
+- **Cost:** about 54 ns per 16-B record, about 40 of them the byte copy into host memory (found by
+  overriding the helper's PTX); 128-B slots 238-241 ns. One record per thread: rms_norm p32 1,378 to
+  513-519 tokens/s, pp512 RoPE-K 2,509-2,521 to 601-604, tg128 mul_mat_vec_q 68.0 to 0.80-0.84; one per
+  warp leader on tg128: 9.7.
+- **Consumer:** an idle poll costs 90 µs at 16,384 threads and 10.75 ms at 720,896 threads.
+- **Demand per warp slot** at llama.cpp's own speed: 3-203 entries per ms for warp-leader records,
+  85-6,485 for every-thread records.
+- **Measurement notes:** llama-bench's first timed sample is about 20% slow, so the resolution was
+  redefined before the timed runs (addendum 1). A sparse record's cost (one per launch) was not
+  resolved; an earlier estimate of about 28 µs had compared against a cheaper filter and was withdrawn.
+- **Open:** the design of bounded record rings.
+
 ## Where it stands (11-18)
 
 - uprobe map operations: all ten of the official benchmark at or below bpf on one thread
