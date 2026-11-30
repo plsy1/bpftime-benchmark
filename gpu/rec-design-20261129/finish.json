@@ -1,0 +1,137 @@
+[
+ {
+  "type": "result",
+  "key": "v2:b5cea65630c1ff1139cbaa31fb904ff4105d006ab8cdeb8a1552f6a51b4d542c",
+  "agentId": "a9acbfbc702bc23a9",
+  "result": {
+   "applied": [
+    "Count check: verify-findings.md has 6 items still not fixed (R13/CC-13, R10, CC-15, F5, F6, CC-5) and 33 regressions (accounting-1..11, figures-1..14, protocol-1..8), 39 in all, not the '3 / about 30' the task text gives. Every item was checked against the text before editing. All 39 were accepted, 5 of them in part. Every change is marked [v3]. Files: /home/jetson/src/bpftime-gpu-work/proto/recdesign/designs/DESIGN-v2.md, with the ledger section 'Verification round' (39 entries plus a contradiction-pass paragraph) in /home/jetson/src/bpftime-gpu-work/proto/recdesign/designs/LEDGER-v2.md",
+    "R13/CC-13: the 4.1 row now overrides the synchronize trigger and the record timer whenever a pass would have no scan kernel (its condition was corrected to 'no grant possible and an empty late mask'). 4.2 ('whatever the credit'), 4.5 item 4, 11.1, 12.1 item 8, decision 9 and R.2 were aligned. 7.5, A7 and C4 (f) ('one switch kernel per 20 ms') now hold as written.",
+    "R10 (in part): 6.2 now says CONSUMED stays low for good after a consumer dies between its two stores. The lag of QUEUE_RECORDS is declared in 6.4 and decision 22. The new owner's recount was not taken (see rejected).",
+    "CC-15: 7.2's kind table gains a row for every map-level word: OWNERS_DIED is counted by the winner of the LIVE->DIED compare-and-swap; PRODUCERS_LIVE goes +1 at a claim and -1 at EXITED or DIED; rows also for the NORING words, PRODUCERS_REFUSED, FATBINS_UNPATCHED, CLAIMS_LOST/LOST_WITH_CLAIM, and LOST_WITH_OWNER with the retired totals as lookup sums.",
+    "F5: 3.5 now calls 5.7 the anchor-shape ratio. It gives the large-shape 4.4 with the lower ends that ratio would produce (FIG-13), tags the 32x bound [inferred], and notes the fence's measured 32.4. The dropped lane-0 row is relabelled.",
+    "F6: in 3.5, the release part is relabelled as a measured pair (acquire CAS plus release store) used as an upper proxy; the release store alone was never isolated.",
+    "CC-5: 12.1 items 3 and 4 now quote C5's regions exactly.",
+    "accounting-1 = protocol-1 (one repair): 6.4 step (4) now makes the second counting pass a switch kernel only, with final rows, an empty late mask and no scan kernel. It publishes only EXIT_QUIET and adds the attempts it finds to no word. The definition of `final`, 4.2's scan-kernel rule and 4.3 (row O2, 'what a job needs') carry the exception.",
+    "accounting-2 = protocol-2 (one repair): exit step (2) now stops after a round of rescans without a take, not at PENDING = 0. The closing passes may use the deadline up to its last 0.2 s [estimate, FIG-18], which is kept for the counting passes. 6.4 says what the reader sees if the deadline still cuts the sequence. 4.5 item 5 was updated. C3's exit runs were repeated.",
+    "accounting-3: a tool that reads SEQ odd twice now looks up STATE; with STATE = DIED the set is final and may be torn (6.2). The fold is made idempotent with two banks per slot, a selector word and WORDS_GEN (6.4; 2.4 table: 528 B more).",
+    "accounting-4: word 6 now holds STATE in bits 1-0 and GENERATION in bits 63-8, and every change of STATE is a 64-bit compare-and-swap on it (6.4, 7.2, 7.3).",
+    "accounting-5 = figures-6 (one repair, accounting-5 in part): the claim is now checked in PS1, before the first frame copy and before prod_pos. A lost claim adds the pass's taken records and the known part to the new map-level word LOST_WITH_CLAIM. It is declared as a fourth class in section 1, 6.4, A6, 12.1 item 9 and decision 12, and the remaining copy window is declared.",
+    "accounting-6 (with the START half of protocol-6): room rule 5 now never skips a START frame. In 7.3 the poll falls back to OWNER_PID for the current generation, and gives pid 0 ('not known') otherwise. 7.2's FRAMES_SKIPPED row was corrected.",
+    "accounting-7 (in part): LOST_WITH_OWNER = min(OPEN, NSH x CAP) + PENDING. This is exact for NSH = 1 and an upper bound for NSH = 8. The kill term is bounded by OWNERS_DIED x 2 x NSH x CAP (FIG-19).",
+    "accounting-8 (in part): at exit, the records of a rescan or an owed job are charged to their buffer's share of LATE_RESERVE, and row X's FIRST records to avail (6.4 step 2).",
+    "accounting-9 = protocol-6 (avail half): room rule 6 now holds from an owner's first grant on. Before that grant avail can be -584 B (FIG-19) and the owner takes nothing.",
+    "accounting-10 = figures-7 = protocol-7 (one repair): the hint part of DROP_FULL now goes to the reason the row books its own overshoot. H and B1 without a grant go to CONSUMER; B1 with a grant, B2 and R to PENDING; S and X as their overshoot; E, O1 and O2 to BURST (6.2 row; 7.5).",
+    "accounting-11: a process whose allocation fails gives the slot's lock back before writing any word of the slot (2.2, 6.5, 10.1).",
+    "figures-1: C5's drop-path regions were rewritten. Clearly at or below 0.09 ns: A3 stands. Clearly above 0.10: the inline form or a stop. Between: decision 13. A3 is restated at the measured d in every branch (FIG-14: 0.10 ns gives 10.7-12.6% below, 0.12 ns gives 12.5-14.3%). Decision 13 was restated with a sub-choice; 12.1 item 4, R.2 item 8 and C9 rule 1 were aligned.",
+    "figures-2: C4 (b2) is now read at the period that (a) or (d) leaves, as max(that period, 4 x PASS_WORK_NS).",
+    "figures-3: rules that had no outcome in some region now have one: C4 (h) (repeat with 6 rounds), C9 rule 1 (repeat, then stands) and C9 rule 3 (higher by more: assumptions checked).",
+    "figures-4: C4 (g) now runs the in-call loop of 4.2 (at most four passes per call) and reports passes per call.",
+    "figures-5: each fatbin record gets one 'reported unpatched' flag; the silent returns become errors only; the listener is set before the first fatbin, as a requirement on the build. 6.5 and 10.1 were updated with the wrapper lines (code verified).",
+    "figures-8: 3.1 now states the patch-time order (size, then alignment, then counters-only); ALIGN was added to 2.5, 6.5 and A6.",
+    "figures-9: C9 cells and 10.5 now say that HELD_PASSES and the queue and claim share of the pass term are read only at a later milestone.",
+    "figures-10: 4.7 now gives PASS_WORK_NS for device staging too (three enqueue calls, FIG-15), and says branch (i) and A4 (1) assume pinned staging.",
+    "figures-11: FIG-16 gives the relabelled row, 4.7 has a note, and the ledger's F2 sentence is corrected with a [v3] mark. v2-figures.txt itself is unchanged.",
+    "figures-12 (in part): the 1534 pre-pass now finds a stream map and a CUDA link before any test that can refuse (code verified: :637-646 return with no log line). 6.5, A6 and 10.1 were updated. The direct-run choice went to decision 23.",
+    "figures-13: C8 (e) and C9 rule 2 now compute the width over blocks of 500 passes (block length [estimate]), never below 0.4, with cut-offs at 1% \u00b1 w.",
+    "figures-14: decision 17 now says 1.0-2.0x for 8-B stores and 3.5-4.0x for 32-B records (FIG-17), and carries the o-word caveat.",
+    "protocol-3: the in-call loop also ends once every shard has been sealed, closed, found idle or held, and every pending buffer has been rescanned; at most four passes per call [inferred]. A9, C4 (g) and 11.1 were updated.",
+    "protocol-4: PS0 enqueues an owed copy before its query; the second failure in a row sets READER_STATE = failed (copy); a header from another pass sets READER_STATE = 4 (PS5, 6.4, 7.2).",
+    "protocol-5: only frame slots based on %SP are routed; a %SPL base is an ALIGN refusal (3.1, 10.2; RT:375-386 verified).",
+    "protocol-8: the C3 'not covered' row now lists the in-call loop, the failed-reader bound, the owed-shard grant and the other rules of this round; 'state for state' became 'the same state and transition counts'; 4.3's model note was updated.",
+    "Contradiction pass: grep over the whole file (case-insensitive as well) plus a reading of section 1, the tables, and sections 8, 12, 13 and 14. Fixed: 3.5's dropped lane-0 row, section 1's CPU-side drop sentence, 12.1 items 1 and 8, decision 9, PS0's staging-read sentence, 6.4's 'map-level retired totals', C9 rule 1's '12%', 4.1's 'second row', 7.2's FRAMES_SKIPPED row, the 12.4 [v3] paragraph, and the C13 intro (C3 'run twice'). Added 12.1 item 20 (this round's additions were seen by no reviewer), 12.3 estimates and new build tests. 'What changed against the synthesis' was rewritten in 42 lines."
+   ],
+   "rejected": [
+    "R10, part not taken: the new owner recounting QUEUE_RECORDS at the fold. The consumer stores cons_pos before adding to CONSUMED, so whichever order the owner reads them in, a frame being consumed is counted twice or not at all. The lag is declared instead (6.4, decision 22); decision 22 (b)'s 56-B header would make a recount possible.",
+    "accounting-5 / figures-6, part not taken as a repair: 'a new owner starts writing only after one claim-check period of the old one'. No document bounds how long the old agent's thread can stand still between its check and the end of its copy, so a waiting period narrows the window but cannot close it. The residue is declared, and the waiting period is offered as decision 24.",
+    "accounting-7, part not taken: a separate map-level word for the in-flight bound. The bound depends only on the geometry per death, so OWNERS_DIED x 2 x NSH x CAP gives it from words that already exist.",
+    "accounting-8, alternative not taken: rescanning pending buffers before row X's FIRST job at exit. That changes the row order of 4.3 and would need a new model substitution; charging LATE_RESERVE fixes the defect without it.",
+    "accounting-1 / protocol-1, reading not taken: a second counting pass that harvests, sums and publishes its counts. Publishing would move the point of exactness stated in 6.2, 6.4, A6, A9, 12.1 and decision 12, and would need the identity to cover any seal that pass made. It publishes only EXIT_QUIET instead.",
+    "figures-12, part left to the user: whether type 1534 is refused or supported in the direct run (bpftimetool cuda). This is decision 23, with refusal as the recommendation and in the design.",
+    "No item was rejected outright."
+   ],
+   "new_decisions": [
+    "Decision 23: a stream map in the direct run (bpftimetool cuda). (a) Refuse type 1534 there with PRODUCERS_REFUSED (recommended, in the design), or (b) run the pre-pass in the direct run too; that needs the delivery thread, the queue and the claim in that mode, none of which was examined.",
+    "Decision 24: a successor's waiting period after a claim. (a) Declare the window where a falsely claimed slot's old agent may overwrite the new owner's first frame (recommended, in the design), or (b) make every successor wait a few of the old owner's pass times. That narrows the window but cannot close it, and delays every successor.",
+    "Decision 13, new sub-choice: where C5's drop-path band ends. (a1) At 'clearly above 0.10 ns', i.e. a measured value up to 0.12 ns, 12.5-14.3% below the probe alone writer only (recommended: no threshold finer than the method resolves). (a2) At a measured 0.10 ns (10.7-12.6%), with values from 0.10 to 0.12 going to the inline form or a stop."
+   ],
+   "model": "The C3 state model was rerun because exit step (2) changed. The run file is /home/jetson/src/bpftime-gpu-work/proto/recdesign/c3/v3_runs.py; it imports v2_runs.py and recmc.py unchanged, and the sha256 of every file that was in c3/ before is unchanged. Output: /home/jetson/src/bpftime-gpu-work/proto/recdesign/c3/v3-output.txt (one core, 495 s, exit status 0). The regression run A1 again gives 235,142 states and 573,585 transitions. The four exit runs were repeated with exit_extra raised so that the CPU may choose any number of further closing passes up to k, which is a superset of the new 'round of rescans without a take' rule within these bounds. The rule needs 6 further passes for writers (1,1,1) and 8 for (2,2,1), plus one per scan launch that fails. Results, all with no violation: V3k (k=7) 5,849,144 states, 13,013,890 transitions; V3bk (k=7, any number of failed launches, so it covers schedules with at most one) 4,233,727 / 9,894,515; V9bk (k=8) 14,575,303 / 44,526,652; V10k (k=7) 5,942,796 / 13,727,810. The declared after-exit class is still reached: in V3k, 106,933 transitions end an exit with attempts counted after the counting pass, 105,598 of them with published ATTEMPTS below the attempts made, none above. The room enumeration was rerun after the wording changes to rules 5 and 6; it gives identical results (7 configurations, 49,887 to 162,824 states, no rule broken, smallest avail 0 B). Still not covered, and listed in C3's row: the second counting pass in its new form (that it takes nothing is the counters-only rule co_scan=False of every run), the exit deadline's share and reserve, where the exit charges each record (exit_nofit is a superset), the in-call loop and its cap, the 2 x NSH x CAP failed-reader bound, the owed-shard grant, the claim checks with LOST_WITH_CLAIM, STATE and GENERATION in one word, the idempotent fold, the START wait, the copy owed to PS0, and the hint-part split. New figures are FIG-13 to FIG-19 in /home/jetson/src/bpftime-gpu-work/proto/recdesign/c3/v3-figures.txt (from /home/jetson/src/bpftime-gpu-work/proto/recdesign/c3/v3_figures.py)."
+  },
+  "remoteControlDeviceReport": false,
+  "toolsUsed": [
+   "Bash",
+   "mcp__ccd_turn__update_plan",
+   "Read",
+   "advisor",
+   "Write",
+   "Edit",
+   "ToolSearch",
+   "StructuredOutput"
+  ],
+  "sessionId": "548cc3e6-4b28-4a87-b830-6e00c1ee829e"
+ },
+ {
+  "type": "result",
+  "key": "v2:a9da02a589060d03f321ca6c0df0311c6f81e423e254e1783abd5d14efa1a58a",
+  "agentId": "a75dc8a8fab71829c",
+  "result": "I wrote `/home/jetson/src/bpftime-gpu-work/proto/recdesign/DESIGN.md`: 234 lines of markdown, about 41 KB. The earlier `hash-design-20261126/DESIGN.md` is 186 lines and 18.6 KB; mine has fewer lines than the limit but long unwrapped bullets, so it reads longer than its line count suggests. Nothing was built, nothing ran on the GPU, and no git ref was touched. No file other than `DESIGN.md` was created or changed.\n\nThe ten sections are in the order asked:\n1. **Where it stands and how it was made:** a table of every step with its file; the judges' scores per lens (from `judgements-digest.txt` / `panel.json`); a short block defining the words used below.\n2. **Today against the design:** one table. Today's figures are measured in `rec-current-20261128`, with absolute counts first and percentages last. Design figures are marked as estimates and \"writer only\", each with the \"pass term at C4's limit\" figure beside it.\n3. **The design:** declaration and geometry, writer path W0-W4, reservation word, reader (switch and scan kernels; the nine-row table in one paragraph), reuse rule, hand-over and queue, triggers, room rules in one paragraph, CPU view (status keys, batch poll, old symbol as a shim), accounting identity with the four declared uncounted classes, and A1 memory.\n4. **Correctness basis:** what is documented, inferred and read; links (a) and (b) of the reuse chain; no run-time check on the payload half; the mixed-size precondition; what the state explorer covered (run names and state counts) and did not.\n5. **A1-A9:** expected cost and status for each, plus the unmeasured pass term.\n6. **What is not claimed.**\n7. **Stage one and later.**\n8. **First checks C1-C9,** each with its rule.\n9. **The 24 decisions,** reordered by impact (15, 17, 13, 18, 1, 19, 12, 9, 6, 2, \u2026), each labelled with its spec number and the recommended option.\n10. **Files.**\n\nThings that differ from the task text:\n- **Verification counts:** `verify-findings.md` and the ledger have 6 items still not fixed (R13/CC-13, R10, CC-15, F5, F6, CC-5) and 33 regressions, 39 in all. The task said \"3 / about 30\". There are 3 majors: accounting-1 and accounting-2 in the exit sequence, and figures-1 in C5. `DESIGN.md` uses 6 + 33.\n- **Spec length:** `designs/DESIGN-v2.md` is 3,884 lines, not the 3,507 the task gave. `DESIGN.md` does not quote a line count.\n- **`SPEC.md`:** it does not exist yet. `DESIGN.md` cites the specification as `SPEC.md` with section numbers, and its file list says `SPEC.md` is this round's `designs/DESIGN-v2.md`. Copying it there is still to do.\n- **Ledger:** `DESIGN.md` refers to it at its current path, `designs/LEDGER-v2.md`.\n\nChecks I ran on the result:\n- Every number in `DESIGN.md` was searched for in the spec, `BRIEF.md`, the `rec-current` README, the c3 outputs, the judges' digest, the ledger and `verify-findings.md`; none is missing.\n- That search only shows each number is present somewhere; it does not prove each number sits next to the right noun. I checked those pairings by reading against the spec, not mechanically.\n- A1-A9, C1-C9 and decisions 1-24 each appear exactly once in their sections, and every spec section cited exists.\n- Withdrawn figures are absent (\"8-12%\", 13,005, 5-10 ns, 0.7-1.8 ns, 720,896 as the largest launch).\n- Two-number ranges such as 268,164-268,857 are joined from two printed values in the sources, not computed.",
+  "remoteControlDeviceReport": false,
+  "toolsUsed": [
+   "Bash",
+   "Read",
+   "advisor",
+   "Write",
+   "SubagentHandback"
+  ],
+  "sessionId": "548cc3e6-4b28-4a87-b830-6e00c1ee829e"
+ },
+ {
+  "type": "result",
+  "key": "v2:99194b68100f6f68234c9fae62ef10b33ac89665051817f1b46568aed103daf0",
+  "agentId": "ad741219efb1ae9de",
+  "result": {
+   "verdict": "DESIGN.md mostly matches designs/DESIGN-v2.md (the spec) and its sources. I fixed 21 errors or omissions in /home/jetson/src/bpftime-gpu-work/proto/recdesign/DESIGN.md; none changes a recommendation or a headline figure.\n\nWhat I checked and found to agree:\n- Every \"today\" figure, against R/rec-current-20261128/README.md lines 46-59, 86-94, 110-117, 134-135, 155-166, 191-217 and 245, and against the none-w and none-t lines of analysis-llama.txt.\n- The copier figures (step0-checks README:84) and lat's 1,842-1,845 deliveries and 0.30-0.31 ms (map-model-proto README:218-219). The 2,080 B size is in facts/delivery.md:252; 9.4 ms is in facts/shardload.md (median gap 9,360.6-9,391.2 us); 0.417 ns is in facts/basis.md 4.1.\n- Every design figure, against FIG-1 to FIG-19 (c3/v2-figures.txt, c3/v3-figures.txt) and spec 2.6, 3.5 and 8.\n- The model counts, against c3/v2-output.txt and c3/v3-output.txt: 46,380,277 states over all v2 runs; V9bk 14,575,303; V8 13,055,854; seven room configurations of 49,887-162,824 states with smallest avail 0 B; V3k 106,933 / 105,598 transitions; 495 s.\n- The judges' 24 scores, against panel.json (results 6-9 = cost, reader side, buildability, correctness). The correctness judge's \"the one design in which I found no interleaving that loses, tears, duplicates or miscounts\" is his own wording.\n- The lens counts 12+9+9+18+11+19 = 78; 76 accepted, 2 in part (R10, F8).\n- Checks C1-C9: all present, with the spec's rules.\n- Decisions 1-24: all present, with the same recommendations, including (a1) in 13 and (i) in 2, 6 and 10.\n\nProcess figures. The task text says \"3 not fixed, about 30 regressions\". verify-findings.md has 6 not fixed (R13/CC-13, R10, CC-15, F5, F6, CC-5) and 33 regressions (11 accounting, 14 figures, 8 protocol), 3 of them major (accounting-1, accounting-2, figures-1). That is 39 items, 5 accepted in part, as LEDGER-v2's Verification round says. DESIGN.md had this right and I left it.\n\nThe quote bank: \"121 verbatim\" is the readers' own count. facts/basis.md has 120 numbered quotes, and P71 carries two quoted passages, which gives 121. I left it.\n\nSPEC.md does not exist in proto/recdesign. All references now point to designs/DESIGN-v2.md, and the \"SPEC n.n\" shorthand is kept. If a later step creates SPEC.md as a copy, the two references (line 5 and the Files list) are easy to switch back.\n\nTaken from the spec's citations without opening the underlying results file:\n- F/basis.md 4.x part costs beyond 0.417;\n- the census figures (704 / 765,952 / 24,510,464 records per token, which match facts/shardload.md C.4);\n- consumer-first.md:802-803 (0.4-1.0 ms; I saw it says 4-10 s, the spec prints 3.9-9.7 s by FIG-11).",
+   "fixes": [
+    "Line 5: 'The specification is `SPEC.md` beside it' (no such file exists) -> 'The specification is `designs/DESIGN-v2.md` (\"SPEC\" below; \"SPEC 4.3\" means its section 4.3)'.",
+    "Process table, revisions row: '`designs/DESIGN-v2.md` (= `SPEC.md`)' -> '`designs/DESIGN-v2.md` (SPEC)'. Files list: '`SPEC.md`, the specification (this round's ...)' -> '`designs/DESIGN-v2.md`, the specification (SPEC)'.",
+    "Line 9: 'The only programs run were on the CPU: a state model ... (v2_runs, v3_runs) and the arithmetic (v2_figures, v3_figures)' was false; it also contradicted the review row. Now: everything that ran, ran on the CPU: the readers' analyze_shardload.py; the review's recmc.py, recmc_runs.py and xcheck.py, plus its ptxas and clang-16 runs; the revisions' v2_runs/v3_runs and v2_figures/v3_figures.",
+    "Words: '(SPEC 4.2 PS6)' (label never defined) -> '(SPEC 4.2, pass step PS6)'.",
+    "Today table, A3 design cell: '(1.5% or 0.4%, the two branches below)' gave shares without absolute values -> '(372,691-377,992 or 94,163-94,317 per token, 1.5% or 0.4% ...; FIG-7, where branch (i) gives 11.4-11.5 passes per token at this cell's slower token)'. The note on passes keeps the counts from looking like 32,768 x 10.7-10.9.",
+    "Today table, A4 design cell: no figure with the pass term, although the paragraph above says one stands beside every writer-only figure -> added '1,276-1,298 with the pass term at pp512's 1% (C4's p32 cell cannot resolve a limit that fine)' (spec 8, A4).",
+    "Reuse rule: 'two such lanes close the shard for good' -> 'a second such lane in the other buffer closes the shard for good' (spec 4.5). Two stuck lanes in the same buffer do not close it.",
+    "When passes run: 'at most four per call' -> 'at most four per call [inferred from rows R, B1, B2; not in the model]'. The spec tags the bound [inferred] (4.2, 12.1 item 20).",
+    "Accounting: 'OPEN and PENDING are gauges; the identity is exact after every consumed pass during which no attempt was counted' -> IN_FLIGHT is a flag with a bound, not a count; the first line is exact after every quiet pass, the third whenever no pass is in flight (spec 6.1, 6.2).",
+    "Memory for A1: the caption said 'one shard' and gave 120 x E + 33,984 B while the table includes an 8-shard row -> the caption drops 'one shard', and the sentence reads 'With one shard the total is 120 x E + 33,984 B [computed]'.",
+    "Correctness basis, Inferred list: added 'counter loads as sums of a prefix of the adds' (spec 5.2 counters row, 5.8).",
+    "Correctness basis, Measured-only list: added 'ptxas possibly folding a warp's adds into one atomic; stalls being rare' (spec 5.8).",
+    "State explorer: 'Under the repaired rules no run showed a violation' -> '..., apart from the declared COUNT wrap below'. VW2 and VW3 do find count_wrap and bad_record_delivered.",
+    "Expected costs, A2: '12% in (ii)' (share only) -> 'about 94,000 (12%) in (ii) [computed: 32,768 x 2.87-2.88]'.",
+    "Expected costs, A3: '1.5% (branch i) or 0.4% (branch ii) kept' -> '372,691-377,992 (1.5%, branch i, at 11.4-11.5 passes per token) or 94,163-94,317 (0.4%, branch ii) kept per token (FIG-7)'.",
+    "Pass-term paragraph: the copier's 0.3% / 0.6% now carries 'with a noise of 0.6%', as the source line says. lat's 0.30-0.31 ms now reads 'on average' and cites R/map-model-proto-20261116/README.md:219; it had no source.",
+    "C1: the per-slot claim's '0.417 ns per thread' now cites facts/basis.md 4.1.",
+    "C4 (f): 'The counters-only pass above 2%: stop' left out the 1-2% band and the 'clearly' rule -> 'clearly above 1%: a 200 ms cadence while the queue has no room; clearly above 2%: stop'.",
+    "C5 kept path: 'clearly above 2 ns ... or 10 ns ...: stop' contradicted the spec, where a value within the resolution of the threshold also stops -> 'above 2 ns (every thread) or 10 ns (lane 0), a value within the resolution of the threshold counting as above: stop and ask the user'.",
+    "C8 (a): 43.6M records/s now cites its source ('today's per-record callback, GPU idle, R/rec-current-20261128/README.md:210').",
+    "Later list: the items that decisions 4 (b), 9 (c) and 10 (ii) send to 'later' were missing -> added 'a companion status ARRAY (a loader asks), reclaiming a stuck slot (decision 9 (c)), a table of claims for processes without a slot (decision 10) and the rest of SPEC 11.2'."
+   ],
+   "spec_contradictions": [
+    "2.6 (line 522): 'the first and the fifth row need BPFTIME_GPU_REC_MIN_ENTRIES=16384'. Two [v2b] rows were inserted at 65,536 entries, so the fifth row is now 65,536 with QB = 4, which needs no lowered floor. The rows at 16,384 entries are the first and the sixth (8 shards).",
+    "Two different lists of 'four defects' the review found in the synthesis. 12.1 item 1: lost reopened lap, OPEN published twice, a counters-only pass taking records, and a self-check that could not be computed. C3 ('Run by the review'): the same first three, plus row R's stalled job, as 'those four readings'.",
+    "Where the retired totals and LOST_WITH_OWNER live. The [v3] text of 2.4, 6.4 ('The fold is idempotent') and the 7.2 map-level row say they are kept in per-slot banks, 'not stored at map level', and formed by the lookup. Still standing beside that: the [v2] sentence of 6.4 (line 1799, 'to the map-level LOST_WITH_OWNER'); the 7.2 kind row for words 7-9, 13-25, ... ('folded into the map-level retired totals'); and the 7.2 row for word 34 ('the map-level word keeps the maximum over owners').",
+    "Decision 13 says '\"up to 12%\" holds for a measured 0.10 (10.7-12.6%)'. 12.6% is above 12%, so the sentence contradicts its own figure.",
+    "C9 rule 1 still sends A3 back to the user when it is 'more than 12% below the probe alone'. The recommended band of decision 13, (a1), reaches 12.5-14.3% (FIG-14). The [v3] patch ('or, after the decision, outside the band decision 13 accepted') leaves the 12% trigger in force before the decision.",
+    "12.1 item 8: 'two close it for good'. 4.5 (and the correctness judge) says only a second such lane in the other buffer closes the shard; two stuck slots in one buffer do not.",
+    "A6, lost-claim row: gives the cause as '(the host closed the description and another process claimed the slot)'. 6.4 says a claimer that finds the lock free and the holder alive gives the lock back and does not take over. The class therefore also needs a false 'dead' verdict of the liveness test (for example a pid-namespace hint mismatch), as 6.4 and decision 24 say."
+   ]
+  },
+  "remoteControlDeviceReport": false,
+  "toolsUsed": [
+   "Bash",
+   "Read",
+   "advisor",
+   "Edit",
+   "StructuredOutput"
+  ],
+  "sessionId": "548cc3e6-4b28-4a87-b830-6e00c1ee829e"
+ }
+]

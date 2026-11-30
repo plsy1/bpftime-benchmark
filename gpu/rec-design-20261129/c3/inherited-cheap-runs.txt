@@ -1,0 +1,496 @@
+c3: exhaustive exploration of the control-word state machine of designs/SYNTHESIS.md
+python 3.12.3; MemAvailable 4664 MB at start; one process, one core
+
+--------------------------------------------------------------------------------------------------------------
+SCENARIO hand trace: one writer, one attempt, one pass with credit, then an idle pass (repaired readings)
+   1. writer0 attempt 1  W1: hint load reads [open buf=0 lapbits=0 count=0] -> go to W2
+   2. writer0 attempt 1  W2: add on [open buf=0 lapbits=0 count=0] -> reserves (buf0, slot0) with lap bits 0; word becomes [open buf=0 lapbits=0 count=1]
+   3. writer0 attempt 1  W3: payload word 0 of (buf0, slot0) := token 1
+   4. writer0 attempt 1  W4: commit word of (buf0, slot0) := committed, lap bits 0
+   5. CPU launches pass 1 (grant=1 late_ok=1 final=0); switch kernel peeks [open buf=0 lapbits=0 count=1] -> row S
+   6. switch kernel acts, row S: exchange, old word [open buf=0 lapbits=0 count=1], new word [open buf=1 lapbits=1 count=0]; job FIRST(buf0); n[0]=1, reserved=1
+   7. scan thread for (buf0, slot0)  LOAD: commit word = committed, lap bits 0 (expected 0)
+   8. scan thread for (buf0, slot0)  COPY: payload word 0 = 1 -> staging
+   9. scan thread for (buf0, slot0)  TAKE: cas succeeds; staging payload [1]
+  10. scan thread for (buf0, slot0)  ADD: done[0] += 1
+  11. CPU consumes pass 1 (row S, job FIRST(buf0)): ENQUEUED 0 -> 1
+  12. CPU launches pass 2 (grant=1 late_ok=1 final=0); switch kernel peeks [open buf=1 lapbits=1 count=0] -> row E; job NONE(buf0); quiet test: buf0 done=1 == n=1 -> FREE
+  13. CPU consumes pass 2 (row E, job NONE(buf0)): ENQUEUED 1 -> 1
+      W=[open buf=1 lapbits=1 count=0]  ctr FULL=0 CLOSED=0
+      buf0 FREE    lap=0 n=1 done=1 ep=0 | true lap=0 reservers=[1, 0] taken=[1, 0] | slot0{commit=0 pay=dead} slot1{commit=0 pay=0}
+      buf1 ACTIVE  lap=1 n=0 done=0 ep=0 | true lap=1 reservers=[0, 0] taken=[0, 0] | slot0{commit=0 pay=0} slot1{commit=0 pay=0}
+      rs: closed=0 hold=0 heldq=0 epoch=1 job=NONE(buf0) job_pass=2 scan_pass=2 | reserved=1 over_burst=0 over_queue=0 over_pending=0 closed_cur=0 | TAKE_FAULT=0 CHAIN_FAULT=0
+      reader: phase=IDLE pass=2 grant=0 late_ok=0 final=0 scan_enqueued=0 row=- staging tags=[0, 0] pay=[0, 0] | CPU: ENQUEUED=1 DROP_EXIT=0 LOST_AT_EXIT=0 exit_stage=0
+      writers: w0 done
+      ghost: attempts counted=1 reservations=1 takes=1 delivered tokens=[1]
+
+--------------------------------------------------------------------------------------------------------------
+SCENARIO self-check inputs (6.2, UNACCOUNTED_MAX): the value of rs.done the switch thread can put into a
+  header, against the taken tags of the same pass.  Two writers, one record each, three passes with credit.
+  pass 1 row S: header (written by the switch kernel, before the scan) n=(2, 0) done=(0, 0), sum of done=0 | tags taken by this pass=2, tags copied so far=2 | rs.done after the scan=(2, 0) (on the device only)
+  pass 2 row S: header (written by the switch kernel, before the scan) n=(2, 1) done=(2, 0), sum of done=2 | tags taken by this pass=1, tags copied so far=3 | rs.done after the scan=(2, 1) (on the device only)
+  pass 3 row E: header (written by the switch kernel, before the scan) n=(2, 1) done=(2, 1), sum of done=3 | tags taken by this pass=0, tags copied so far=3 | rs.done after the scan=(2, 1) (on the device only)
+  => in no pass does "the sum of done" that a header can carry equal the taken tags the CPU copied up to that
+     pass: the header is one scan behind, and done[b] is zeroed at the next seal of b (line 480, 727).
+
+--------------------------------------------------------------------------------------------------------------
+SCENARIO cycle of 4.5: writer 0 reserves (buf0, slot0) and never commits; after that, before every pass,
+  PER attempts of another writer are run to their end; every pass has credit.  Printed per pass: results of
+  the attempts / row taken.  "closed share" = share of pass periods that start with the word closed.
+  hold reset at B2: False | 1 attempt(s) before every pass | closed share 6/16 | kept/S  kept/B1  kept/B2  CLOSED/O1  kept/B1  kept/B2  CLOSED/O1  kept/B2  CLOSED/O1  kept/B2  CLOSED/O1  kept/B2  CLOSED/O1  kept/B2  CLOSED/O1  kept/B2
+  hold reset at B2: False | 1 attempt(s) before every second pass | closed share 6/16 | kept/S  none/E  kept/B1  none/B1  kept/B2  none/O1  kept/B2  none/O1  kept/B2  none/O1  kept/B2  none/O1  kept/B2  none/O1  kept/B2  none/O1
+  hold reset at B2: False | 2 attempt(s) before every pass | closed share 7/16 | kept+FULL/S  kept+kept/B2  CLOSED+CLOSED/O1  kept+kept/B2  CLOSED+CLOSED/O1  kept+kept/B2  CLOSED+CLOSED/O1  kept+kept/B2  CLOSED+CLOSED/O1  kept+kept/B2  CLOSED+CLOSED/O1  kept+kept/B2  CLOSED+CLOSED/O1  kept+kept/B2  CLOSED+CLOSED/O1  kept+kept/B2
+  hold reset at B2: False | 2 attempt(s) before every second pass | closed share 7/16 | kept+FULL/S  none/E  kept+kept/B2  none/O1  kept+kept/B2  none/O1  kept+kept/B2  none/O1  kept+kept/B2  none/O1  kept+kept/B2  none/O1  kept+kept/B2  none/O1  kept+kept/B2  none/O1
+  hold reset at B2: True  | 1 attempt(s) before every pass | closed share 5/16 | kept/S  kept/B1  kept/B2  CLOSED/O1  kept/B1  kept/B2  CLOSED/O1  kept/B1  kept/B2  CLOSED/O1  kept/B1  kept/B2  CLOSED/O1  kept/B1  kept/B2  CLOSED/O1
+  hold reset at B2: True  | 1 attempt(s) before every second pass | closed share 3/16 | kept/S  none/E  kept/B1  none/B1  kept/B2  none/O1  kept/B1  none/B1  kept/B2  none/O1  kept/B1  none/B1  kept/B2  none/O1  kept/B1  none/B1
+  hold reset at B2: True  | 2 attempt(s) before every pass | closed share 7/16 | kept+FULL/S  kept+kept/B2  CLOSED+CLOSED/O1  kept+kept/B2  CLOSED+CLOSED/O1  kept+kept/B2  CLOSED+CLOSED/O1  kept+kept/B2  CLOSED+CLOSED/O1  kept+kept/B2  CLOSED+CLOSED/O1  kept+kept/B2  CLOSED+CLOSED/O1  kept+kept/B2  CLOSED+CLOSED/O1  kept+kept/B2
+  hold reset at B2: True  | 2 attempt(s) before every second pass | closed share 7/16 | kept+FULL/S  none/E  kept+kept/B2  none/O1  kept+kept/B2  none/O1  kept+kept/B2  none/O1  kept+kept/B2  none/O1  kept+kept/B2  none/O1  kept+kept/B2  none/O1  kept+kept/B2  none/O1
+
+==============================================================================================================
+RUN L0-literal
+  Baseline: every reading literal, full step granularity, three writers with one attempt each, six passes,
+  credit granted or not at every pass.
+  settings that differ from the defaults: max_pass=6, writers=(1, 1, 1)
+  readings taken literally: co_noscan, hold_reset, o1_as_s, o2_late, open_gauge, r_any
+  word = COUNT 3 bits | LAP 2 bits | CLOSED | BUF;  CAP=2;  attempts per writer=(1, 1, 1);  payload words=1;  passes<=6;  steps=full;  scan threads=2;  hint=sc;  visited set=exact
+  states=871391  transitions=2118567  depth=47  terminal states=1830  time=9.0s  rss=178MB  exhaustive within the bounds
+  coverage (transitions that executed each branch):
+    CLAMP succeeded                                                                              1056
+    complete pass (P6), row E                                                                    11214
+    complete pass (P6), row S                                                                    1812
+    note: published ATTEMPTS exact after a quiet pass that is not complete (row B1)              22752
+    note: published ATTEMPTS exact after a quiet pass that is not complete (row E)               13500
+    note: published ATTEMPTS exact after a quiet pass that is not complete (row H)               6360
+    note: published ATTEMPTS exact after a quiet pass that is not complete (row O1)              3528
+    note: published ATTEMPTS exact after a quiet pass that is not complete (row O2)              26688
+    note: published ATTEMPTS inexact after a quiet pass that is not complete (row B2)            8136
+    note: published ATTEMPTS inexact after a quiet pass that is not complete (row H)             576
+    note: published ATTEMPTS inexact after a quiet pass that is not complete (row S)             5121
+    row B1                                                                                       17658
+    row B2                                                                                       4266
+    row E                                                                                        18660
+    row H                                                                                        7902
+    row O1                                                                                       2736
+    row O2                                                                                       14688
+    row S                                                                                        7902
+    scan: CHAIN_FAULT                                                                            54
+    scan: commit word 0 (hole, or taken earlier)                                                 262458
+    scan: read a commit word of this lap                                                         186432
+    scan: take succeeded                                                                         186432
+    writer: F1 counted FULL                                                                      32154
+    writer: F2 counted CLOSED                                                                    4098
+    writer: W2 on a closed word (-EAGAIN, counted by the word)                                   3384
+    writer: W2 overshoot (-ENOSPC, counted by the word)                                          4206
+    writer: W2 reserved a slot                                                                   48636
+    writer: W4 commit                                                                            403665
+    rows of 4.3 that never fired in this run (NOT checked here): X R
+  violation kinds found (shortest depth): ID1_complete (11), CHAIN_FAULT (34)
+  COUNTEREXAMPLE ID1_complete  (shortest: 11 steps; 528 violating transitions seen in this run)
+     1. writer0 attempt 1  W1: hint load reads [open buf=0 lapbits=0 count=0] -> go to W2
+     2. writer0 attempt 1  W2: add on [open buf=0 lapbits=0 count=0] -> reserves (buf0, slot0) with lap bits 0; word becomes [open buf=0 lapbits=0 count=1]
+     3. writer0 attempt 1  W3: payload word 0 of (buf0, slot0) := token 1
+     4. writer0 attempt 1  W4: commit word of (buf0, slot0) := committed, lap bits 0
+     5. CPU launches pass 1 (grant=1 late_ok=1 final=0); switch kernel peeks [open buf=0 lapbits=0 count=1] -> row S
+     6. switch kernel acts, row S: exchange, old word [open buf=0 lapbits=0 count=1], new word [open buf=1 lapbits=1 count=0]; job FIRST(buf0); n[0]=1, reserved=1
+     7. scan thread for (buf0, slot0)  LOAD: commit word = committed, lap bits 0 (expected 0)
+     8. scan thread for (buf0, slot0)  COPY: payload word 0 = 1 -> staging
+     9. scan thread for (buf0, slot0)  TAKE: cas succeeds; staging payload [1]
+    10. scan thread for (buf0, slot0)  ADD: done[0] += 1
+    11. CPU consumes pass 1 (row S, job FIRST(buf0))
+        => VIOLATION ID1_complete: no attempt was counted since the peek and the pass is complete (row S), but RESERVED=1 + OPEN=1 + DROP_FULL=0 + DROP_CLOSED=0 = 2 and the attempts made are 1
+    state before the violating step:
+        W=[open buf=1 lapbits=1 count=0]  ctr FULL=0 CLOSED=0
+        buf0 RETIRED lap=0 n=1 done=1 ep=0 | true lap=0 reservers=[1, 0] taken=[1, 0] | slot0{commit=0 pay=dead} slot1{commit=0 pay=0}
+        buf1 ACTIVE  lap=1 n=0 done=0 ep=0 | true lap=1 reservers=[0, 0] taken=[0, 0] | slot0{commit=0 pay=0} slot1{commit=0 pay=0}
+        rs: closed=0 hold=0 heldq=0 epoch=1 job=FIRST(buf0) job_pass=1 scan_pass=1 | reserved=1 over_burst=0 over_queue=0 over_pending=0 closed_cur=0 | TAKE_FAULT=0 CHAIN_FAULT=0
+        reader: phase=CONSUME pass=1 grant=1 late_ok=1 final=0 scan_enqueued=1 row=S staging tags=[1, 0] pay=[1, 0] | CPU: ENQUEUED=0 DROP_EXIT=0 LOST_AT_EXIT=0 exit_stage=0
+        writers: w0 done; w1 attempt 1/1 at W1; w2 attempt 1/1 at W1
+        ghost: attempts counted=1 reservations=1 takes=1 delivered tokens=[]
+  COUNTEREXAMPLE CHAIN_FAULT  (shortest: 34 steps; 54 violating transitions seen in this run)
+     1. writer0 attempt 1  W1: hint load reads [open buf=0 lapbits=0 count=0] -> go to W2
+     2. writer0 attempt 1  W2: add on [open buf=0 lapbits=0 count=0] -> reserves (buf0, slot0) with lap bits 0; word becomes [open buf=0 lapbits=0 count=1]
+     3. writer1 attempt 1  W1: hint load reads [open buf=0 lapbits=0 count=1] -> go to W2
+     4. writer2 attempt 1  W1: hint load reads [open buf=0 lapbits=0 count=1] -> go to W2
+     5. CPU launches pass 1 (grant=1 late_ok=1 final=0); switch kernel peeks [open buf=0 lapbits=0 count=1] -> row S
+     6. switch kernel acts, row S: exchange, old word [open buf=0 lapbits=0 count=1], new word [open buf=1 lapbits=1 count=0]; job FIRST(buf0); n[0]=1, reserved=1
+     7. writer1 attempt 1  W2: add on [open buf=1 lapbits=1 count=0] -> reserves (buf1, slot0) with lap bits 1; word becomes [open buf=1 lapbits=1 count=1]
+     8. writer1 attempt 1  W3: payload word 0 of (buf1, slot0) := token 2
+     9. writer1 attempt 1  W4: commit word of (buf1, slot0) := committed, lap bits 1
+    10. scan thread for (buf0, slot0)  LOAD: commit word is 0 -> tag 0, no wait
+    11. CPU consumes pass 1 (row S, job FIRST(buf0)): ENQUEUED 0 -> 0
+    12. CPU launches pass 2 (grant=1 late_ok=1 final=0); switch kernel peeks [open buf=1 lapbits=1 count=1] -> row B1; job RESCAN(buf0)
+    13. scan thread for (buf0, slot0)  LOAD: commit word is 0 -> tag 0, no wait
+    14. CPU consumes pass 2 (row B1, job RESCAN(buf0)): ENQUEUED 0 -> 0
+    15. CPU launches pass 3 (grant=1 late_ok=1 final=0); switch kernel peeks [open buf=1 lapbits=1 count=1] -> row B1; job RESCAN(buf0)
+    16. scan thread for (buf0, slot0)  LOAD: commit word is 0 -> tag 0, no wait
+    17. CPU consumes pass 3 (row B1, job RESCAN(buf0)): ENQUEUED 0 -> 0
+    18. CPU launches pass 4 (grant=1 late_ok=1 final=0); switch kernel peeks [open buf=1 lapbits=1 count=1] -> row B2
+    19. switch kernel acts, row B2: exchange, old word [open buf=1 lapbits=1 count=1], new word [CLOSED count=0]; job FIRST(buf1); n[1]=1, reserved=2
+    20. scan thread for (buf1, slot0)  LOAD: commit word = committed, lap bits 1 (expected 1)
+    21. scan thread for (buf1, slot0)  COPY: payload word 0 = 2 -> staging
+    22. scan thread for (buf1, slot0)  TAKE: cas succeeds; staging payload [2]
+    23. scan thread for (buf1, slot0)  ADD: done[1] += 1
+    24. CPU consumes pass 4 (row B2, job FIRST(buf1)): ENQUEUED 0 -> 1
+    25. CPU launches pass 5 (grant=1 late_ok=1 final=0); switch kernel peeks [CLOSED count=0] -> row O1; quiet test: buf1 done=1 == n=1 -> FREE
+    26. switch kernel acts, row O1: exchange, old word [CLOSED count=0], new word [open buf=1 lapbits=2 count=0]; job RESCAN(buf0)
+    27. writer2 attempt 1  W2: add on [open buf=1 lapbits=2 count=0] -> reserves (buf1, slot0) with lap bits 2; word becomes [open buf=1 lapbits=2 count=1]
+    28. writer2 attempt 1  W3: payload word 0 of (buf1, slot0) := token 3
+    29. writer2 attempt 1  W4: commit word of (buf1, slot0) := committed, lap bits 2
+    30. scan thread for (buf0, slot0)  LOAD: commit word is 0 -> tag 0, no wait
+    31. CPU consumes pass 5 (row O1, job RESCAN(buf0)): ENQUEUED 1 -> 1
+    32. CPU launches pass 6 (grant=1 late_ok=1 final=0); switch kernel peeks [open buf=1 lapbits=2 count=1] -> row B2
+    33. switch kernel acts, row B2: exchange, old word [open buf=1 lapbits=2 count=1], new word [CLOSED count=0]; job FIRST(buf1); n[1]=1, reserved=3
+    34. scan thread for (buf1, slot0)  LOAD: commit word has lap bits 2, expected 1 -> CHAIN_FAULT
+        => VIOLATION CHAIN_FAULT: CHAIN_FAULT = 1
+    state before the violating step:
+        W=[CLOSED count=0]  ctr FULL=0 CLOSED=0
+        buf0 RETIRED lap=0 n=1 done=0 ep=0 | true lap=0 reservers=[1, 0] taken=[0, 0] | slot0{commit=0 pay=0} slot1{commit=0 pay=0}
+        buf1 RETIRED lap=1 n=1 done=0 ep=2 | true lap=2 reservers=[3, 0] taken=[0, 0] | slot0{commit=lapbits2 pay=3} slot1{commit=0 pay=0}
+        rs: closed=1 hold=2 heldq=0 epoch=2 job=FIRST(buf1) job_pass=6 scan_pass=5 | reserved=3 over_burst=0 over_queue=0 over_pending=0 closed_cur=0 | TAKE_FAULT=0 CHAIN_FAULT=0
+        reader: phase=SCAN pass=6 grant=1 late_ok=1 final=0 scan_enqueued=1 row=B2 staging tags=[0, 0] pay=[0, 0] | CPU: ENQUEUED=1 DROP_EXIT=0 LOST_AT_EXIT=0 exit_stage=0
+        writers: w0 attempt 1/1 at W3 holds (buf0, slot0, lapbits0, true lap 0); w1 done; w2 done
+        ghost: attempts counted=3 reservations=3 takes=1 delivered tokens=[2]
+  RESULT L0-literal: found exactly the expected kinds
+
+==============================================================================================================
+RUN L1-open-gauge-repaired
+  As L0 with OPEN taken from the word the row's action left (not from the peek).
+  settings that differ from the defaults: max_pass=6, open_gauge='post', writers=(1, 1, 1)
+  readings taken literally: co_noscan, hold_reset, o1_as_s, o2_late, r_any
+  word = COUNT 3 bits | LAP 2 bits | CLOSED | BUF;  CAP=2;  attempts per writer=(1, 1, 1);  payload words=1;  passes<=6;  steps=full;  scan threads=2;  hint=sc;  visited set=exact
+  states=874439  transitions=2125965  depth=47  terminal states=1854  time=9.1s  rss=217MB  exhaustive within the bounds
+  coverage (transitions that executed each branch):
+    CLAMP succeeded                                                                              1056
+    complete pass (P6), row E                                                                    12516
+    complete pass (P6), row S                                                                    1812
+    note: published ATTEMPTS exact after a quiet pass that is not complete (row B1)              22752
+    note: published ATTEMPTS exact after a quiet pass that is not complete (row B2)              8136
+    note: published ATTEMPTS exact after a quiet pass that is not complete (row E)               13500
+    note: published ATTEMPTS exact after a quiet pass that is not complete (row H)               6936
+    note: published ATTEMPTS exact after a quiet pass that is not complete (row O1)              3528
+    note: published ATTEMPTS exact after a quiet pass that is not complete (row O2)              26688
+    note: published ATTEMPTS exact after a quiet pass that is not complete (row S)               5121
+    row B1                                                                                       17658
+    row B2                                                                                       4266
+    row E                                                                                        19116
+    row H                                                                                        8316
+    row O1                                                                                       2736
+    row O2                                                                                       14688
+    row S                                                                                        8316
+    scan: CHAIN_FAULT                                                                            54
+    scan: commit word 0 (hole, or taken earlier)                                                 262458
+    scan: read a commit word of this lap                                                         186432
+    scan: take succeeded                                                                         186432
+    writer: F1 counted FULL                                                                      32154
+    writer: F2 counted CLOSED                                                                    4098
+    writer: W2 on a closed word (-EAGAIN, counted by the word)                                   3384
+    writer: W2 overshoot (-ENOSPC, counted by the word)                                          4206
+    writer: W2 reserved a slot                                                                   49356
+    writer: W4 commit                                                                            404883
+    rows of 4.3 that never fired in this run (NOT checked here): X R
+  violation kinds found (shortest depth): CHAIN_FAULT (34)
+  COUNTEREXAMPLE CHAIN_FAULT  (shortest: 34 steps; 54 violating transitions seen in this run)
+     1. writer0 attempt 1  W1: hint load reads [open buf=0 lapbits=0 count=0] -> go to W2
+     2. writer0 attempt 1  W2: add on [open buf=0 lapbits=0 count=0] -> reserves (buf0, slot0) with lap bits 0; word becomes [open buf=0 lapbits=0 count=1]
+     3. writer1 attempt 1  W1: hint load reads [open buf=0 lapbits=0 count=1] -> go to W2
+     4. writer2 attempt 1  W1: hint load reads [open buf=0 lapbits=0 count=1] -> go to W2
+     5. CPU launches pass 1 (grant=1 late_ok=1 final=0); switch kernel peeks [open buf=0 lapbits=0 count=1] -> row S
+     6. switch kernel acts, row S: exchange, old word [open buf=0 lapbits=0 count=1], new word [open buf=1 lapbits=1 count=0]; job FIRST(buf0); n[0]=1, reserved=1
+     7. writer1 attempt 1  W2: add on [open buf=1 lapbits=1 count=0] -> reserves (buf1, slot0) with lap bits 1; word becomes [open buf=1 lapbits=1 count=1]
+     8. writer1 attempt 1  W3: payload word 0 of (buf1, slot0) := token 2
+     9. writer1 attempt 1  W4: commit word of (buf1, slot0) := committed, lap bits 1
+    10. scan thread for (buf0, slot0)  LOAD: commit word is 0 -> tag 0, no wait
+    11. CPU consumes pass 1 (row S, job FIRST(buf0)): ENQUEUED 0 -> 0
+    12. CPU launches pass 2 (grant=1 late_ok=1 final=0); switch kernel peeks [open buf=1 lapbits=1 count=1] -> row B1; job RESCAN(buf0)
+    13. scan thread for (buf0, slot0)  LOAD: commit word is 0 -> tag 0, no wait
+    14. CPU consumes pass 2 (row B1, job RESCAN(buf0)): ENQUEUED 0 -> 0
+    15. CPU launches pass 3 (grant=1 late_ok=1 final=0); switch kernel peeks [open buf=1 lapbits=1 count=1] -> row B1; job RESCAN(buf0)
+    16. scan thread for (buf0, slot0)  LOAD: commit word is 0 -> tag 0, no wait
+    17. CPU consumes pass 3 (row B1, job RESCAN(buf0)): ENQUEUED 0 -> 0
+    18. CPU launches pass 4 (grant=1 late_ok=1 final=0); switch kernel peeks [open buf=1 lapbits=1 count=1] -> row B2
+    19. switch kernel acts, row B2: exchange, old word [open buf=1 lapbits=1 count=1], new word [CLOSED count=0]; job FIRST(buf1); n[1]=1, reserved=2
+    20. scan thread for (buf1, slot0)  LOAD: commit word = committed, lap bits 1 (expected 1)
+    21. scan thread for (buf1, slot0)  COPY: payload word 0 = 2 -> staging
+    22. scan thread for (buf1, slot0)  TAKE: cas succeeds; staging payload [2]
+    23. scan thread for (buf1, slot0)  ADD: done[1] += 1
+    24. CPU consumes pass 4 (row B2, job FIRST(buf1)): ENQUEUED 0 -> 1
+    25. CPU launches pass 5 (grant=1 late_ok=1 final=0); switch kernel peeks [CLOSED count=0] -> row O1; quiet test: buf1 done=1 == n=1 -> FREE
+    26. switch kernel acts, row O1: exchange, old word [CLOSED count=0], new word [open buf=1 lapbits=2 count=0]; job RESCAN(buf0)
+    27. writer2 attempt 1  W2: add on [open buf=1 lapbits=2 count=0] -> reserves (buf1, slot0) with lap bits 2; word becomes [open buf=1 lapbits=2 count=1]
+    28. writer2 attempt 1  W3: payload word 0 of (buf1, slot0) := token 3
+    29. writer2 attempt 1  W4: commit word of (buf1, slot0) := committed, lap bits 2
+    30. scan thread for (buf0, slot0)  LOAD: commit word is 0 -> tag 0, no wait
+    31. CPU consumes pass 5 (row O1, job RESCAN(buf0)): ENQUEUED 1 -> 1
+    32. CPU launches pass 6 (grant=1 late_ok=1 final=0); switch kernel peeks [open buf=1 lapbits=2 count=1] -> row B2
+    33. switch kernel acts, row B2: exchange, old word [open buf=1 lapbits=2 count=1], new word [CLOSED count=0]; job FIRST(buf1); n[1]=1, reserved=3
+    34. scan thread for (buf1, slot0)  LOAD: commit word has lap bits 2, expected 1 -> CHAIN_FAULT
+        => VIOLATION CHAIN_FAULT: CHAIN_FAULT = 1
+    state before the violating step:
+        W=[CLOSED count=0]  ctr FULL=0 CLOSED=0
+        buf0 RETIRED lap=0 n=1 done=0 ep=0 | true lap=0 reservers=[1, 0] taken=[0, 0] | slot0{commit=0 pay=0} slot1{commit=0 pay=0}
+        buf1 RETIRED lap=1 n=1 done=0 ep=2 | true lap=2 reservers=[3, 0] taken=[0, 0] | slot0{commit=lapbits2 pay=3} slot1{commit=0 pay=0}
+        rs: closed=1 hold=2 heldq=0 epoch=2 job=FIRST(buf1) job_pass=6 scan_pass=5 | reserved=3 over_burst=0 over_queue=0 over_pending=0 closed_cur=0 | TAKE_FAULT=0 CHAIN_FAULT=0
+        reader: phase=SCAN pass=6 grant=1 late_ok=1 final=0 scan_enqueued=1 row=B2 staging tags=[0, 0] pay=[0, 0] | CPU: ENQUEUED=1 DROP_EXIT=0 LOST_AT_EXIT=0 exit_stage=0
+        writers: w0 attempt 1/1 at W3 holds (buf0, slot0, lapbits0, true lap 0); w1 done; w2 done
+        ghost: attempts counted=3 reservations=3 takes=1 delivered tokens=[2]
+  RESULT L1-open-gauge-repaired: found exactly the expected kinds
+
+==============================================================================================================
+RUN L2-o1-repaired
+  As L1 with row O1 doing "lap[it]++, it ACTIVE" as row S does.  hold is still reset only in row S.
+  settings that differ from the defaults: max_pass=6, o1_as_s=True, open_gauge='post', writers=(1, 1, 1)
+  readings taken literally: co_noscan, hold_reset, o2_late, r_any
+  word = COUNT 3 bits | LAP 2 bits | CLOSED | BUF;  CAP=2;  attempts per writer=(1, 1, 1);  payload words=1;  passes<=6;  steps=full;  scan threads=2;  hint=sc;  visited set=exact
+  states=867512  transitions=2112519  depth=47  terminal states=1797  time=9.9s  rss=217MB  exhaustive within the bounds
+  coverage (transitions that executed each branch):
+    CLAMP succeeded                                                                              1056
+    complete pass (P6), row E                                                                    14221
+    complete pass (P6), row S                                                                    4297
+    note: published ATTEMPTS exact after a quiet pass that is not complete (row B1)              24486
+    note: published ATTEMPTS exact after a quiet pass that is not complete (row B2)              9705
+    note: published ATTEMPTS exact after a quiet pass that is not complete (row E)               13619
+    note: published ATTEMPTS exact after a quiet pass that is not complete (row H)               6936
+    note: published ATTEMPTS exact after a quiet pass that is not complete (row O1)              8355
+    note: published ATTEMPTS exact after a quiet pass that is not complete (row O2)              29858
+    note: published ATTEMPTS exact after a quiet pass that is not complete (row S)               5756
+    row B1                                                                                       19392
+    row B2                                                                                       5811
+    row E                                                                                        21180
+    row H                                                                                        8316
+    row O1                                                                                       7563
+    row O2                                                                                       17858
+    row S                                                                                        11433
+    scan: commit word 0 (hole, or taken earlier)                                                 270915
+    scan: read a commit word of this lap                                                         199111
+    scan: take succeeded                                                                         199111
+    writer: F1 counted FULL                                                                      32154
+    writer: F2 counted CLOSED                                                                    4424
+    writer: W2 on a closed word (-EAGAIN, counted by the word)                                   3384
+    writer: W2 overshoot (-ENOSPC, counted by the word)                                          4206
+    writer: W2 reserved a slot                                                                   50206
+    writer: W4 commit                                                                            403921
+    rows of 4.3 that never fired in this run (NOT checked here): X R
+  liveness (6): 11855 quiescent pass boundaries checked {'writer 0 parked between W2 and W4': 5198, 'writer 0 parked before W2': 1008, 'writer 0 finished': 5649}; most passes with credit needed to deliver every committed record and reopen: 4
+    steady cycle, one probe attempt before each pass (probe result/row), writer 0 holds no slot: [kept/S]  (6657 states)
+    steady cycle, one probe attempt before each pass (probe result/row), writer 0 parked on a slot: [kept/B2 CLOSED/O1]  (3850 states)
+    steady cycle, one probe attempt before each pass (probe result/row), writer 0 parked on a slot: [CLOSED/O1 kept/B2]  (1348 states)
+  violations: none
+  RESULT L2-o1-repaired: no violation, as expected
+
+==============================================================================================================
+RUN M1r-reduced-111-p6
+  The same bounds in the reduced mode with one strided scan thread (cross-check of the reduction).
+  settings that differ from the defaults: T=1, co_noscan=True, fine=False, hold_reset=True, max_pass=6, o1_as_s=True, o2_late=True, open_gauge='post', writers=(1, 1, 1)
+  readings taken literally: r_any
+  word = COUNT 3 bits | LAP 2 bits | CLOSED | BUF;  CAP=2;  attempts per writer=(1, 1, 1);  payload words=1;  passes<=6;  steps=reduced;  scan threads=1;  hint=sc;  visited set=exact
+  states=217313  transitions=424245  depth=38  terminal states=1437  time=2.5s  rss=87MB  exhaustive within the bounds
+  coverage (transitions that executed each branch):
+    CLAMP succeeded                                                                              594
+    complete pass (P6), row E                                                                    8971
+    complete pass (P6), row S                                                                    3653
+    note: published ATTEMPTS exact after a quiet pass that is not complete (row B1)              12806
+    note: published ATTEMPTS exact after a quiet pass that is not complete (row B2)              3396
+    note: published ATTEMPTS exact after a quiet pass that is not complete (row E)               7015
+    note: published ATTEMPTS exact after a quiet pass that is not complete (row H)               3960
+    note: published ATTEMPTS exact after a quiet pass that is not complete (row O1)              4122
+    note: published ATTEMPTS exact after a quiet pass that is not complete (row O2)              9554
+    note: published ATTEMPTS exact after a quiet pass that is not complete (row S)               2867
+    row B1                                                                                       8204
+    row B2                                                                                       2382
+    row E                                                                                        12218
+    row H                                                                                        4140
+    row O1                                                                                       3624
+    row O2                                                                                       4898
+    row S                                                                                        6757
+    scan: commit word 0 (hole, or taken earlier)                                                 39198
+    scan: read a commit word of this lap                                                         52710
+    scan: take succeeded                                                                         52710
+    writer: F1 counted FULL                                                                      2130
+    writer: F2 counted CLOSED                                                                    1831
+    writer: W2 on a closed word (-EAGAIN, counted by the word)                                   1620
+    writer: W2 overshoot (-ENOSPC, counted by the word)                                          2130
+    writer: W2 reserved a slot                                                                   20867
+    writer: W4 commit                                                                            149822
+    rows of 4.3 that never fired in this run (NOT checked here): X R
+  liveness (6): 7999 quiescent pass boundaries checked {'writer 0 parked between W2 and W4': 2243, 'writer 0 parked before W2': 800, 'writer 0 finished': 4956}; most passes with credit needed to deliver every committed record and reopen: 4
+    steady cycle, one probe attempt before each pass (probe result/row), writer 0 holds no slot: [kept/S]  (5756 states)
+    steady cycle, one probe attempt before each pass (probe result/row), writer 0 parked on a slot: [kept/B1 kept/B2 CLOSED/O1]  (1813 states)
+    steady cycle, one probe attempt before each pass (probe result/row), writer 0 parked on a slot: [CLOSED/O1 kept/B1 kept/B2]  (430 states)
+  violations: none
+  RESULT M1r-reduced-111-p6: no violation, as expected
+
+==============================================================================================================
+RUN W1-wrap-count2
+  COUNT narrowed to 2 bits (a wrap needs 4 adds between two reader writes), fresh W1 hints, writers (2,2,1),
+  two passes.  Reduced mode.
+  settings that differ from the defaults: COUNT_BITS=2, T=1, co_noscan=True, fine=False, hold_reset=True, max_pass=2, o1_as_s=True, o2_late=True, open_gauge='post', writers=(2, 2, 1)
+  readings taken literally: r_any
+  word = COUNT 2 bits | LAP 2 bits | CLOSED | BUF;  CAP=2;  attempts per writer=(2, 2, 1);  payload words=1;  passes<=2;  steps=reduced;  scan threads=1;  hint=sc;  visited set=exact
+  states=492602  transitions=1162226  depth=30  terminal states=4824  time=5.3s  rss=165MB  exhaustive within the bounds
+  coverage (transitions that executed each branch):
+    CLAMP succeeded                                                                              2670
+    complete pass (P6), row E                                                                    10744
+    complete pass (P6), row S                                                                    9860
+    note: published ATTEMPTS exact after a quiet pass that is not complete (row B1)              12868
+    note: published ATTEMPTS exact after a quiet pass that is not complete (row B2)              5688
+    note: published ATTEMPTS exact after a quiet pass that is not complete (row E)               2344
+    note: published ATTEMPTS exact after a quiet pass that is not complete (row H)               4146
+    note: published ATTEMPTS exact after a quiet pass that is not complete (row S)               4078
+    row B1                                                                                       5108
+    row B2                                                                                       2252
+    row E                                                                                        2248
+    row H                                                                                        2714
+    row S                                                                                        2714
+    scan: commit word 0 (hole, or taken earlier)                                                 51766
+    scan: read a commit word of this lap                                                         128366
+    scan: take succeeded                                                                         128366
+    writer: F1 counted FULL                                                                      63060
+    writer: F2 counted CLOSED                                                                    13656
+    writer: W2 on a closed word (-EAGAIN, counted by the word)                                   5872
+    writer: W2 overshoot (-ENOSPC, counted by the word)                                          40684
+    writer: W2 reserved a slot                                                                   108126
+    writer: W4 commit                                                                            361702
+    rows of 4.3 that never fired in this run (NOT checked here): X R O1 O2
+  violation kinds found (shortest depth): D1 (9)
+  COUNTEREXAMPLE D1  (shortest: 9 steps; 3292 violating transitions seen in this run)
+     1. writer0 attempt 1  W1: hint load reads [open buf=0 lapbits=0 count=0] -> go to W2
+     2. writer0 attempt 1  W2: add on [open buf=0 lapbits=0 count=0] -> reserves (buf0, slot0) with lap bits 0; word becomes [open buf=0 lapbits=0 count=1]
+     3. writer0 attempt 1  W3+W4 (payload, then commit): commit word of (buf0, slot0) := committed, lap bits 0
+     4. writer0 attempt 2  W1: hint load reads [open buf=0 lapbits=0 count=1] -> go to W2
+     5. writer1 attempt 1  W1: hint load reads [open buf=0 lapbits=0 count=1] -> go to W2
+     6. writer2 attempt 1  W1: hint load reads [open buf=0 lapbits=0 count=1] -> go to W2
+     7. writer0 attempt 2  W2: add on [open buf=0 lapbits=0 count=1] -> reserves (buf0, slot1) with lap bits 0; word becomes [open buf=0 lapbits=0 count=2]
+     8. writer1 attempt 1  W2: add on [open buf=0 lapbits=0 count=2] -> index 2 >= CAP, -ENOSPC (counted by the word); word becomes [open buf=0 lapbits=0 count=3]
+     9. writer2 attempt 1  W2: add on [open buf=0 lapbits=0 count=3] -> index 3 >= CAP, -ENOSPC (counted by the word); word becomes [open buf=0 lapbits=0 count=0]
+        => VIOLATION D1: attempts counted by writers = 4, but reserved + overshoot + closed_cur + COUNT(W) + ctr = 0
+    state before the violating step:
+        W=[open buf=0 lapbits=0 count=3]  ctr FULL=0 CLOSED=0
+        buf0 FREE    lap=0 n=0 done=0 ep=0 | true lap=0 reservers=[1, 2] taken=[0, 0] | slot0{commit=lapbits0 pay=1} slot1{commit=0 pay=0}
+        buf1 FREE    lap=0 n=0 done=0 ep=0 | true lap=0 reservers=[0, 0] taken=[0, 0] | slot0{commit=0 pay=0} slot1{commit=0 pay=0}
+        rs: closed=0 hold=0 heldq=0 epoch=0 job=NONE(buf0) job_pass=0 scan_pass=0 | reserved=0 over_burst=0 over_queue=0 over_pending=0 closed_cur=0 | TAKE_FAULT=0 CHAIN_FAULT=0
+        reader: phase=IDLE pass=0 grant=0 late_ok=0 final=0 scan_enqueued=0 row=- staging tags=[0, 0] pay=[0, 0] | CPU: ENQUEUED=0 DROP_EXIT=0 LOST_AT_EXIT=0 exit_stage=0
+        writers: w0 attempt 2/2 at W4 holds (buf0, slot1, lapbits0, true lap 0); w1 attempt 2/2 at W1; w2 attempt 1/1 at W2
+        ghost: attempts counted=3 reservations=2 takes=0 delivered tokens=[]
+  RESULT W1-wrap-count2: DIFFERS FROM EXPECTATION: missing ['dup_slot'], extra ['D1']
+
+==============================================================================================================
+RUN W4-wrap-count3-stale
+  COUNT 3 bits, W1 may be stale, writers (3,3,3), no pass at all (the reader is absent): 9 attempts.
+  settings that differ from the defaults: T=1, co_noscan=True, fine=False, hint='stale', hold_reset=True, max_pass=0, o1_as_s=True, o2_late=True, open_gauge='post', writers=(3, 3, 3)
+  readings taken literally: r_any
+  word = COUNT 3 bits | LAP 2 bits | CLOSED | BUF;  CAP=2;  attempts per writer=(3, 3, 3);  payload words=1;  passes<=0;  steps=reduced;  scan threads=1;  hint=stale;  visited set=exact
+  states=7688  transitions=25902  depth=19  terminal states=54  time=0.1s  rss=99MB  exhaustive within the bounds
+  coverage (transitions that executed each branch):
+    writer: F1 counted FULL                                                                      7920
+    writer: W1 stale hint says go although the word is full or closed                            7920
+    writer: W2 overshoot (-ENOSPC, counted by the word)                                          7920
+    writer: W2 reserved a slot                                                                   60
+    writer: W4 commit                                                                            2022
+    rows of 4.3 that never fired in this run (NOT checked here): X R S E H B1 B2 O1 O2
+  violation kinds found (shortest depth): D1 (17)
+  COUNTEREXAMPLE D1  (shortest: 17 steps; 165 violating transitions seen in this run)
+     1. writer0 attempt 1  W1: hint load reads [open buf=0 lapbits=0 count=0] -> go to W2
+     2. writer0 attempt 1  W2: add on [open buf=0 lapbits=0 count=0] -> reserves (buf0, slot0) with lap bits 0; word becomes [open buf=0 lapbits=0 count=1]
+     3. writer0 attempt 1  W3+W4 (payload, then commit): commit word of (buf0, slot0) := committed, lap bits 0
+     4. writer0 attempt 2  W1: hint load reads [open buf=0 lapbits=0 count=1] -> go to W2
+     5. writer0 attempt 2  W2: add on [open buf=0 lapbits=0 count=1] -> reserves (buf0, slot1) with lap bits 0; word becomes [open buf=0 lapbits=0 count=2]
+     6. writer1 attempt 1  W1: the hint is stale (the word is [open buf=0 lapbits=0 count=2]) and says go
+     7. writer1 attempt 1  W2: add on [open buf=0 lapbits=0 count=2] -> index 2 >= CAP, -ENOSPC (counted by the word); word becomes [open buf=0 lapbits=0 count=3]
+     8. writer1 attempt 2  W1: the hint is stale (the word is [open buf=0 lapbits=0 count=3]) and says go
+     9. writer1 attempt 2  W2: add on [open buf=0 lapbits=0 count=3] -> index 3 >= CAP, -ENOSPC (counted by the word); word becomes [open buf=0 lapbits=0 count=4]
+    10. writer1 attempt 3  W1: the hint is stale (the word is [open buf=0 lapbits=0 count=4]) and says go
+    11. writer1 attempt 3  W2: add on [open buf=0 lapbits=0 count=4] -> index 4 >= CAP, -ENOSPC (counted by the word); word becomes [open buf=0 lapbits=0 count=5]
+    12. writer2 attempt 1  W1: the hint is stale (the word is [open buf=0 lapbits=0 count=5]) and says go
+    13. writer2 attempt 1  W2: add on [open buf=0 lapbits=0 count=5] -> index 5 >= CAP, -ENOSPC (counted by the word); word becomes [open buf=0 lapbits=0 count=6]
+    14. writer2 attempt 2  W1: the hint is stale (the word is [open buf=0 lapbits=0 count=6]) and says go
+    15. writer2 attempt 2  W2: add on [open buf=0 lapbits=0 count=6] -> index 6 >= CAP, -ENOSPC (counted by the word); word becomes [open buf=0 lapbits=0 count=7]
+    16. writer2 attempt 3  W1: the hint is stale (the word is [open buf=0 lapbits=0 count=7]) and says go
+    17. writer2 attempt 3  W2: add on [open buf=0 lapbits=0 count=7] -> index 7 >= CAP, -ENOSPC (counted by the word); word becomes [open buf=0 lapbits=0 count=0]
+        => VIOLATION D1: attempts counted by writers = 8, but reserved + overshoot + closed_cur + COUNT(W) + ctr = 0
+    state before the violating step:
+        W=[open buf=0 lapbits=0 count=7]  ctr FULL=0 CLOSED=0
+        buf0 FREE    lap=0 n=0 done=0 ep=0 | true lap=0 reservers=[1, 2] taken=[0, 0] | slot0{commit=lapbits0 pay=1} slot1{commit=0 pay=0}
+        buf1 FREE    lap=0 n=0 done=0 ep=0 | true lap=0 reservers=[0, 0] taken=[0, 0] | slot0{commit=0 pay=0} slot1{commit=0 pay=0}
+        rs: closed=0 hold=0 heldq=0 epoch=0 job=NONE(buf0) job_pass=0 scan_pass=0 | reserved=0 over_burst=0 over_queue=0 over_pending=0 closed_cur=0 | TAKE_FAULT=0 CHAIN_FAULT=0
+        reader: phase=IDLE pass=0 grant=0 late_ok=0 final=0 scan_enqueued=0 row=- staging tags=[0, 0] pay=[0, 0] | CPU: ENQUEUED=0 DROP_EXIT=0 LOST_AT_EXIT=0 exit_stage=0
+        writers: w0 attempt 2/3 at W4 holds (buf0, slot1, lapbits0, true lap 0); w1 done; w2 attempt 3/3 at W2
+        ghost: attempts counted=7 reservations=2 takes=0 delivered tokens=[]
+  RESULT W4-wrap-count3-stale: DIFFERS FROM EXPECTATION: missing ['dup_slot'], extra ['D1']
+
+==============================================================================================================
+RUN C1-no-quiet-test
+  CONTROL (C6, line 1550): RETIRED -> FREE without the done == n test.
+  settings that differ from the defaults: co_noscan=True, hold_reset=True, ignore=('D3',), max_pass=4, mut_noquiet=True, o1_as_s=True, o2_late=True, open_gauge='post', writers=(1, 1, 1)
+  readings taken literally: r_any
+  MUTATIONS (this run is a control): mut_noquiet
+  word = COUNT 3 bits | LAP 2 bits | CLOSED | BUF;  CAP=2;  attempts per writer=(1, 1, 1);  payload words=1;  passes<=4;  steps=full;  scan threads=2;  hint=sc;  visited set=exact
+  states=138908  transitions=358103  depth=36  terminal states=252  time=1.5s  rss=116MB  exhaustive within the bounds
+  coverage (transitions that executed each branch):
+    CLAMP succeeded                                                                              672
+    complete pass (P6), row E                                                                    3634
+    complete pass (P6), row S                                                                    1053
+    note: published ATTEMPTS exact after a quiet pass that is not complete (row H)               2952
+    note: published ATTEMPTS exact after a quiet pass that is not complete (row S)               2907
+    row E                                                                                        4486
+    row H                                                                                        4860
+    row S                                                                                        4860
+    scan: commit word 0 (hole, or taken earlier)                                                 27738
+    scan: read a commit word of this lap                                                         24774
+    scan: take succeeded                                                                         24774
+    writer: F1 counted FULL                                                                      11244
+    writer: W2 overshoot (-ENOSPC, counted by the word)                                          2766
+    writer: W2 reserved a slot                                                                   14112
+    writer: W4 commit                                                                            66009
+    rows of 4.3 that never fired in this run (NOT checked here): X R B1 B2 O1 O2
+  violations of ignored kinds, explored past (transitions): {'D3': 38310}
+  violation kinds found (shortest depth): ID3 (8), early_offer (10)
+  COUNTEREXAMPLE ID3  (shortest: 8 steps; 16440 violating transitions seen in this run)
+     1. writer0 attempt 1  W1: hint load reads [open buf=0 lapbits=0 count=0] -> go to W2
+     2. writer0 attempt 1  W2: add on [open buf=0 lapbits=0 count=0] -> reserves (buf0, slot0) with lap bits 0; word becomes [open buf=0 lapbits=0 count=1]
+     3. CPU launches pass 1 (grant=1 late_ok=1 final=0); switch kernel peeks [open buf=0 lapbits=0 count=1] -> row S
+     4. switch kernel acts, row S: exchange, old word [open buf=0 lapbits=0 count=1], new word [open buf=1 lapbits=1 count=0]; job FIRST(buf0); n[0]=1, reserved=1
+     5. scan thread for (buf0, slot0)  LOAD: commit word is 0 -> tag 0, no wait
+     6. CPU consumes pass 1 (row S, job FIRST(buf0)): ENQUEUED 0 -> 0
+     7. CPU launches pass 2 (grant=1 late_ok=1 final=0); switch kernel peeks [open buf=1 lapbits=1 count=0] -> row E; job NONE(buf0); quiet test: buf0 done=0 == n=1 -> FREE
+     8. CPU consumes pass 2 (row E, job NONE(buf0))
+        => VIOLATION ID3: RESERVED=1 but ENQUEUED=0 + DROP_EXIT_QUEUE_FULL=0 + PENDING=0 with no pass in flight
+    state before the violating step:
+        W=[open buf=1 lapbits=1 count=0]  ctr FULL=0 CLOSED=0
+        buf0 FREE    lap=0 n=1 done=0 ep=0 | true lap=0 reservers=[1, 0] taken=[0, 0] | slot0{commit=0 pay=0} slot1{commit=0 pay=0}
+        buf1 ACTIVE  lap=1 n=0 done=0 ep=0 | true lap=1 reservers=[0, 0] taken=[0, 0] | slot0{commit=0 pay=0} slot1{commit=0 pay=0}
+        rs: closed=0 hold=0 heldq=0 epoch=1 job=NONE(buf0) job_pass=2 scan_pass=2 | reserved=1 over_burst=0 over_queue=0 over_pending=0 closed_cur=0 | TAKE_FAULT=0 CHAIN_FAULT=0
+        reader: phase=CONSUME pass=2 grant=1 late_ok=1 final=0 scan_enqueued=1 row=E staging tags=[0, 0] pay=[0, 0] | CPU: ENQUEUED=0 DROP_EXIT=0 LOST_AT_EXIT=0 exit_stage=0
+        writers: w0 attempt 1/1 at W3 holds (buf0, slot0, lapbits0, true lap 0); w1 attempt 1/1 at W1; w2 attempt 1/1 at W1
+        ghost: attempts counted=1 reservations=1 takes=0 delivered tokens=[]
+  COUNTEREXAMPLE early_offer  (shortest: 10 steps; 4512 violating transitions seen in this run)
+     1. writer0 attempt 1  W1: hint load reads [open buf=0 lapbits=0 count=0] -> go to W2
+     2. writer0 attempt 1  W2: add on [open buf=0 lapbits=0 count=0] -> reserves (buf0, slot0) with lap bits 0; word becomes [open buf=0 lapbits=0 count=1]
+     3. writer1 attempt 1  W1: hint load reads [open buf=0 lapbits=0 count=1] -> go to W2
+     4. CPU launches pass 1 (grant=1 late_ok=1 final=0); switch kernel peeks [open buf=0 lapbits=0 count=1] -> row S
+     5. switch kernel acts, row S: exchange, old word [open buf=0 lapbits=0 count=1], new word [open buf=1 lapbits=1 count=0]; job FIRST(buf0); n[0]=1, reserved=1
+     6. writer1 attempt 1  W2: add on [open buf=1 lapbits=1 count=0] -> reserves (buf1, slot0) with lap bits 1; word becomes [open buf=1 lapbits=1 count=1]
+     7. scan thread for (buf0, slot0)  LOAD: commit word is 0 -> tag 0, no wait
+     8. CPU consumes pass 1 (row S, job FIRST(buf0)): ENQUEUED 0 -> 0
+     9. CPU launches pass 2 (grant=1 late_ok=1 final=0); switch kernel peeks [open buf=1 lapbits=1 count=1] -> row S; quiet test: buf0 done=0 == n=1 -> FREE
+    10. switch kernel acts, row S: exchange, old word [open buf=1 lapbits=1 count=1]
+        => VIOLATION early_offer: SWITCH (row S) offers buf0 although slot0 of its last lap (reserved by token 1) was not taken
+    state before the violating step:
+        W=[open buf=1 lapbits=1 count=1]  ctr FULL=0 CLOSED=0
+        buf0 FREE    lap=0 n=1 done=0 ep=0 | true lap=0 reservers=[1, 0] taken=[0, 0] | slot0{commit=0 pay=0} slot1{commit=0 pay=0}
+        buf1 ACTIVE  lap=1 n=0 done=0 ep=0 | true lap=1 reservers=[2, 0] taken=[0, 0] | slot0{commit=0 pay=0} slot1{commit=0 pay=0}
+        rs: closed=0 hold=0 heldq=0 epoch=1 job=FIRST(buf0) job_pass=1 scan_pass=1 | reserved=1 over_burst=0 over_queue=0 over_pending=0 closed_cur=0 | TAKE_FAULT=0 CHAIN_FAULT=0
+        reader: phase=ACT pass=2 grant=1 late_ok=1 final=0 scan_enqueued=1 row=S staging tags=[0, 0] pay=[0, 0] | CPU: ENQUEUED=0 DROP_EXIT=0 LOST_AT_EXIT=0 exit_stage=0
+        writers: w0 attempt 1/1 at W3 holds (buf0, slot0, lapbits0, true lap 0); w1 attempt 1/1 at W3 holds (buf1, slot0, lapbits1, true lap 1); w2 attempt 1/1 at W1
+        ghost: attempts counted=2 reservations=2 takes=0 delivered tokens=[]
+  RESULT C1-no-quiet-test: DIFFERS FROM EXPECTATION: missing [], extra ['ID3']
+
+==============================================================================================================
+SUMMARY (37 s in all)
+  L0-literal                   ok   states=871391       9.0s  found exactly the expected kinds
+  L1-open-gauge-repaired       ok   states=874439       9.1s  found exactly the expected kinds
+  L2-o1-repaired               ok   states=867512       9.9s  no violation, as expected
+  M1r-reduced-111-p6           ok   states=217313       2.5s  no violation, as expected
+  W1-wrap-count2               FAIL states=492602       5.3s  DIFFERS FROM EXPECTATION: missing ['dup_slot'], extra ['D1']
+  W4-wrap-count3-stale         FAIL states=7688         0.1s  DIFFERS FROM EXPECTATION: missing ['dup_slot'], extra ['D1']
+  C1-no-quiet-test             FAIL states=138908       1.5s  DIFFERS FROM EXPECTATION: missing [], extra ['ID3']
+exit=0

@@ -1,0 +1,82 @@
+c3: exhaustive exploration of the control-word state machine of designs/SYNTHESIS.md
+python 3.12.3; MemAvailable 4596 MB at start; one process, one core
+
+==============================================================================================================
+RUN P1-lap-repeat-switch
+  LAP 2 bits.  One writer with 10 attempts, 10 passes with credit: buffers alternate, buffer 0 reaches true
+  lap 4 (LAP bits 0 again) and beyond.  Full granularity.
+  settings that differ from the defaults: co_noscan=True, grants=(1,), hold_reset=True, max_pass=10, o1_as_s=True, o2_late=True, open_gauge='post', writers=(10,)
+  readings taken literally: r_any
+  word = COUNT 3 bits | LAP 2 bits | CLOSED | BUF;  CAP=2;  attempts per writer=(10,);  payload words=1;  passes<=10;  steps=full;  scan threads=2;  hint=sc;  visited set=exact
+  states=5128119  transitions=11508340  depth=78  terminal states=1786  time=47.3s  rss=813MB  STATE CAP HIT: NOT EXHAUSTIVE
+  coverage (transitions that executed each branch):
+    complete pass (P6), row E                                                                    78577
+    complete pass (P6), row S                                                                    73360
+    note: published ATTEMPTS exact after a quiet pass that is not complete (row B1)              10439
+    note: published ATTEMPTS exact after a quiet pass that is not complete (row B2)              8140
+    note: published ATTEMPTS exact after a quiet pass that is not complete (row E)               15505
+    note: published ATTEMPTS exact after a quiet pass that is not complete (row O1)              8228
+    note: published ATTEMPTS exact after a quiet pass that is not complete (row O2)              3588
+    note: published ATTEMPTS exact after a quiet pass that is not complete (row S)               23391
+    row B1                                                                                       17848
+    row B2                                                                                       15791
+    row E                                                                                        65239
+    row O1                                                                                       8527
+    row O2                                                                                       4187
+    row S                                                                                        81156
+    scan: commit word 0 (hole, or taken earlier)                                                 288088
+    scan: read a commit word of this lap                                                         1774101
+    scan: take succeeded                                                                         1621785
+    writer: F1 counted FULL                                                                      687179
+    writer: F2 counted CLOSED                                                                    229500
+    writer: W2 reserved a slot                                                                   674522
+    writer: W4 commit                                                                            694735
+    rows of 4.3 that never fired in this run (NOT checked here): X R H
+  violations: none
+  RESULT P1-lap-repeat-switch: no violation, as expected (STATE CAP HIT)
+
+==============================================================================================================
+RUN P2-lap-repeat-reopen
+  LAP 2 bits.  Writer 0 parks on a slot of buffer 0; writer 1 makes 8 attempts; 14 passes with credit: buffer 1
+  is closed, scanned and reopened until its true lap passes 5 (LAP bits 1 again).  Reduced mode.
+  settings that differ from the defaults: T=1, co_noscan=True, fine=False, grants=(1,), hold_reset=True, max_pass=14, o1_as_s=True, o2_late=True, open_gauge='post', writers=(1, 8)
+  readings taken literally: r_any
+  word = COUNT 3 bits | LAP 2 bits | CLOSED | BUF;  CAP=2;  attempts per writer=(1, 8);  payload words=1;  passes<=14;  steps=reduced;  scan threads=1;  hint=sc;  visited set=exact
+  states=5266034  transitions=9959876  depth=44  terminal states=5  time=51.3s  rss=944MB  STATE CAP HIT: NOT EXHAUSTIVE
+  coverage (transitions that executed each branch):
+    complete pass (P6), row E                                                                    107306
+    complete pass (P6), row S                                                                    118036
+    note: published ATTEMPTS exact after a quiet pass that is not complete (row B1)              63250
+    note: published ATTEMPTS exact after a quiet pass that is not complete (row B2)              39938
+    note: published ATTEMPTS exact after a quiet pass that is not complete (row E)               28822
+    note: published ATTEMPTS exact after a quiet pass that is not complete (row O1)              58045
+    note: published ATTEMPTS exact after a quiet pass that is not complete (row O2)              36734
+    note: published ATTEMPTS exact after a quiet pass that is not complete (row S)               36410
+    row B1                                                                                       59996
+    row B2                                                                                       72113
+    row E                                                                                        105223
+    row O1                                                                                       55654
+    row O2                                                                                       38743
+    row S                                                                                        144081
+    scan: commit word 0 (hole, or taken earlier)                                                 525014
+    scan: read a commit word of this lap                                                         1329761
+    scan: take succeeded                                                                         1182318
+    writer: F1 counted FULL                                                                      788999
+    writer: F2 counted CLOSED                                                                    641151
+    writer: W2 on a closed word (-EAGAIN, counted by the word)                                   28150
+    writer: W2 overshoot (-ENOSPC, counted by the word)                                          74723
+    writer: W2 reserved a slot                                                                   825418
+    writer: W4 commit                                                                            2050565
+    rows of 4.3 that never fired in this run (NOT checked here): X R H
+  liveness (6): 54539 quiescent pass boundaries checked {'writer 0 parked between W2 and W4': 16725, 'writer 0 parked before W2': 5131, 'writer 0 finished': 32683}; most passes with credit needed to deliver every committed record and reopen: 4
+    steady cycle, one probe attempt before each pass (probe result/row), writer 0 holds no slot: [kept/S]  (37814 states)
+    steady cycle, one probe attempt before each pass (probe result/row), writer 0 parked on a slot: [kept/B1 kept/B2 CLOSED/O1]  (16090 states)
+    steady cycle, one probe attempt before each pass (probe result/row), writer 0 parked on a slot: [CLOSED/O1 kept/B1 kept/B2]  (635 states)
+  violations: none
+  RESULT P2-lap-repeat-reopen: no violation, as expected (STATE CAP HIT)
+
+==============================================================================================================
+SUMMARY (99 s in all)
+  P1-lap-repeat-switch         FAIL states=5128119     47.3s  no violation, as expected (STATE CAP HIT)
+  P2-lap-repeat-reopen         FAIL states=5266034     51.3s  no violation, as expected (STATE CAP HIT)
+exit status of run_c3.py: 0

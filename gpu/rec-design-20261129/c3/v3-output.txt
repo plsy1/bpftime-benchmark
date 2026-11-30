@@ -1,0 +1,290 @@
+v3_runs: reruns of the C3 state model for the verification round of designs/DESIGN-v2.md
+python 3.12.3; MemAvailable 4629 MB at start; one process, one core
+recmc.py sha256 483e17fb65d7f182df8bda646bad0cf3cf45cc8a1606df420da73f06dc085034 (read, not written); 15 substitutions of v2_runs.py applied in memory
+
+==============================================================================================================
+RUN A1-regress-M1
+  REGRESSION: the patched module with every new switch at its default and the settings of
+  recmc_runs M1; must give states=235142 transitions=573585 as in v2-output.txt and recmc-output.txt.
+  settings that differ from the defaults: co_scan=False, o1='as_s', o2_late=True, open_gauge='post'
+  readings that differ from the printed text: co_scan=False, o1='as_s', o2_late=True, open_gauge='post'
+  word = COUNT 3 bits | LAP 2 bits | CLOSED | BUF;  CAP=2;  attempts per writer=(1, 1, 1);  payload words=1;  passes: any number (closure);  hint=sc;  visited set=exact
+  states=235142  transitions=573585  depth=53  terminal states=0  time=3.7s  peak rss so far=58MB  exhaustive within the bounds
+  largest COUNT any add produced: 3 (field holds 0..7, CAP=2)
+  coverage (transitions that executed each branch):
+    CLAMP: succeeded                                                                         288
+    complete pass (P6), row E                                                                2392
+    complete pass (P6), row S                                                                285
+    offer by REOPEN (row O1)                                                                 3168
+    offer by SWITCH (row S)                                                                  5544
+    quiet pass that is not complete, row B1: published ATTEMPTS exact                        4320
+    quiet pass that is not complete, row B2: published ATTEMPTS exact                        2208
+    quiet pass that is not complete, row E : published ATTEMPTS exact                        3222
+    quiet pass that is not complete, row H : published ATTEMPTS exact                        1224
+    quiet pass that is not complete, row O1: published ATTEMPTS exact                        1920
+    quiet pass that is not complete, row O2: published ATTEMPTS exact                        12288
+    quiet pass that is not complete, row S : published ATTEMPTS exact                        819
+    quiet test: RETIRED -> FREE                                                              4584
+    row B1                                                                                   6210
+    row B2                                                                                   1890
+    row E                                                                                    5366
+    row H                                                                                    3348
+    row O1                                                                                   2196
+    row O2                                                                                   9612
+    row S                                                                                    3348
+    scan: commit word 0 (hole, or taken earlier)                                             63750
+    scan: commit word of this lap read                                                       49554
+    scan: take succeeded                                                                     49554
+    writer F1: counted in ctr FULL                                                           5706
+    writer F2: counted in ctr CLOSED                                                         2628
+    writer W2: index >= CAP, -ENOSPC, counted by the word (overshoot)                        1050
+    writer W2: on a closed word, -EAGAIN, counted by the word                                1920
+    writer W2: reserved a slot                                                               9588
+    writer W4: commit                                                                        110970
+    rows of 4.3 that never fired in this run (not checked by it): X R
+  liveness (6): 3585 pass boundaries with all writers but writer 0 finished {'writer 0 stopped between W2 and W4': 1616, 'writer 0 stopped before W2': 244, 'writer 0 finished': 1725}; most passes with credit needed to deliver every committed record and have the word open: 4
+    steady cycle with one attempt before each pass (attempt result/row), writer 0 holding no slot: [kept/S]  (1969 states)
+    steady cycle with one attempt before each pass (attempt result/row), writer 0 holding a slot for ever: [kept/B2 CLOSED/O1]  (1266 states)
+    steady cycle with one attempt before each pass (attempt result/row), writer 0 holding a slot for ever: [CLOSED/O1 kept/B2]  (350 states)
+  violations: none
+  RESULT A1-regress-M1: no violation
+  REGRESSION A1-regress-M1: states=235142 transitions=573585, v2-output.txt has states=235142 transitions=573585: IDENTICAL
+
+==============================================================================================================
+RUN V3k-closure-111-exit
+  V3 of v2-output.txt with up to 7 further closing passes for pending slots
+  (exit_extra=7; v2: 1).  EXIT at any pass boundary, records that may not fit, one scan launch error
+  (digests; v2 ran V3 in exact mode with the liveness check).
+  settings that differ from the defaults: close_resets_heldq=True, co_scan=False, exit=True, exit_extra=7, exit_nofit=True, exit_until_closed=True, hold_reset='B2', id1_quiet=True, o1='as_s', o2_late=True, open_gauge='post', r_clamp=True, row_order='RX', scan_fail=1, selfcheck=True, x_over='by_state'
+  readings that differ from the printed text: close_resets_heldq=True, co_scan=False, exit_until_closed=True, hold_reset='B2', id1_quiet=True, o1='as_s', o2_late=True, open_gauge='post', r_clamp=True, row_order='RX', selfcheck=True, x_over='by_state'
+  word = COUNT 3 bits | LAP 2 bits | CLOSED | BUF;  CAP=2;  attempts per writer=(1, 1, 1);  payload words=1;  passes: any number (closure);  hint=sc;  visited set=96-bit digests
+  states=5849144  transitions=13013890  depth=81  terminal states=328258  time=75.3s  peak rss so far=683MB  exhaustive within the bounds
+  largest COUNT any add produced: 3 (field holds 0..7, CAP=2)
+  coverage (transitions that executed each branch):
+    CLAMP: succeeded                                                                         960
+    complete pass (P6), row E                                                                4232
+    complete pass (P6), row R                                                                828
+    complete pass (P6), row S                                                                570
+    consume: headers only                                                                    349557
+    exit finished; attempts were counted after the counting pass was launched                106933
+    exit finished; such attempts are in no published word (published BELOW attempts made)    105598
+    exit sequence finished                                                                   595967
+    exit: one more closing pass because the word is open or a FIRST job is owed              13219
+    offer by REOPEN (row O1)                                                                 7248
+    offer by SWITCH (row S)                                                                  19176
+    quiet pass that is not complete, row B1: published ATTEMPTS exact                        13824
+    quiet pass that is not complete, row B2: published ATTEMPTS exact                        4320
+    quiet pass that is not complete, row E : published ATTEMPTS exact                        8428
+    quiet pass that is not complete, row H : published ATTEMPTS exact                        3816
+    quiet pass that is not complete, row O1: published ATTEMPTS exact                        3888
+    quiet pass that is not complete, row O2: published ATTEMPTS exact                        1224274
+    quiet pass that is not complete, row R : published ATTEMPTS exact                        26059
+    quiet pass that is not complete, row S : published ATTEMPTS exact                        2538
+    quiet pass that is not complete, row X : published ATTEMPTS exact                        26796
+    quiet test: RETIRED -> FREE                                                              165992
+    row B1                                                                                   23652
+    row B2                                                                                   6804
+    row E                                                                                    16608
+    row H                                                                                    11916
+    row O1                                                                                   5112
+    row O2                                                                                   796798
+    row R                                                                                    11879
+    row R: harvest of a closed word                                                          1057
+    row S                                                                                    11916
+    row X                                                                                    38625
+    scan kernel not launched                                                                 209910
+    scan: commit word 0 (hole, or taken earlier)                                             1558470
+    scan: commit word of this lap read                                                       999774
+    scan: take succeeded                                                                     999774
+    writer F1: counted in ctr FULL                                                           194412
+    writer F2: counted in ctr CLOSED                                                         357213
+    writer W2: index >= CAP, -ENOSPC, counted by the word (overshoot)                        5214
+    writer W2: on a closed word, -EAGAIN, counted by the word                                355257
+    writer W2: reserved a slot                                                               33324
+    writer W4: commit                                                                        1931766
+  violations: none
+  RESULT V3k-closure-111-exit: no violation
+  NOTE V3k-closure-111-exit: further closing passes for pending slots allowed up to exit_extra=7; "one more closing pass because the word is open or a FIRST job is owed" = 13219
+
+==============================================================================================================
+RUN V3bk-closure-111-exit-cpu
+  V3b with exit_extra=7: every CPU choice, any number of scan launch errors
+  (digests).
+  settings that differ from the defaults: close_resets_heldq=True, co_scan=False, exit=True, exit_extra=7, exit_nofit=True, exit_until_closed=True, hold_reset='B2', id1_quiet=True, late0=True, o1='as_s', o2_late=True, open_gauge='post', r_clamp=True, row_order='RX', scan_fail='any', selfcheck=True, x_over='by_state'
+  readings that differ from the printed text: close_resets_heldq=True, co_scan=False, exit_until_closed=True, hold_reset='B2', id1_quiet=True, o1='as_s', o2_late=True, open_gauge='post', r_clamp=True, row_order='RX', selfcheck=True, x_over='by_state'
+  word = COUNT 3 bits | LAP 2 bits | CLOSED | BUF;  CAP=2;  attempts per writer=(1, 1, 1);  payload words=1;  passes: any number (closure);  hint=sc;  visited set=96-bit digests
+  states=4233727  transitions=9894515  depth=75  terminal states=242439  time=58.8s  peak rss so far=683MB  exhaustive within the bounds
+  largest COUNT any add produced: 3 (field holds 0..7, CAP=2)
+  coverage (transitions that executed each branch):
+    CLAMP: succeeded                                                                         1152
+    complete pass (P6), row E                                                                2116
+    complete pass (P6), row R                                                                1242
+    complete pass (P6), row S                                                                285
+    consume: headers only                                                                    397343
+    exit finished; attempts were counted after the counting pass was launched                79595
+    exit finished; such attempts are in no published word (published BELOW attempts made)    78599
+    exit sequence finished                                                                   443294
+    exit: one more closing pass because the word is open or a FIRST job is owed              31398
+    offer by REOPEN (row O1)                                                                 6120
+    offer by SWITCH (row S)                                                                  15888
+    quiet pass that is not complete, row B1: published ATTEMPTS exact                        11904
+    quiet pass that is not complete, row B2: published ATTEMPTS exact                        2880
+    quiet pass that is not complete, row E : published ATTEMPTS exact                        7530
+    quiet pass that is not complete, row H : published ATTEMPTS exact                        3816
+    quiet pass that is not complete, row O1: published ATTEMPTS exact                        3240
+    quiet pass that is not complete, row O2: published ATTEMPTS exact                        911619
+    quiet pass that is not complete, row R : published ATTEMPTS exact                        52778
+    quiet pass that is not complete, row S : published ATTEMPTS exact                        1719
+    quiet pass that is not complete, row X : published ATTEMPTS exact                        26148
+    quiet test: RETIRED -> FREE                                                              174266
+    row B1                                                                                   50220
+    row B2                                                                                   9396
+    row E                                                                                    28392
+    row H                                                                                    20736
+    row O1                                                                                   5184
+    row O2                                                                                   948702
+    row R                                                                                    41742
+    row R: harvest of a closed word                                                          2430
+    row S                                                                                    10368
+    row X                                                                                    52412
+    scan kernel not launched                                                                 593387
+    scan: commit word 0 (hole, or taken earlier)                                             1051284
+    scan: commit word of this lap read                                                       673620
+    scan: take succeeded                                                                     673620
+    writer F1: counted in ctr FULL                                                           137502
+    writer F2: counted in ctr CLOSED                                                         255582
+    writer W2: index >= CAP, -ENOSPC, counted by the word (overshoot)                        4110
+    writer W2: on a closed word, -EAGAIN, counted by the word                                254106
+    writer W2: reserved a slot                                                               30390
+    writer W4: commit                                                                        1431600
+  violations: none
+  RESULT V3bk-closure-111-exit-cpu: no violation
+  NOTE V3bk-closure-111-exit-cpu: further closing passes for pending slots allowed up to exit_extra=7; "one more closing pass because the word is open or a FIRST job is owed" = 31398
+
+==============================================================================================================
+RUN V9bk-absent-consumer-then-exit
+  V9b with exit_extra=8: no credit before the exit, then the exit with
+  records that may not fit, stale hints, writers (2,2,1) (digests).
+  settings that differ from the defaults: close_resets_heldq=True, co_scan=False, exit=True, exit_extra=8, exit_nofit=True, exit_until_closed=True, grants=(0,), hint='stale', hold_reset='B2', id1_quiet=True, late0=True, o1='as_s', o2_late=True, open_gauge='post', r_clamp=True, row_order='RX', selfcheck=True, writers=(2, 2, 1), x_over='by_state'
+  readings that differ from the printed text: close_resets_heldq=True, co_scan=False, exit_until_closed=True, hold_reset='B2', id1_quiet=True, o1='as_s', o2_late=True, open_gauge='post', r_clamp=True, row_order='RX', selfcheck=True, x_over='by_state'
+  word = COUNT 3 bits | LAP 2 bits | CLOSED | BUF;  CAP=2;  attempts per writer=(2, 2, 1);  payload words=1;  passes: any number (closure);  hint=stale;  visited set=96-bit digests
+  states=14575303  transitions=44526652  depth=65  terminal states=434664  time=224.2s  peak rss so far=1376MB  exhaustive within the bounds
+  largest COUNT any add produced: 5 (field holds 0..7, CAP=2)
+  coverage (transitions that executed each branch):
+    CLAMP: failed, an add landed after the peek                                              4520
+    CLAMP: succeeded                                                                         16328
+    complete pass (P6), row E                                                                1786
+    consume: headers only                                                                    16410
+    exit finished; attempts were counted after the counting pass was launched                659204
+    exit finished; such attempts are in no published word (published BELOW attempts made)    631003
+    exit sequence finished                                                                   1226554
+    quiet pass that is not complete, row E : published ATTEMPTS exact                        8
+    quiet pass that is not complete, row H : published ATTEMPTS exact                        9984
+    quiet pass that is not complete, row O2: published ATTEMPTS exact                        1190276
+    quiet pass that is not complete, row X : published ATTEMPTS exact                        27259
+    quiet test: RETIRED -> FREE                                                              162725
+    row E                                                                                    32
+    row H                                                                                    33904
+    row O2                                                                                   848584
+    row X                                                                                    16968
+    scan kernel not launched                                                                 20328
+    scan: commit word 0 (hole, or taken earlier)                                             4792678
+    scan: commit word of this lap read                                                       3350483
+    scan: take succeeded                                                                     3350483
+    writer F1: counted in ctr FULL                                                           1894616
+    writer F2: counted in ctr CLOSED                                                         4511494
+    writer W1: stale hint says go on a full or closed word                                   4559638
+    writer W2: index >= CAP, -ENOSPC, counted by the word (overshoot)                        48144
+    writer W2: on a closed word, -EAGAIN, counted by the word                                4511494
+    writer W2: reserved a slot                                                               1072
+    writer W4: commit                                                                        1847709
+    rows of 4.3 that never fired in this run (not checked by it): R S B1 B2 O1
+  violations: none
+  RESULT V9bk-absent-consumer-then-exit: no violation
+  NOTE V9bk-absent-consumer-then-exit: further closing passes for pending slots allowed up to exit_extra=8; "one more closing pass because the word is open or a FIRST job is owed" = 0
+
+==============================================================================================================
+RUN V10k-late-credit
+  V10 with exit_extra=7: a consumer that comes and goes, stale hints, one scan launch
+  error, the exit: writers (1,1,1) (digests).
+  settings that differ from the defaults: close_resets_heldq=True, co_scan=False, exit=True, exit_extra=7, exit_nofit=True, exit_until_closed=True, hint='stale', hold_reset='B2', id1_quiet=True, late0=True, o1='as_s', o2_late=True, open_gauge='post', r_clamp=True, row_order='RX', scan_fail=1, selfcheck=True, x_over='by_state'
+  readings that differ from the printed text: close_resets_heldq=True, co_scan=False, exit_until_closed=True, hold_reset='B2', id1_quiet=True, o1='as_s', o2_late=True, open_gauge='post', r_clamp=True, row_order='RX', selfcheck=True, x_over='by_state'
+  word = COUNT 3 bits | LAP 2 bits | CLOSED | BUF;  CAP=2;  attempts per writer=(1, 1, 1);  payload words=1;  passes: any number (closure);  hint=stale;  visited set=96-bit digests
+  states=5942796  transitions=13727810  depth=75  terminal states=328258  time=79.8s  peak rss so far=1376MB  exhaustive within the bounds
+  largest COUNT any add produced: 3 (field holds 0..7, CAP=2)
+  coverage (transitions that executed each branch):
+    CLAMP: succeeded                                                                         1920
+    complete pass (P6), row E                                                                4232
+    complete pass (P6), row R                                                                828
+    complete pass (P6), row S                                                                570
+    consume: headers only                                                                    381781
+    exit finished; attempts were counted after the counting pass was launched                106933
+    exit finished; such attempts are in no published word (published BELOW attempts made)    105598
+    exit sequence finished                                                                   595967
+    exit: one more closing pass because the word is open or a FIRST job is owed              13219
+    offer by REOPEN (row O1)                                                                 9672
+    offer by SWITCH (row S)                                                                  23832
+    quiet pass that is not complete, row B1: published ATTEMPTS exact                        19200
+    quiet pass that is not complete, row B2: published ATTEMPTS exact                        4320
+    quiet pass that is not complete, row E : published ATTEMPTS exact                        11744
+    quiet pass that is not complete, row H : published ATTEMPTS exact                        6360
+    quiet pass that is not complete, row O1: published ATTEMPTS exact                        5184
+    quiet pass that is not complete, row O2: published ATTEMPTS exact                        1231954
+    quiet pass that is not complete, row R : published ATTEMPTS exact                        30079
+    quiet pass that is not complete, row S : published ATTEMPTS exact                        2538
+    quiet pass that is not complete, row X : published ATTEMPTS exact                        26796
+    quiet test: RETIRED -> FREE                                                              172067
+    row B1                                                                                   60750
+    row B2                                                                                   11178
+    row E                                                                                    35892
+    row H                                                                                    31104
+    row O1                                                                                   7668
+    row O2                                                                                   834490
+    row R                                                                                    14516
+    row R: harvest of a closed word                                                          1153
+    row S                                                                                    15552
+    row X                                                                                    54669
+    scan kernel not launched                                                                 313299
+    scan: commit word 0 (hole, or taken earlier)                                             1558614
+    scan: commit word of this lap read                                                       999918
+    scan: take succeeded                                                                     999918
+    writer F1: counted in ctr FULL                                                           196716
+    writer F2: counted in ctr CLOSED                                                         358521
+    writer W1: stale hint says go on a full or closed word                                   362589
+    writer W2: index >= CAP, -ENOSPC, counted by the word (overshoot)                        6492
+    writer W2: on a closed word, -EAGAIN, counted by the word                                356097
+    writer W2: reserved a slot                                                               38904
+    writer W4: commit                                                                        1986981
+  violations: none
+  RESULT V10k-late-credit: no violation
+  NOTE V10k-late-credit: further closing passes for pending slots allowed up to exit_extra=7; "one more closing pass because the word is open or a FIRST job is owed" = 13219
+
+==============================================================================================================
+ROOM: byte arithmetic of DESIGN-v2 4.2 PS1 (room rules 1-7) on narrowed queues; NOT an interleaving search
+  narrowed: frame header 48 B as designed; S, CAP, the largest fixed frame and the queue length reduced;
+  Q = FINAL_RESERVE + WRAP + 2 G + slack; up to three sealed buffers at once (as if from several shards)
+  S=8  CAP=2 FIXED=64  Q=640  (G=176 WRAP=56 FINAL_RESERVE=232):   49887 agent states; smallest avail at a pass boundary 0 B; dearest crossing 56 B (WRAP 56); passes explored with: grants 22120, owed jobs run 24712, rescans 80059, scan not launched 21844, LOSS frames 402363, crossings 53299
+  S=8  CAP=2 FIXED=64  Q=648  (G=176 WRAP=56 FINAL_RESERVE=232):   53979 agent states; smallest avail at a pass boundary 0 B; dearest crossing 56 B (WRAP 56); passes explored with: grants 26712, owed jobs run 29344, rescans 91125, scan not launched 25900, LOSS frames 492936, crossings 66425
+  S=8  CAP=2 FIXED=64  Q=680  (G=176 WRAP=56 FINAL_RESERVE=232):   71797 agent states; smallest avail at a pass boundary 0 B; dearest crossing 56 B (WRAP 56); passes explored with: grants 49208, owed jobs run 52321, rescans 146184, scan not launched 46092, LOSS frames 961690, crossings 132840
+  S=8  CAP=2 FIXED=128 Q=848  (G=176 WRAP=120 FINAL_RESERVE=360):   75730 agent states; smallest avail at a pass boundary 0 B; dearest crossing 56 B (WRAP 120); passes explored with: grants 41220, owed jobs run 44500, rescans 134121, scan not launched 39440, LOSS frames 508776, crossings 80784
+  S=16 CAP=2 FIXED=64  Q=704  (G=192 WRAP=64 FINAL_RESERVE=232):   68597 agent states; smallest avail at a pass boundary 0 B; dearest crossing 64 B (WRAP 64); passes explored with: grants 39276, owed jobs run 44281, rescans 123146, scan not launched 37232, LOSS frames 744867, crossings 112451
+  S=8  CAP=3 FIXED=64  Q=704  (G=192 WRAP=56 FINAL_RESERVE=232):  162824 agent states; smallest avail at a pass boundary 0 B; dearest crossing 56 B (WRAP 56); passes explored with: grants 116484, owed jobs run 137520, rescans 376655, scan not launched 110256, LOSS frames 3395145, crossings 539737
+  S=16 CAP=3 FIXED=128 Q=912  (G=216 WRAP=120 FINAL_RESERVE=360):  161901 agent states; smallest avail at a pass boundary 0 B; dearest crossing 64 B (WRAP 120); passes explored with: grants 85965, owed jobs run 113948, rescans 336319, scan not launched 85029, LOSS frames 1568837, crossings 329872
+  ROOM RESULT: no rule broken in any state  (49 s)
+  the reviewers' cases at the default geometry: S=16 CAP=32768 Q=1581056 REC=24 WRAP=248 G=786576 FINAL_RESERVE=1024
+  F1 (write offset 1,100,000, consumer 700,000 B behind): avail=880032 >= WRAP + G = 786824: the seal is granted
+    a full DENSE frame is 524336 B, the room to the queue end 481056 B: split after 30063 records (481056 B), pad 0 B, the other 2705 records (43328 B) at offset 0
+    bytes written 524384 <= free 881056: nothing unread is overrun (SYNTHESIS.md: PAD 481056 + frame 524336 = 1005392 against 881056 free)
+  F7: grants stop when used > Q - FINAL_RESERVE - WRAP - G = 793208 B = 1.51 dense buffers of 524336 B
+  IL-5: a seal granted at exactly avail = WRAP + G = 786824 whose scan kernel is not launched: LATE_RESERVE of the owed job 786576, avail after it 248 (SYNTHESIS.md: -120); the job issued again needs at most 786528 plus one crossing 248
+  IL-6 / R4 / CC-2: consumer absent, load continuing: two seals (1048672 B of DENSE frames), then no grant (avail 531360 < 786824); at most ONE unread LOSS frame (176 B) at the end of the queue however many passes follow (SYNTHESIS.md: one per pass, 3,160 passes to fill the queue)
+
+==============================================================================================================
+SUMMARY (495 s in all)
+  A1-regress-M1                          as listed states=235142        3.7s  no violation
+  V3k-closure-111-exit                   as listed states=5849144      75.3s  no violation
+  V3bk-closure-111-exit-cpu              as listed states=4233727      58.8s  no violation
+  V9bk-absent-consumer-then-exit         as listed states=14575303    224.2s  no violation
+  V10k-late-credit                       as listed states=5942796      79.8s  no violation
+  room                                   as listed states=0             0.0s  no rule broken
+exit status 0

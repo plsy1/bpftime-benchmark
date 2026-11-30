@@ -1,0 +1,68 @@
+xcheck: recmc.py against c3model.py, exhaustive on matched bounds
+
+----------------------------------------------------------------------------------------------------
+XCHECK repaired readings, writers (1,1,1), at most 5 passes, credit granted or not
+  recmc.py   settings: max_pass=5, o1='as_s', open_gauge='post', writers=(1, 1, 1)
+  c3model.py settings: max_pass=5, o1_as_s=True, open_gauge='post', writers=(1, 1, 1)
+  recmc.py  : states=560225 transitions=1409983 depth=44 violations=[]
+  c3model.py: states=611153 transitions=1502941 depth=44 violations=[]
+  projected states at pass boundaries: recmc.py 29716, c3model.py 29716, identical sets: True   (13 s)
+
+----------------------------------------------------------------------------------------------------
+XCHECK repaired readings, writers (1,2,1), at most 3 passes, credit granted or not
+  recmc.py   settings: max_pass=3, o1='as_s', open_gauge='post', writers=(1, 2, 1)
+  c3model.py settings: max_pass=3, o1_as_s=True, open_gauge='post', writers=(1, 2, 1)
+  recmc.py  : states=1463501 transitions=4076942 depth=44 violations=[]
+  c3model.py: states=1531466 transitions=4252556 depth=44 violations=[]
+  projected states at pass boundaries: recmc.py 53229, c3model.py 53229, identical sets: True   (36 s)
+
+----------------------------------------------------------------------------------------------------
+XCHECK repaired readings, two payload words, writers (1,1,1), at most 3 passes
+  recmc.py   settings: PW=2, max_pass=3, o1='as_s', open_gauge='post', writers=(1, 1, 1)
+  c3model.py settings: PW=2, max_pass=3, o1_as_s=True, open_gauge='post', writers=(1, 1, 1)
+  recmc.py  : states=414443 transitions=1131744 depth=41 violations=[]
+  c3model.py: states=424916 transitions=1144080 depth=41 violations=[]
+  projected states at pass boundaries: recmc.py 22899, c3model.py 22899, identical sets: True   (10 s)
+
+----------------------------------------------------------------------------------------------------
+XCHECK every CPU choice (counters-only pass, one scan launch error), writers (1,1,1), at most 4 passes
+  recmc.py   settings: co_scan=False, late0=True, max_pass=4, o1='as_s', o2_late=True, open_gauge='post', scan_fail=1, writers=(1, 1, 1)
+  c3model.py settings: co_noscan=True, late0=True, max_pass=4, o1_as_s=True, o2_late=True, open_gauge='post', scan_fail=1, writers=(1, 1, 1)
+  recmc.py  : states=1007096 transitions=2725902 depth=38 violations=[]
+  c3model.py: states=1953682 transitions=5012361 depth=38 violations=[]
+  projected states at pass boundaries: recmc.py 39932, c3model.py 39932, identical sets: True   (36 s)
+
+----------------------------------------------------------------------------------------------------
+XCHECK row R for any job kind, two scan launch errors, writers (1,1,1), at most 4 passes
+  recmc.py   settings: max_pass=4, o1='as_s', open_gauge='post', r_kind='any', scan_fail=2, writers=(1, 1, 1)
+  c3model.py settings: max_pass=4, o1_as_s=True, open_gauge='post', r_any=True, scan_fail=2, writers=(1, 1, 1)
+  recmc.py  : states=1355903 transitions=3537103 depth=38 violations=[]
+  c3model.py: states=1608695 transitions=4095409 depth=38 violations=[]
+  projected states at pass boundaries: recmc.py 32768, c3model.py 32768, identical sets: True   (35 s)
+
+----------------------------------------------------------------------------------------------------
+XCHECK stale hints, writers (1,2,1), at most 3 passes
+  recmc.py   settings: hint='stale', max_pass=3, o1='as_s', open_gauge='post', writers=(1, 2, 1)
+  c3model.py settings: hint='stale', max_pass=3, o1_as_s=True, open_gauge='post', writers=(1, 2, 1)
+  recmc.py  : states=1546323 transitions=4325836 depth=44 violations=[]
+  c3model.py: states=1610784 transitions=4490576 depth=44 violations=[]
+  projected states at pass boundaries: recmc.py 56127, c3model.py 56127, identical sets: True   (39 s)
+
+----------------------------------------------------------------------------------------------------
+XCHECK exit sequence at any pass boundary, staged records that may not fit, writers (1,1,1), at most 3 passes
+  recmc.py   settings: co_scan=False, exit=True, exit_nofit=True, grants=(1,), max_pass=3, o1='as_s', o2_late=True, open_gauge='post', writers=(1, 1, 1)
+  c3model.py settings: co_noscan=True, exit=True, exit_nofit=True, grants=(1,), max_pass=3, o1_as_s=True, o2_late=True, open_gauge='post', writers=(1, 1, 1)
+  recmc.py  : states=1352854 transitions=3062442 depth=47 violations=[]
+  c3model.py: states=1493852 transitions=3303442 depth=47 violations=[]
+  projected final states (exit sequence finished): recmc.py 15079, c3model.py 15079, identical sets: True   (30 s)
+
+----------------------------------------------------------------------------------------------------
+XCHECK the text as printed (both models stop at their first violations; compare kinds and depths), writers (1,1,1), at most 6 passes
+  recmc.py   settings: max_pass=6, past=('ATT_overstated',), writers=(1, 1, 1)
+  c3model.py settings: max_pass=6, writers=(1, 1, 1)
+  recmc.py  : states=789017 transitions=1966476 depth=47 violations=[('CHAIN_FAULT', 34), ('ID1_complete', 11)]
+  c3model.py: states=871391 transitions=2118567 depth=47 violations=[('CHAIN_FAULT', 34), ('ID1_complete', 11)]
+  projected states at pass boundaries: recmc.py 40615, c3model.py 40615, identical sets: True   (19 s)
+
+XCHECK RESULT: all projected sets identical
+exit status of xcheck.py: 0

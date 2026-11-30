@@ -1,0 +1,42 @@
+FIG-13  [v3] F5: the lane-0 ratio of one atom on a per-warp word, at the three shapes of basis.md 4.1
+  anchor: 1.57 / 0.275 = 5.71
+  large : 2.06 / 0.465 = 4.43
+  full  : 5.56 / 0.445 = 12.49
+  smallest measured ratio of a single instruction: 4.43 (large shape); 3.5 printed 5.7 (anchor)
+  lower ends at 5.7 (anchor, as printed): W1 0.194, call 0.091, kept lane 0 3.50, dropped lane 0 0.341 ns
+  lower ends at 4.4 (large): W1 0.150, call 0.070, kept lane 0 3.44, dropped lane 0 0.264 ns
+  the fence: lane 0 1.016 ns per warp against 1.002 / 32 per thread = 32.4 > 32
+
+FIG-14  [v3] figures-1: A3 (tg128 every thread) writer only at a measured drop-path cost d, FIG-7's method
+  d = 0.060-0.068 ns: writer only 42.2-43.8 tokens/s = 6.9-9.6% below the probe alone; with the pass term at C4's limit (2%) 41.4-42.9
+  d = 0.050       ns: writer only 43.1-44.2 tokens/s = 5.9-7.8% below the probe alone; with the pass term at C4's limit (2%) 42.2-43.4
+  d = 0.070       ns: writer only 42.1-43.3 tokens/s = 7.9-9.8% below the probe alone; with the pass term at C4's limit (2%) 41.3-42.4
+  d = 0.080       ns: writer only 41.7-42.8 tokens/s = 8.8-10.7% below the probe alone; with the pass term at C4's limit (2%) 40.9-42.0
+  d = 0.090       ns: writer only 41.3-42.4 tokens/s = 9.8-11.7% below the probe alone; with the pass term at C4's limit (2%) 40.4-41.5
+  d = 0.100       ns: writer only 40.8-42.0 tokens/s = 10.7-12.6% below the probe alone; with the pass term at C4's limit (2%) 40.0-41.1
+  d = 0.120       ns: writer only 40.0-41.1 tokens/s = 12.5-14.3% below the probe alone; with the pass term at C4's limit (2%) 39.2-40.3
+  regions with r = 0.02: clearly at or below 0.09 <=> d <= 0.07; clearly above 0.10 <=> d > 0.12; otherwise 0.07 < d <= 0.12
+
+FIG-15  [v3] figures-10: PASS_WORK_NS [estimate] for both staging variants (4.6, 4.7)
+  E = 32768, S = 16, pinned staging, 2 enqueue calls: 16-200 us + 786,432 B at 5.2-5.9 GB/s = 149-351 us; period by the guard max(2, 4 x) = 2.00-2.00 ms
+  E = 32768, S = 16, device staging, 3 enqueue calls: 24-300 us + 786,432 B at 5.2-5.9 GB/s = 157-451 us; period by the guard max(2, 4 x) = 2.00-2.00 ms
+  E = 65536, S = 16, pinned staging, 2 enqueue calls: 16-200 us + 1,572,864 B at 5.2-5.9 GB/s = 283-502 us; period by the guard max(2, 4 x) = 2.00-2.01 ms
+  E = 65536, S = 16, device staging, 3 enqueue calls: 24-300 us + 1,572,864 B at 5.2-5.9 GB/s = 291-602 us; period by the guard max(2, 4 x) = 2.00-2.41 ms
+  E = 32768, S = 56, pinned staging, 2 enqueue calls: 16-200 us + 2,097,152 B at 5.2-5.9 GB/s = 371-603 us; period by the guard max(2, 4 x) = 2.00-2.41 ms
+  E = 32768, S = 56, device staging, 3 enqueue calls: 24-300 us + 2,097,152 B at 5.2-5.9 GB/s = 379-703 us; period by the guard max(2, 4 x) = 2.00-2.81 ms
+
+FIG-16  [v3] figures-11: FIG-3's last row, relabelled
+  E = 32768: own work 2.0 ms (guard 4 x 2.0 = 8 ms), or a completion time of 8 ms -> one pass per 8.0 ms: 4.10M records/s; a completion time of 2 ms with own work <= 0.5 ms: 16.38M/s
+  E = 65536: own work 2.0 ms (guard 4 x 2.0 = 8 ms), or a completion time of 8 ms -> one pass per 8.0 ms: 8.19M records/s; a completion time of 2 ms with own work <= 0.5 ms: 32.77M/s
+
+FIG-17  [v3] figures-14: device against registered memory, hand-written per-thread stores (basis.md 4.4)
+  8-B store per thread: registered / device at anchor / large / full = 2.03 / 1.00 / 1.24  -> 1.0-2.0 times
+  32-B record per thread: registered / device at anchor / large / full = 4.00 / 3.96 / 3.47  -> 3.5-4.0 times
+
+FIG-18  [v3] the exit deadline's reserve for the counting passes (6.4)
+  0.2 s against lat's longest delivery 15.9-16.3 ms: 12.3-12.6 such deliveries; closing passes up to 0.8 s of 1 s
+
+FIG-19  [v3] LOST_WITH_OWNER and the kill bound (6.4)
+  known part per death (LOST_WITH_OWNER): min(OPEN, NSH x CAP) + PENDING <= NSH x CAP + NSH x CAP = 2 NSH CAP; default (NSH 1, CAP 32,768): at most 65,536 records; the kill term's stored part, known part included, is at most 2 NSH CAP per death, so OWNERS_DIED x 2 NSH CAP bounds the records lost with owners
+  a lost claim (LOST_WITH_CLAIM): the pass's taken records + sum over shards of min(left, CAP) + PENDING
+  the successor's avail before its first grant: Q - used - 1,024 with used <= Q - 1,024 + 176 + 80 + 248 + 80 -> avail >= -584 B (room rule 6)

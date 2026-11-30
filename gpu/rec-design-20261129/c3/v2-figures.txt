@@ -1,0 +1,100 @@
+FIG-1  the '32 times' rule: measured ratios of one lane-0 instruction to the per-thread figure
+  fence.acq_rel.gpu: lane 0 1.016 ns per warp against 1.002 / 32 per thread = 32.4
+  8-B store: lane-0 record of 4 stores 1.90 ns -> 0.475 per store, against 2.09 / 32 = 0.065 per lane: 7.3
+  atom on a per-warp word: 1.57 per warp (lane 0) against 0.275 per thread (all lanes): 5.7
+  32-B record: 1.50 per warp (lane 0) against 0.748 per thread: 2.0
+
+FIG-2  cost table 3.5, each row = sum of its parts (ns)
+  reservation atomic, one word:  low (ar32 384+ warps - store)/32 = (33.16 - 2.09)/32 = 0.971; the same from its upper end 0.985; red on one word (0.99, 1.0); part = 0.971-1.000
+  reservation atomic, 8 SM words: low red per SM 0.26; high (ar32 at 48 warps - store)/32 = 0.861-0.869; part = 0.260-0.869
+  three 8-B stores (two payload words and the commit word): low 3 x 0.032 = 0.096; high 3/4 x 0.748 = 0.561
+  kept, every thread, NSH = 1: 1.137-1.642  -> printed 1.1-1.6
+  kept, every thread, NSH = 8: 0.426-1.511  -> printed 0.4-1.5
+  one word against 8 words, like for like: ar32 raw +0.102-0.124 per lane; with the completer's system-fence share taken out (ar_sc l8 5.59 at 48, 3.07 at 8,192) +0.19; red +0.72-0.74
+  dropped, every thread: (0.034, 0.037) + (0.01, 0.015) + (0.0159, 0.0161) = 0.0599-0.0681  -> printed 0.060-0.068
+  lane 0: W1 as a one-lane instruction 0.19-1.18; the call 0.09-0.52; nosys (3.22, 4.51)
+  kept, one record per warp leader: 3.50-6.21  -> printed 3.5-6.2
+  dropped, one per warp leader: 5.7 x 0.0599 = 0.34 .. 32.0 x 0.0681 = 2.18  -> printed 0.3-2.2 (the upper end is the bound)
+
+FIG-3  the pass rate and the device budget (4.7): E / max(period, completion time, 4 x PASS_WORK_NS)
+  E =  32768: 2 ms period, completes in it, own work <= 0.5 ms -> one pass per 2.0 ms: 16.38M records/s
+  E =  32768: own work 0.6 ms                                  -> one pass per 2.4 ms: 13.65M records/s
+  E =  32768: own work 1.0 ms                                  -> one pass per 4.0 ms: 8.19M records/s
+  E =  32768: own work or completion 2.0 ms x 4                -> one pass per 8.0 ms: 4.10M records/s
+  E =  65536: 2 ms period, completes in it, own work <= 0.5 ms -> one pass per 2.0 ms: 32.77M records/s
+  E =  65536: own work 0.6 ms                                  -> one pass per 2.4 ms: 27.31M records/s
+  E =  65536: own work 1.0 ms                                  -> one pass per 4.0 ms: 16.38M records/s
+  E =  65536: own work or completion 2.0 ms x 4                -> one pass per 8.0 ms: 8.19M records/s
+  PASS_WORK_NS [estimate], E = 32768, S = 16: 2 launches 16-200 us + 786,432 B at 5.2-5.9 GB/s = 149-351 us; guard 4 x = 0.60-1.40 ms
+  PASS_WORK_NS [estimate], E = 65536, S = 16: 2 launches 16-200 us + 1,572,864 B at 5.2-5.9 GB/s = 283-502 us; guard 4 x = 1.13-2.01 ms
+  PASS_WORK_NS [estimate], E = 32768, S = 56: 2 launches 16-200 us + 2,097,152 B at 5.2-5.9 GB/s = 371-603 us; guard 4 x = 1.49-2.41 ms
+
+FIG-4  passes per token on tg128
+  token at the probe-alone speed: lane 0 21.42-21.78 ms; every thread 21.28-21.40 ms
+  branch (i), one pass per 2 ms: 10.7-10.9 per token
+  branch (ii), lat's deliveries: (1842, 1845) / 641 = 2.87-2.88 per token (SYNTHESIS: 2.4-2.9 from 768 or 640 tokens)
+  synchronize calls per token: 9749 / 641 = 15.2
+
+FIG-5  A1, pp512 lane 0 (writer only)
+  360,448 records x (3.5, 6.2) ns = 1.26-2.23 ms per run of 208.9-210.7 ms
+  zero point none-w 2429.9 / 2450.7 tokens/s; writer only 2404-2436 tokens/s, 0.6-1.0% below the zero point
+  with the pass term at C4's limit for pp512 (1%): 2380-2412 tokens/s
+  SYNTHESIS's back-computed zero point: 512 / (512/2113.02 - 360448 x 87.67e-9) = 2429.9, 512 / (512/2115.13 - 360448 x 91.95e-9) = 2450.7  (the measured none-w is used instead)
+  rate needed from the consumer: 16,384 per 9.4 ms = 1.74M records/s; pp512 synchronize calls: one per 1.5-1.7 ms
+
+FIG-6  A2, tg128 lane 0
+  E = 32768: branch (i) 350,985-356,794 per token = 45.8-46.6% (device budget 16.4M/s); branch (ii) 12.3-12.3%
+  E = 65536: branch (i) 701,971-713,589 per token = 91.6-93.2% (device budget 32.8M/s); branch (ii) 24.6-24.6%
+  attempt rate at the probe-alone speed: 35.2-35.8M/s; a consumer at the lower bound 19M/s takes 407,027-413,763 per token = 53.1-54.0%
+  writer only, 12.3% kept (branch ii): 0.53-2.06 ms per token -> 41.9-45.6 tokens/s; at C4's limit for tg128 (2%): 41.1-44.6
+  writer only, 46% kept (branch i): 1.36-3.09 ms per token -> 40.2-43.9 tokens/s; at C4's limit for tg128 (2%): 39.4-43.0
+  writer only, nothing kept (no consumer): 0.23-1.69 ms per token -> 42.6-46.2 tokens/s; at C4's limit for tg128 (2%): 41.8-45.3
+
+FIG-7  A3, tg128 every thread
+  drop path: 24,510,464 x (0.06, 0.068) ns = 1.47-1.67 ms per token; each 0.01 ns = 0.245 ms = 1.15%
+  branch (ii): 2.9 passes per token, kept 94,163 = 0.38%, kept records 0.10 ms -> 43.76 tokens/s
+  branch (ii): 2.9 passes per token, kept 94,317 = 0.38%, kept records 0.15 ms -> 43.06 tokens/s
+  branch (i): 11.4 passes per token, kept 372,691 = 1.52%, kept records 0.41 ms -> 43.18 tokens/s
+  branch (i): 11.5 passes per token, kept 377,992 = 1.54%, kept records 0.60 ms -> 42.24 tokens/s
+  writer only: 42.2-43.8 tokens/s = 6.9-9.6% below the probe alone (46.72-47.0)
+  with the pass term at C4's limit (2%): 41.4-42.9 tokens/s = 8.8-11.4% below
+
+FIG-8  A4, p32 every thread
+  NSH = 1: 705,536 x (1.1, 1.6) ns = 0.78-1.13 ms on 23.64-23.69 ms -> 1289-1311 tokens/s (writer only, every record kept)
+  NSH = 8: 705,536 x (0.4, 1.5) ns = 0.28-1.06 ms on 23.64-23.69 ms -> 1293-1338 tokens/s (writer only, every record kept)
+  at 1,300 tokens/s a run lasts 24.6 ms and produces 28.7M records/s = 57,325 per 2 ms = 3.5 launches of 16,384
+  launches in a window (shardload.md D.5: any 1 ms holds 2, any 10 ms holds 19): any 2 ms holds at most 2 x 2 = 4 and some 2 ms holds at least ceil(19 / 5) = 4 -> 65,536 records
+  default floor, pass every 2 ms: 57% delivered
+  consumer at 19.0M/s: backlog at the end of the run 237,844 records = 3.81 MB in dense frames
+  consumer at 24.0M/s: backlog at the end of the run 114,767 records = 1.84 MB in dense frames
+  consumer at 28.7M/s: backlog at the end of the run 0 records = 0.00 MB in dense frames
+  E = 65536, QB = 2: Q = 3,153,920 B; G = 1,573,008; grants stop above 1,579,640 B used (1.51 dense buffers); total 7,898,304 B = 7.53 MiB
+  E = 65536, QB = 3: Q = 4,726,784 B; G = 1,573,008; grants stop above 3,152,504 B used (3.01 dense buffers); total 9,471,168 B = 9.03 MiB
+  E = 65536, QB = 4: Q = 6,299,648 B; G = 1,573,008; grants stop above 4,725,368 B used (4.51 dense buffers); total 11,044,032 B = 10.53 MiB
+  step simulation, QB = 3, consumer 19M/s, passes at 2 ms: held passes 1, refused 49,114 records = 7.0%
+  step simulation, QB = 4, consumer 19M/s, passes at 2 ms: held passes 0, refused 0 records = 0.0%
+
+FIG-9  the queue and the byte cap
+  default: Q = 1,581,056; G = 786,576; WRAP = 248; grants stop above 793,208 B used = 1.51 dense buffers (49,572 records)
+  byte cap 64 MiB, 1,032-B slots, pinned staging: 3 + 2 buffers of E slots + 8,192 -> E = 13,004 (67,108,832 B; E + 1 gives 67,113,992 > 67,108,864)
+  byte cap 64 MiB, 1,032-B slots, device staging: 4 + 2 buffers of E slots + 8,192 -> E = 10,836 (67,104,704 B; E + 1 gives 67,110,896 > 67,108,864)
+  32,768 slots of 1,032 B, pinned staging: 161.28 MiB
+  status words in the 1531 form, 64 words x value_size: S = 64: 4,096 B; S = 1,024: 65,536 B; NP = 16 and the map level at S = 1,024: 1.06 MiB
+
+FIG-10  closed mode and the stuck slot (4.5 cycles)
+  one slot that never commits, load below one buffer per period: closed 1 pass period in 3 or 4; a 72-us RoPE-K launch that lands in a closed period loses all 16,384 records: 25-33% of launches
+  under overload the cycle is B2, O1: one seal per two periods: A2 branch (i) 46% -> 23%
+
+FIG-11  in-call delivery
+  floor measured for a 2,080-B delivery: 0.14-0.15 ms x 9749 = 1.36-1.46 s per tg128 item
+  consumer-first's estimate for a record-moving pass: 0.4-1.0 ms x 9749 = 3.9-9.7 s on an item of 14.1 s (641 tokens at lat's 45.4 tokens/s): +28% to +69%
+  the cost judge's limit 0.2 ms per synchronize: 1.95 s per item
+
+FIG-12  resolution of the timed method on the cells the checks use (analysis-llama.txt, bracketed values)
+  tg128 every thread: 0.02 ns per attempt (A/A, decl and none-t); probe-alone pass shift 0.0052 ns per attempt
+  tg128 lane 0: 0.67 ns per attempt (A/A, none-w-aa)
+  pp512 every thread: 0.12-0.17 ns per attempt (none, none-aa, krs-def)
+  pp512 lane 0: 4.95-5.54 ns per record (rec-w, rec-gx)
+  p32 every thread: 0.19 (A/A) to 1.26 ns per attempt; rec 1.04
+  pp base pass shift on lane-0 records: (512/2509.19 - 512/2521.39) / 360,448 = 2.7 ns per record
+  tokens/s of an llama-bench cell against no shim (step 0 e3 part B): noise 0.6%, passes within 0.4 points

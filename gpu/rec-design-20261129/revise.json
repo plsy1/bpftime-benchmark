@@ -1,0 +1,530 @@
+[
+ {
+  "type": "result",
+  "key": "v2:d15ee3f3d7afd55c5d57e393d7640b196017398e4ed8157177cd0626e50b9b28",
+  "agentId": "a2e8d29c5bfa59f19",
+  "result": {
+   "file": "/home/jetson/src/bpftime-gpu-work/proto/recdesign/designs/DESIGN-v2.md",
+   "ledger": "/home/jetson/src/bpftime-gpu-work/proto/recdesign/designs/LEDGER-v2.md",
+   "accepted": [
+    "IL-1 (row O1 as row S: lap[it]++, ACTIVE, open = it; same defect as MM-9, CC-18) -> 4.3",
+    "IL-2 (OPEN = the COUNT the row's action left, not the peek; same as R7; I also found and closed a further hole: a quiet row-R pass on a closed word published too little, so row R now harvests) -> 4.3 step 4, 6.2",
+    "IL-3 (self-check redefined on a cumulative device word `taken`, compared one pass late; same as R15) -> 4.4, 2.4, 6.2",
+    "IL-4 (hold and heldq cleared at a close; closed share restated as 1 in 3 or 4, 1 in 2 under overload) -> 4.3, 4.5",
+    "IL-5 (row O2 under late_ok; row R's job runs only in a pass with a scan kernel; no scan kernel in a counters-only pass; owed job keeps its room reserved) -> 4.2 room rules 1-2, 4.3",
+    "IL-6 (LOSS frame room rule: at most one unread LOSS frame per owner, FINAL_RESERVE for final frames only) -> 4.2 room rule 5, 7.5",
+    "IL-7 (row R before row X; row X's overshoot attributed by state; same as R17(2)) -> 4.3, 6.4",
+    "IL-8 (owed = FIRST only; job_pass = pass in every row; scan_pass stored unconditionally; job run only if job_pass matches; X issues no job at n = 0) -> 4.3, 4.4",
+    "IL-9 (in-call loop conditions follow the rows; row R once per call; two scan launch errors in a row = reader failed) -> 4.2",
+    "IL-10 (failed enqueue of the device-staging copy: pass stays in flight, only the copy is retried; same as R12) -> 4.2 PS4",
+    "IL-11 (guard defined on the pass's own CPU work, PASS_WORK_NS; narrower than the reviewer's 'kernels plus CPU copy': device time is left out and the reason is stated) -> 4.1, 7.2",
+    "R1 (normal exit exact only as of the counting pass's switch kernel; later attempts are a declared uncounted class; EXIT_QUIET as evidence) -> 6.4, 6.2, section 1, A6, decision 12",
+    "R2 (liveness probe in the lookup of STATE, in both poll symbols and at the next claim; STATE changed by compare-and-swap on GENERATION; LAST_PASS_NS defined; part 3 in its smaller form: NORING_STARTED / NORING_EXITED, the claim table is decision 10) -> 6.4, 7.3, 2.5",
+    "R3 (fold by name, fault words kept as sums and maxima, LOST_WITH_OWNER, queue words belong to the slot, generation in frame flags, START frame by every owner, claim check before prod_pos) -> 6.4, 2.4, 7.2-7.4",
+    "R4 (grant charges 3 headers + CAP records; reserves split; DROP_NO_ROOM as must-be-zero fallback) -> 4.2 room rules 1-7",
+    "R7 (same as IL-2)",
+    "R8 (stuck slot defined with two context-synchronize marks in the hook; STUCK_SLOTS computable; PS6 passes over stuck slots only of a buffer rescanned in that pass; (c) stated in A9) -> 4.5, 4.2 PS6, A9, C7",
+    "R9 (PAD is its first 8 bytes; Q a multiple of 8) -> 4.2 room rule 4, 2.4",
+    "R10 (accepted in part: store order fixed, one-frame / one-pass inexactness declared, REPLAY flag; NOT taken: a cumulative record count in every frame header, which would grow the 48-B header) -> 6.2, 6.4, 7.3",
+    "R11 (SEQ word, odd while the agent stores; how a tool reads a consistent set) -> 6.2, 7.2",
+    "R12 (same as IL-10)",
+    "R13 (one statement: counters-only passes at 20/200 ms while the queue has no room, 2 ms wake reads cons_pos only; same as CC-13) -> 4.1",
+    "R14 (after a failed reader the bound is 2 x NSH x CAP; kill bound tightened from 3 x to 2 x with its argument) -> 4.2 PS4, 6.2, 6.4",
+    "R15 (same as IL-3)",
+    "R16 (SPARSE record: agent zeroes the tail, valid length is 8 x words; shim passes that length) -> 2.4, 4.2 PS5, 7.3",
+    "R17 (CLAMP and harvest in row R; R before X) -> 4.3, 2.3",
+    "R18 (PRODUCERS_REFUSED on every early return of the pre-pass; same as BLD-4(b)) -> 6.5",
+    "MM-1 (lap bits check the commit word only; no field check for the payload half of the chain; trailer check and per-slot claim offered in decision 15) -> 5.4, 5.6 row 16a, 5.8, R.2, 12.1 item 1",
+    "MM-2 (exchange spelled atom.acq_rel.gpu.global.exch.b64; checked against ISA L26537/L26551, ptxas not run by me) -> 4.3, 2.2, 5.2, C2",
+    "MM-3 (every reader-state access form spelled; strong reset of done required, with the reason) -> 2.4, 4.3, 4.4, 5.2",
+    "MM-4 (all seven parts: first use, CPU load of staging, non-kernel task in link (b), hook count as readings; retagged rows; cost override of 4.6 removed; init kernel offered, not taken) -> 5.2, 5.3, 5.8, 4.6, 12.1 item 10",
+    "MM-5 (graph clause quoted as P92 and cited; overshoot bound reworded; which rows lower COUNT) -> top, 5.3, 5.5, 5.6, A9, 2.3",
+    "MM-6 (C1: both rejections fall back to the per-slot claim; claimed state and failed-claim count added) -> 13 C1, 12.1 item 2, decision 15",
+    "MM-7 (pass steps relabelled PS0-PS6; A9 citation corrected) -> 4.2, A9",
+    "MM-8 (P26 as a stated, unchecked precondition on the whole GPU program) -> 5.1, 5.8, 12.1 item 10",
+    "MM-9 (same as IL-1)",
+    "F1 (data frames split at the queue end, WRAP charged in the room test; reviewer's state recomputed: no overrun) -> 4.2 room rules 4 and 6",
+    "CC-1 (five consequences of a never-committing lane listed; self-check and identity no longer tied to complete passes; rescan back-off; stuck slot) -> 4.5, 6.2, 12.1 item 8, decision 9",
+    "CC-2 (late_ok defined; the three missing room rules) -> 4.2",
+    "CC-6 (LAP 4 bits, BUF 1 bit, COUNT 58 bits = 3.67 years at A3's peak [computed]; 'every state' corrected; dead-reader wrap declared; R.1 reason 5 restated) -> 2.3, 5.7, R.1, 12.1 item 15",
+    "CC-13 (same as R13)",
+    "CC-14 (size 0 is DROP_SIZE; alignment = BLD-1; refused map + unresolvable helper-25 call makes the pass throw) -> 3.1, 3.3, 3.4, A6",
+    "CC-15 (tables of reader-state words and status words with kind, writer, values; READER_STATE values; HELD_PASSES / BLOCKED_PASSES defined; unused fields dropped; identity levels) -> 2.4, 7.2, 6.1",
+    "CC-18 (its items are IL-1, IL-8(a), IL-4, IL-7, IL-3) -> 4.3",
+    "BLD-1 (record address resolved at patch time with stack_slot/has_frame; not an 8-aligned frame slot = counted DROP_ALIGN in counter row 5, -EFAULT; the 4-byte-load variant is decision 16) -> 3.1-3.3",
+    "BLD-3 (in-flight test at the top of deliver_locked; timer path has no deadline and never holds the mutex across a stream wait; in-call path uses try_lock_for with the deadline fixed first) -> 4.2 PS0, 10.2 item 6",
+    "BLD-4 (throw rule keeps a zero extra_buffer from the trampoline; defensive -95 without printf, declared uncounted and unreachable) -> 3.1, 3.4, 6.5"
+   ],
+   "rejected": [],
+   "new_user_decisions": [
+    "Decision 16 (new): a record that is not 8-aligned on the probe's stack: (a) counted refusal DROP_ALIGN as written, (b) a second device function that loads 4-byte halves and delivers it. Recommended (a) for stage one, (b) when a tool shows DROP_ALIGN above 0; today's 1527 path delivers such records.",
+    "Decision 9 (extended): what 'nothing is reclaimed' means in full: one never-committing slot stops SYNCS_COVERED until an application context synchronize lets it be classified stuck, for the life of the process if the application never makes one; the classification rests on a reading and decides only what counts as complete.",
+    "Decision 10 (extended): how the death of a process without a producer slot is seen: (i) two map-level counts, after the fact (as written), (ii) a table of claims in the map header.",
+    "Decision 12 (extended): a third visible-but-uncounted class, attempts of application kernels that run after the exit's counting pass, with EXIT_QUIET as evidence only.",
+    "Decision 15 (extended): accepting links (a) and (b) means accepting that the field has no check for the payload half of the reuse chain; options: (a) as is, (b) partial trailer check (unpriced), (c) per-slot claim. Also the readings of 5.8, including first use, which an init kernel (11.2) would remove."
+   ],
+   "model_runs": "File /home/jetson/src/bpftime-gpu-work/proto/recdesign/c3/v2_runs.py, output /home/jetson/src/bpftime-gpu-work/proto/recdesign/c3/v2-output.txt (31 runs, 771 s on one core, exit status 0, every run 'as listed'; no existing file in c3/ edited, sha256 of recmc.py, recmc_runs.py and the other protected files unchanged). Rules come from (1) existing recmc.py switches (o1='as_s', open_gauge='post', o2_late, co_scan=False, hold_reset='B2', r_kind='first', r_refresh) and (2) 15 exact-once substitutions applied to recmc.py's text in memory, each behind a new switch whose default is the old behaviour: row R before X, CLAMP/harvest in row R, heldq cleared at a close, row X's overshoot by state, cumulative `taken` with the self-check (new kind SELFCHECK), identity at every quiet pass (new kind ID1_quiet), closing passes until closed and nothing owed. Regression: with all new switches off the patched model reproduces recmc-output.txt exactly (A1 = M1 235,142 states / 573,585 transitions; A2 = T0b 239,114 states, CHAIN_FAULT at depth 34; A3 = M3 2,797,196 states). Closure runs under the v2 rules, all no violation: V1 (1,1,1) 184,427; V2 every CPU choice 347,660; V4 (1,2,1) 1,500,274; V7 (2,1,1) 1,500,274; V5 two payload words 336,296; V6 stale hints 347,660; V6b (1,1,2) stale, owed job, CLAMP of row R fires 384 times, 4,310,952; V8 (1,2,2) 13,055,854 states / 35,818,112 transitions (digests). Exit: V3 1,752,920; V3b every CPU choice 1,370,989; V10 1,846,572. Absent consumer: V9 54,860; V9b then exit 3,142,525. COUNT/LAP: VW1 388,914, VP1 1,316,225, VP2 3,218,073 clean. Controls fail as they must: no quiet test (ID3 depth 8, early_offer 10), row O1 as printed (CHAIN_FAULT 39, LIVENESS), no in-flight rule (SELFCHECK 12), non-atomic seal (D1 7), OPEN as peek (ATT_overstated 6, ID1_complete 11), row R without harvest (ID1_quiet 19). Not distinguishable under sequential consistency (clean): no lap bits, no lap compare, plain-store take. Declared exclusion: COUNT wrap with unrestricted stale hints (VW2 count_wrap depth 18; VW3 bad record delivered depth 22). The exit run reaches R1's class: 26,149 transitions end an exit with attempts counted after the counting pass was launched, 25,786 with published ATTEMPTS below the attempts made, none above. Separately, as arithmetic and not interleaving: the room rules enumerated on 7 narrowed queues (49,887 to 162,824 agent states each), no rule broken, smallest avail 0 B, plus the reviewers' cases recomputed (F1 split with no overrun, grants stop at 1.51 dense buffers, 248 B where the old rule gave -120). NOT covered by the model: NSH > 1 (masks, round robin), sequentially consistent memory only (links (a)/(b), late visibility), the queue's byte arithmetic (credit is one bit; only the separate enumeration, which omits exit forced grants, START frames, succession, FRAMES_SKIPPED), several processes / claims / kill / succession, the stuck-slot classification and context-synchronize marks, rescan back-off and timers, SEQ, EXIT_QUIET and the second counting pass, failed staging copy, epochs and frame order, more than one extra closing pass for pending slots at exit.",
+   "open_points": [
+    "The room rules (4.2 PS1) and the stuck-slot definition (4.5) are new in this revision, seen by no reviewer and outside the state model; the room rules have only the arithmetic enumeration behind them.",
+    "R10: the cumulative record count per frame header was not taken (it would make the header 56 B and change every byte formula); the one-frame CONSUMED / one-pass ENQUEUED inexactness around a death is declared instead.",
+    "Section 10.1 (file list, BLD-9) needs the work this revision adds: two context-synchronize marks in the hook (probed_launch_activity.hpp and the hook set-up), the liveness probe in the map's lookup path, PRODUCERS_REFUSED at every early return of the pre-pass, the in-flight test at the top of deliver_locked with try_lock_for in the in-call path, stack_slot on param3 and counter row 5 in the routing pass. Section 11.1's stage-one list does not yet name the room rules, SEQ, the lookup probe or the stuck marks.",
+    "Figures the second reviser owns now depend on new definitions: F2's condition becomes 'own CPU work (PASS_WORK_NS) at most 0.5 ms' and 4.7 is untouched; F4's queue arithmetic must use the grant threshold WRAP + G with G = 3 x 48 + CAP x (8 + S); F7 comes out at 1.51 buffers under the new rule (its sentence is untouched); 2.1 has a [v2] note that the 8,192 B of Q cover the reserves for up to 42 worst-case buffers.",
+    "Sentences of findings left to the second reviser are carried unchanged inside [v2]-marked paragraphs or blocks: F9 (4.1), F10 (5.5: 720,896), F12(b) (2.4) and F12(c) (4.1), R5/CC-7 dropped_after (2.4 frame comment, 4.2 PS5 split-off sentence, 6.2 'exactly placed', 7.3), CC-9 (A9's in-call price). BLD-6's 'one branch before the 1527 test' and BLD-7's 'the 1531 form' are untouched.",
+    "I added check text in section 13 that the second reviser must integrate with CC-5/CC-10/CC-11/F2: C4 (f) (cost of the 20 ms counters-only pass, with a three-outcome rule), a C7 item (synchronize calls counted by function), and a paragraph of build tests.",
+    "Which of llama-bench's 859 / 9,749 synchronize calls are context synchronizes is not recorded; if none, a never-committing slot stops SYNCS_COVERED for the life of the process (C7 now asks for the count).",
+    "c3/recmc-output.txt as left on disk ends inside its run P2 without a summary (P3-P6 and C1-C6 are not in it); the v2 counterparts were run here.",
+    "Not opened by me and taken from the reviewers: the ptxas run on the exchange forms (MM-2), the clang output and PTX dumps behind BLD-1, nv_gpu_device_hash_map.cpp (claim code; the DIED rule is worded as BLD-5 gives it), the pt_exitfast result row (R1).",
+    "BLD-2 (unpatched fatbins without a status word) is left; the new throw rule of 3.1 adds one more case in which a fatbin stays unpatched, covered by PRODUCERS_REFUSED only.",
+    "While a stream pass is in flight the same process's 1531/1533 deliveries now wait (stated in 4.2 PS0); 12.1 item 13 is untouched."
+   ]
+  },
+  "remoteControlDeviceReport": false,
+  "toolsUsed": [
+   "Bash",
+   "mcp__ccd_turn__update_plan",
+   "Read",
+   "advisor",
+   "Write",
+   "StructuredOutput"
+  ],
+  "sessionId": "548cc3e6-4b28-4a87-b830-6e00c1ee829e"
+ },
+ {
+  "type": "result",
+  "key": "v2:5dfbaf8ceb73112e0b4538dea4efc580ea6469273aedede397745e77e4f8106f",
+  "agentId": "aa0619708eb3c4728",
+  "result": {
+   "accepted": [
+    "F2 (budget and the 4-times guard): accepted; after IL-11 two terms cap the pass rate (completion, 4 x PASS_WORK_NS); 4.7 formula, section 8 branch (i) with both conditions, C4 (b)/(b2), decision 2 (c). PASS_WORK_NS [estimate] 0.15-0.35 ms at the default, 0.28-0.50 ms at E = 65,536 (c3/v2-figures.txt FIG-3)",
+    "F3 (19M/s is a lower bound, not a capacity): accepted; opened README:166 and analysis-llama.txt (15.71e9 delivered, 0 dropped, 802-844 s); 7.1, 2.6 label, A2, A4, A7 ('E >= 38,000' withdrawn), decision 2 (c), C8 (d)/(e), 12.1 item 18",
+    "F4 (A4): accepted, recomputed under the first revision's room rules: at most 4 launches per 2 ms, E = 65,536 is the bare minimum, QB = 4 (10.53 MiB) with a consumer at its lower bound; 8 A4, 2.6 new row, C4 (h), C8 (e)",
+    "F5 (the '32 times' rule): accepted; measured ratios 32.4 / 7.3 / 5.7 / 2.0 (FIG-1); 3.5 states it as an upper bound, lane-0 parts printed as 5.7-32 times",
+    "F6 (cost table): accepted, all six parts; 3.5 rebuilt, each row the sum of its parts with basis: kept every thread 1.1-1.6 ns (NSH = 1), 0.4-1.5 (NSH = 8), kept lane 0 3.5-6.2, dropped 0.060-0.068 and at most 2.2; like-for-like pairs and the o-word anchor (14.75 / 14.60 ns) added; summary quotes the default rows",
+    "F7: accepted; 1.51 buffers (793,208 B) under room rule 3; 12.1 item 14",
+    "F9: accepted; 2.9 passes per token (1,842-1,845 / 641); 4.1, section 8 (A2 12% and 25%, A3 0.4%)",
+    "F10: accepted; llama.cpp's largest launch is 4,194,304 = 2^22 (README:218); 5.5, 12.4",
+    "F11: accepted; 'base' for 2,509-2,521, measured zero point none-w 2,429.9 / 2,450.7, today's lane-0 drop was not measured; section 8",
+    "F12: accepted, all six references corrected (7.1, 2.4, 4.1, 7.6, 10.3, 2.1, 4.4, 12.4); atom.relaxed...cas recounted: 187",
+    "BLD-2 (fatbins left unpatched without a status word): accepted; routes opened in nv_attach_impl.cpp; map-level FATBINS_UNPATCHED through one attach listener (precedent set_sync_listener); 6.5, 7.2, A6, 10.1, decision 21",
+    "BLD-5 (claim rule): accepted; opened holder_alive, still_holds_claim, fork handler in nv_gpu_device_hash_map.cpp; 6.4 'The claim, as 1533's code has it', CLAIMS_LOST in PS5, 10.1 (shared claim file), 10.5",
+    "BLD-6: accepted; the 1534 case goes inside the trampoline's existing non-1527 branch (TR:533-537); override files of earlier rounds must be regenerated; 3.4",
+    "BLD-7: accepted; status words stored as 8-byte words, lookup returns a per-thread value-sized buffer (map_common_def.hpp:206-214); 7.2, 2.4",
+    "BLD-8: accepted; C5 harness (nothing pre-filled, drop path forced in the override, borrowed map's delivery slowed in every arm), C4 refill kernel with control arm, C2 call-shape bullet",
+    "BLD-9: accepted; 10.1 file list extended (claim code, pre-pass call and accessors, E in create_map_basic_info, generated text, hook marks, listener, README), 10.2, 10.5 size restated [estimate 0.9-1.2 of the 1533 round]",
+    "R5 = CC-7 (dropped_after): accepted; field renamed overshoot_after and defined once in 2.4 (overshoot counted by the word only; computed from two staging headers; not the lap's refusals); 6.2, 6.3 rewritten, 7.3, decision 4; loss is placed per pass interval by LOSS frames",
+    "R6 (the shim): accepted; 7.3 says what an unmodified loader gets (records only; loss, exit and death as log lines of its own process; late records unmarked) and that pt_loader_rec needs its type test changed; 7.1, 7.4, A6 row, 12.2, decision 6",
+    "CC-3: accepted; new check C9 (writer, reader and application together; before the build only if a trial shows the shim can reach the block, otherwise explicitly 'unknown until built' with the same rules at the first milestone); rule between the two remedies for late slots; closed mode priced in section 8",
+    "CC-4: accepted; every tokens/s figure in section 8, the summary and decision 13 is 'writer only' with the figure at C4's acceptance limit beside it; the pass term is carried as unmeasured",
+    "CC-5: accepted; section 13 has a table of the method's resolution per cell and a three-outcome reading rule; C5's NSH and acq_rel rules moved to cells that resolve them; inline rule 0.012 ns; C4 (f) threshold raised above the 0.6% noise",
+    "CC-8: accepted by its first repair; the batch poll is in stage one without condition (11.1); C8 only sizes; decisions 4-6 say what the old symbol alone does not give",
+    "CC-9: accepted; A9 and decisions 11, 12 carry the in-call estimate (0.4-1.0 ms per synchronize, 3.9-9.7 s per tg128 item, a lower bound here); C4 (g) with the 0.2 ms rule",
+    "CC-10: accepted; C4 rules on the achieved period with contiguous regions and a named record count, an outcome when no period meets the limits, a p32 cell; C6 says what a passing control means; C5 has a claim cell; C2 has an outcome instead of 'report'",
+    "CC-11: accepted, design change; record timer keeps 2 ms for a 20 ms hold-off; 4.1 says what the timer covers; A1 with k; C4 (a) idle arm, C4 (c), C7",
+    "CC-12: accepted; summary cost line quotes the default configuration and names the unmeasured pass term; summary read against 3.5, 6.4, 8, 11.1, 14",
+    "CC-16: accepted; eight dispositions listed in R.2 (frame number with FRAME_GAPS and capture scope adopted; T0 into C7; K7 threshold answered in C9; budget, payload-free in-call pass later; second-stream check a stated condition; drop-path rule into decision 13)",
+    "CC-17: accepted; decisions 17-21 for the five choices, 22 added",
+    "CC-19: accepted; remaining items tagged or given their assumptions (7.1, A5, 12.1 item 8, A2, A7)",
+    "F8: accepted in part; 13,004 is the corrected figure for five buffers, but the cap now counts staging twice in every case (10,836 entries at 1,032-B slots) because the server cannot know the staging variant; alternatives in decision 2"
+   ],
+   "rejected": [],
+   "new_user_decisions": [
+    "Decision 17 (new): where the payload lives: (a) device memory with scan kernel and CPU copy, (b) registered host memory read in place by the tool, (c) registered memory with an agent copy. Recommended (a).",
+    "Decision 18 (new): one shard or eight by default: (a) NSH = 1 provisionally, C5 decides, one shard stays when the difference is within resolution, (b) NSH = 8 unless one word is clearly no dearer. Recommended (a).",
+    "Decision 19 (new): A1's zero drops: (a) expected at the default and not claimed, every missed pass counted, (b) a larger floor (1.875 MiB per further launch per buffer), (c) a whole item in one buffer, 247.5 MiB, not offered. Recommended (a).",
+    "Decision 20 (new): one consumer per map: (a) one, a second gets EBUSY, (b) several, later. Recommended (a).",
+    "Decision 21 (new): no device block or a fatbin left unpatched: (a) fail closed for the fatbin, PRODUCERS_REFUSED, and FATBINS_UNPATCHED through one attach listener, (b) patch with a constant error return (attempts uncounted), (c) as (a) without the listener (log only). Recommended (a).",
+    "Decision 22 (new): frame header 48 B or 56 B (cumulative record count or per-shard refusal count per frame); recommended 48 B. Inside it: seq as the frame number with FRAME_GAPS (recommended) or the pass number as before.",
+    "Decision 2 (extended): option (c), floor 65,536, no longer 'makes the consumer the limit'; new sub-choice on the byte cap: (i) counts staging twice always (in the design, recommended), (ii) once, (iii) a server setting.",
+    "Decision 6 (extended): what the old poll symbol does on a stream map: (i) shim with log lines (recommended), (ii) EINVAL; and whether the harness loader pt_loader_rec may get its one-line type change: (i) yes (recommended), (ii) no.",
+    "Decision 13 (restated): A3 is 7-10% below the probe alone writer only and 9-11% at C4's limit: (a) accept up to 12% below (recommended), (b) require 0.90 of the probe alone, which puts the inline form into stage one above about 0.07-0.09 ns per dropped attempt, (c) inline form shown before any build.",
+    "Decisions 4, 5, 7, 11, 12 restated: loss channel (per pass interval by LOSS frames, overshoot_after per lap); order key with generation and the flag only in the batch poll; -14 added to the return codes; hold-off 20 ms and the in-call estimate in the delivery defaults."
+   ],
+   "headline": "Bounded record streams for GPU probes, map type 1534: design revision 2.\nFiles: /home/jetson/src/bpftime-gpu-work/proto/recdesign/designs/DESIGN-v2.md (3,507 lines, top section 'What changed against the synthesis' 39 lines),\n/home/jetson/src/bpftime-gpu-work/proto/recdesign/designs/LEDGER-v2.md (78 entries: 76 accepted, 2 in part (R10, F8), 0 rejected),\n/home/jetson/src/bpftime-gpu-work/proto/recdesign/c3/v2_figures.py with v2-figures.txt (arithmetic behind every recomputed figure).\nNothing built, nothing run on the GPU, no git ref touched; 27 protected files unchanged (sha256); state model not rerun (no table row, room rule or exit step changed).\nWRITER (helper 25, routed, per lane, no loop, no wait): one strong load of the shard's reservation word as a hint;\none atom.acq_rel.gpu.global.add.u64 returning buffer, 4 lap bits and slot index (COUNT 58 bits); plain 8-byte stores; one st.release.gpu of the commit word.\nA full or closed word seen by the hint costs one red on an (SM, lane) counter. Size 0, above S, not a multiple of 8, or not an 8-aligned frame slot:\ncounted refusals decided at patch time; unroutable calls counted inside the trampoline's existing non-1527 branch.\nREADER (two kernels on the agent's delivery stream): switch kernel seals with one exch.b64 and offers the other buffer;\nscan kernel acquires each commit word, copies, takes by compare-and-swap; uncommitted slots are skipped and rescanned with back-off; reuse only when done == n.\nSwitch table as repaired by the first revision (row O1 as S, R before X); model: no violation up to 13.1M states, COUNT wrap the declared exclusion.\nHAND-OVER: scan -> staging (pinned or device, by a board fact) -> agent thread after a query of its own stream -> per-producer queue -> tool.\nSeven room rules; DROP_NO_ROOM must be 0; frames numbered without gaps (FRAME_GAPS) as a reader-side falsifier.\nDELIVERY: application synchronizes (2 ms gap), a 2 ms record timer with a 20 ms hold-off, 20/200 ms timers, optional in-call, exit.\nBudget = E / max(period, completion time, 4 x PASS_WORK_NS): 16.4M records/s at the default only if a pass completes within 2 ms\nand its own CPU work is at most 0.5 ms ([estimate] 0.15-0.35 ms at the default, 0.28-0.50 ms at E = 65,536).\nACCOUNTING: one atomic count per attempt; 8-byte status words through bpf_map_lookup_elem (SEQ for consistent reads); in-band LOSS and STATE frames.\nLoss is placed per pass interval by LOSS frames; overshoot_after (formerly dropped_after) is the overshoot part only.\nThree declared uncounted classes: a killed process, a pass that fails or never completes, attempts after the exit's counting pass.\nDIED needs 'lock free and holder not alive'; a fatbin left unprobed shows as PRODUCERS_REFUSED or FATBINS_UNPATCHED.\nCONSUMER: status keys, the batch poll (in stage one without condition), the old symbol as a shim: records only, loss as a log line; pt_loader_rec needs a one-line change.\nMEMORY (16-B records, one shard, one producer): 3.78 MiB at the default floor 32,768; 1.91 MiB with the floor at 16,384; 120 E + 33,984 B in general; today 204.0 MiB.\nThe 64 MiB byte cap counts staging twice. A4 all delivered: E >= 65,536 and QB = 4 (10.53 MiB) with a consumer at its lower bound.\nEXPECTED WRITER COST [estimate: sums of separately measured parts; nothing measured in combination], default NSH = 1:\nkept 3.5-6.2 ns per warp-leader record, 1.1-1.6 ns per every-thread record (NSH = 8: 0.4-1.5); dropped 0.060-0.068 ns per every-thread attempt, at most 2.2 ns for a warp leader.\n'32 times' is an upper bound (measured ratios 2.0 to 32.4). The two NSH proxies straddle C5's 0.5 ns threshold, so C5 decides.\nSECTION 8, every tokens/s figure 'writer only', with the figure at C4's acceptance limit beside it; the pass term itself is unmeasured:\nA1 2,404-2,436 (2,380-2,412 at 1%) against 2,113-2,115 today; A2 40.2-45.6 by kept share (39.4-44.6 at 2%) against 9.7;\nA3 42.2-43.8, 7-10% below the probe alone (41.4-42.9, 9-11%) against 0.80-0.84; A4 1,289-1,311 against 513-519.\nA2 kept share at the default: 46-47% if a pass completes every 2 ms with own work at most 0.5 ms, 12% at lat's 2.9 deliveries per token.\nClosed mode priced: one slot that never commits closes its shard 1 pass period in 3 or 4, 1 in 2 under overload (A2 46% -> 23%).\nNOT CLAIMED: zero drops on A1 without a pass per launch gap; any tokens/s figure as a prediction of the whole;\nthe consumer's capacity under load (19M/s is a lower bound); a field check of the payload half of the reuse chain;\ncounts after a kill, a failed reader or the exit's counting pass; loss shown to an unmodified loader beyond a log line; any drain inside a launch or latency bound.\nSTAGE ONE ships without condition (11.1). 22 user decisions (17-22 new). First checks C1-C9, each with an outcome for every result and no threshold finer than the method's resolution.",
+   "decisions": [
+    "1. New type or changed 1527: (a) new type 1534, 1527 untouched, old poll symbol serving both; (b) change 1527 in place. Recommended (a).",
+    "2. Meaning of max_entries and the server floor: (a) records per buffer for the whole device and one producer, floor 32,768, byte cap 64 MiB; (b) no floor; (c) floor 65,536 (7.53 MiB; whether it delivers more is unmeasured). Recommended (a). Byte cap: (i) counts staging twice always, (ii) once, (iii) a server setting; recommended (i).",
+    "3. Policy when full: (a) keep the oldest, drop the new, bias stated to tool authors; (b) overwrite the oldest as a map flag (needs later writer-driven advance). Recommended (a).",
+    "4. Loss channel: (a) reason-split status words plus in-band LOSS and STATE frames (loss per pass interval) and overshoot_after per lap; (b) add a companion ARRAY; (c) lost_cb with the later perf presentation. Recommended (a) now, (b) when a loader asks.",
+    "5. Ordering promise: (a) reservation order per (producer, generation, shard) by (epoch, index), late records flagged in the batch poll, nothing across shards or producers; (b) a total order per process, which fixes NSH = 1. Recommended (a).",
+    "6. Consumer API and requirement 5: (a) status lookups, batch poll, old symbol as a shim, perf_buffer later; (b) the standard presentation first. Recommended (a). Old symbol on a stream map: (i) shim with log lines, (ii) EINVAL; recommended (i). Harness loader pt_loader_rec: (i) change its type test, (ii) leave it; recommended (i).",
+    "7. Return codes: (a) negative errno (-28, -11, -7, -14, -95, -105); (b) today's 0-3. Recommended (a).",
+    "8. Record size: (a) any multiple of 8 up to value_size, size carried in the commit word; (b) exactly value_size, else a counted drop. Recommended (a).",
+    "9. A writer that never commits: (a) buffer stays retired, close-scan-reopen cycle, nothing reclaimed, SYNCS_COVERED stops until a context synchronize lets the slot be classified stuck; (b) hold instead of closing; (c) reclaim after a hooked context synchronize (needs commit by compare-and-swap and a quarantine). Recommended (a) for stage one, (c) later.",
+    "10. A second application process: (a) NP = 1 by default (counters-only block, DROP_NORING); (b) NP = 4 by default (8.32 MiB). Recommended (a). Death of a process without a slot: (i) NORING_STARTED / NORING_EXITED after the fact, (ii) a table of claims; recommended (i).",
+    "11. Delivery defaults: record timer 2 ms with 20 ms hold-off, synchronize gap 2 ms, QB = 2, in-call off; alternatives: QB = 4 (5.28 MiB), a longer hold-off, in-call as default ([estimate] 0.4-1.0 ms per synchronize or more). Recommended as listed, subject to C4 (a, b, g) and C8 (e).",
+    "12. Visible-but-uncounted classes (kill, failed pass, attempts after the exit's counting pass): (a) accept as declared, EXIT_QUIET as evidence; (b) require in-call delivery to bound the first two; (c) exit handler waits for application kernels: not possible on documented ground. Recommended (a).",
+    "13. Whether A3 is near enough (writer only 7-10% below the probe alone, 9-11% at C4's limit): (a) accept up to 12% below, inline form later; (b) require 0.90 of the probe alone (inline form into stage one above about 0.07-0.09 ns per dropped attempt); (c) inline form shown before any build. Recommended (a).",
+    "14. Calls the pass cannot route: (a) a counted refusal; (b) a weaker write path in the trampoline resting on the fence.sc reading. Recommended (a).",
+    "15. Outcome of C1 and what goes unchecked: (a) accept both composed links, payload half has no field check; (b) add the partial trailer check (8 B per slot, unpriced); (c) the per-slot claim (one more read-modify-write per record). Recommended (a). The readings of 5.8 are also the user's to accept.",
+    "16. A record not 8-aligned on the probe's stack: (a) counted refusal DROP_ALIGN, -EFAULT; (b) a second device function that loads 4-byte halves. Recommended (a) for stage one, (b) when a tool shows DROP_ALIGN above 0.",
+    "17. Where the payload lives: (a) device memory, scan kernel and CPU copy; (b) registered host memory read in place by the tool; (c) registered memory with an agent copy. Recommended (a).",
+    "18. One shard or eight by default: (a) NSH = 1 provisionally, decided by C5, one shard stays within resolution; (b) NSH = 8 unless one word is clearly no dearer. Recommended (a).",
+    "19. A1's zero drops: (a) expected at the default, not claimed, missed pass counted; (b) a larger floor, 1.875 MiB per further launch per buffer; (c) a whole item in one buffer, 247.5 MiB, not offered. Recommended (a).",
+    "20. One consumer per map: (a) one, a second gets EBUSY; (b) several, later. Recommended (a).",
+    "21. No device block, or a fatbin left unpatched: (a) fail closed for the fatbin, PRODUCERS_REFUSED, FATBINS_UNPATCHED through one attach listener; (b) patch with a constant error return (attempts uncounted); (c) as (a) without the listener (log only). Recommended (a).",
+    "22. Frame header: (a) 48 B, with one frame / one pass of declared inexactness around a death; (b) 56 B with a cumulative record count or a per-shard refusal count. Recommended (a). seq: (i) frame number with FRAME_GAPS, (ii) pass number; recommended (i)."
+   ],
+   "checks": [
+    "C1 (review of the two composed links of the reuse chain, on the text): both accepted -> design as written; (a) or (b) rejected -> the per-slot claim (one more read-modify-write per record, a claimed state in the scan, a counted failed claim; for (b) also reader state passed through the agent). The user decides (decision 15).",
+    "C2 (forms, registers, call shape, board facts; no timing): exch.b64 SASS as expected -> as written; refused or wrong -> bounded compare-and-swap loop (4 tries, then HOLD); none accepted -> per-slot claim. Warps per SM stay 48/8/36/48 -> go; a kernel loses a step -> two-argument form and repeat; still lost -> build does not start on that basis, C5 prices it and the user decides. Call shape per tool: all yes -> routing is the normal path; any no -> that tool's calls are counted refusals. Sync-domain count 1 else the type is refused; equal pointers -> pinned staging, different -> device staging.",
+    "C3 (exhaustive interleaving exploration, run twice): a counterexample that needs a wait or a new drop exit removes the design; any other is fixed and the run repeated. Status: no violation under the v2 rules up to 13,055,854 states; a COUNT wrap is the declared exclusion; void again if 4.2-4.5 or 6.4 change (the second revision changed none of them).",
+    "C4 (a record-moving pass inside llama-bench; preload shim with a refill kernel and a control arm; rules read at 32,768 records): (a) loss clearly at or below 2% (tg128) and 1% (pp512), full and idle arms -> 2 ms stands; clearly above -> (d) the shortest tested period that meets them, none -> stop, to the user; within resolution -> repeat with 6 rounds, still within counts as above. (b) achieved period at most 1.25 periods -> branch (i); up to 5 periods -> section 8 restated with E per achieved period; above -> branch (ii) or less, writer-driven advance to the top of the later list. (b2) PASS_WORK_NS p90 at most 0.5 ms -> guard does not bind; above -> period is 4 x work.",
+    "C4 continued: (c) k = longest run of RoPE-K gaps without a pass -> A1's memory for k + 1 launches (k >= 2: user chooses, decision 19). (f) counters-only pass: not clearly above 1% -> 20 ms stands; clearly above 1% and not clearly above 2% -> 200 ms; clearly above 2% -> stop, redesign the counter sum. (g) in-call at most 0.2 ms per synchronize on tg128 in both passes -> may be offered as a default; above -> stays off, decisions carry the measured price. (h) p32: m launches between passes -> A4's E = 16,384 x m.",
+    "C5 (writer and drop path on real kernels, PTX overrides; cells where the method resolves the thresholds): drop path every thread at most 0.07 ns -> A3 stands; above 0.07 and at most 0.10 -> by decision 13; above 0.10 -> inline form if C2 allows and it saves at least 0.012 ns in both passes, else stop; a value within 0.02 ns of a threshold counts as above it. Lane-0 drop: A2 restated with the measured value; clearly above 2.2 ns -> lane-0 rows of 3.5 rebuilt.",
+    "C5 continued: NSH: one word less 8 words clearly at or below 0.5 ns (every thread, RoPE-K pp512 and mul_mat_vec_q tg128) and 1.0 ns (lane 0, tg128) -> NSH = 1; clearly above on any cell -> NSH = 8; within resolution -> NSH = 1 by decision 18. Kept path clearly above 2 ns (every thread) or 10 ns (lane 0), or within resolution of it -> stop, user chooses; otherwise section 8 restated. acq_rel clearly more than 0.3 ns above the relaxed control -> cost stands, section 8 restated.",
+    "C6 (protocol on the GPU under stress, at least 1e8 attempts): 0 torn, 0 duplicated, 0 records of another lap, all fault words, DROP_NO_ROOM and FRAME_GAPS 0, identity exact at every quiet pass -> go; one violation by the protocol -> stop. A control that passes -> the harness is made harder; no zero counts until every control has failed.",
+    "C7 (RoPE-K's burst and synchronize calls per gap; census first on the CPU, then one raw run): every gap has a synchronize -> A1 has a trigger per gap; some gap has none -> the hold-off timer covers gaps up to 20 ms, longer pauses are stated and the hold-off raised. NSH = 8: per-SM maximum at most 1.1 x even spread -> allowance 1.25; at most 1.5 x -> 1.5 stays; above -> one shard. Context synchronizes present -> stuck-slot classification available; none -> decision 9 taken with that stated.",
+    "C8 (consumer over the queue format; batch poll, shim and status keys ship regardless): (a) batch poll clearly below 43.6M records/s idle -> consumer code corrected and repeated, else format accepted. (c) any FRAME_GAPS, DROP_NO_ROOM or overrun -> stop, correct the room rules, rerun the room arithmetic. (d) capacity L beside a running tg128 against the device budget D: clearly above -> buffer binds; clearly below -> consumer binds, A7 and decision 2 restated; within -> about equal. (e) HELD_PASSES share below 0.6% -> QB = 2; above 1.4% -> repeat with QB = 4 (default if it then falls below 0.6%, else QB = 2 and the consumer is the limit); between -> QB = 2. (f) perf adapter at least 1.74M records/s in both passes -> built later, else not.",
+    "C9 (writer, reader and application together; new): runs before the build only if a ten-minute trial shows the reader shim sees the borrowed block's allocation; otherwise the combination is unknown until built and C9 is the first measurement at the first build milestone, same rules. (1) tokens/s within section 8's range at C4's limit -> stands; clearly below -> restated from C9, and A3 more than 12% below sends decision 13 back to the user. (2) blocked passes below 0.6% -> as written; above 1.4% -> third reader kernel if DROP_CLOSED dominates, else the reversed pass order through C3; between -> repeat, then as written. (3) kept share within 2 points of the formula -> stands, else attributed by the counters and restated."
+   ],
+   "open_points": [
+    "C9's pre-build route is untried: whether a preload shim can learn the address of the block the override writer uses (by interposing cuMemAlloc) was not tested; if it cannot, writer + reader + application together stays unknown until the first build milestone.",
+    "The census databases W/llama/census/*-graph.sqlite were not opened: whether they hold the synchronize calls decides if C7's first step can run on existing data; which of llama-bench's synchronize calls are context synchronizes is still unknown.",
+    "The second revision's own additions were seen by no reviewer and are unbuilt (12.1 item 19): the record timer's hold-off, overshoot_after, the frame number with FRAME_GAPS, the FATBINS_UNPATCHED listener, CLAIMS_LOST, 8-byte status words with a per-thread lookup buffer, and the rewritten rules of C4, C5, C8, C9. The first revision's room rules and stuck-slot definition are likewise unreviewed.",
+    "The pass term is unmeasured and PASS_WORK_NS is only an estimate (0.15-0.35 ms at the default); every tokens/s figure is writer only.",
+    "The consumer's capacity under load is unknown (at least 19M records/s); A7's binding order, QB and A4's all-delivered configuration wait for C8 (d).",
+    "The lane-0 cost rows have no measurement behind their lower ends, and the two proxies for 'one word against eight' straddle C5's threshold (+0.1 to +0.2 against +0.7 ns).",
+    "Estimates that no first check replaces (12.3): the build size (0.9-1.2 of the 1533 round, no line count), the cost of two streams on one shard, the claim check's system calls per pass (3-15 us), and how often a kernel is torn down between W2 and W4.",
+    "Still taken from reviewers and not opened by a reviser: the ptxas run on the exchange forms, the clang output and PTX dumps behind the alignment rule, the routing pass's throw-site list and the late listener wrapper, MM:583 / 1210-1216 / 1428-1433, delivery.md a7, perf_event_handler.cpp lines. 'Three system calls' in still_holds_claim and the extent of the lock code (:21-560) are the buildability reviewer's counts.",
+    "A4 at QB = 3: my stepping refuses 49,114 records (7.0%), the figures reviewer's about 9,400 (1.3%); both are printed, and both lead to QB = 4.",
+    "The state model was not rerun by the second revision; c3/recmc-output.txt still ends inside its run P2 (protected file).",
+    "Two choices I took into the design are listed for the user rather than left silent: the byte cap counting staging twice (decision 2) and seq as a frame number instead of the pass number (decision 22).",
+    "Marks: [v2] = first revision, [v2b] = second; no separate diff of the second pass was written to disk (the first-pass copy is only in the session scratchpad)."
+   ]
+  },
+  "remoteControlDeviceReport": false,
+  "toolsUsed": [
+   "Bash",
+   "mcp__ccd_turn__update_plan",
+   "Read",
+   "advisor",
+   "Write",
+   "StructuredOutput"
+  ],
+  "sessionId": "548cc3e6-4b28-4a87-b830-6e00c1ee829e"
+ },
+ {
+  "type": "result",
+  "key": "v2:02d382571c2ce670f8fcadcf8e8946ced7d80647743969f477661288cd5a3983",
+  "agentId": "a001b605f2a1dddec",
+  "result": {
+   "checked": "Read DESIGN-v2.md completely (3,507 lines), LEDGER-v2.md completely, BRIEF.md, and the findings R1-R18, F1, CC-2, CC-7, CC-13, CC-14, CC-15, BLD-3, BLD-4, BLD-5, BLD-7 in refute-findings.md. Opened c3/v2-output.txt (the ROOM section and the run lines the ledger cites: V3 26,149 / 25,786, V6b row-R CLAMP 384, VC3 SELFCHECK at 12, VC5 ATT_overstated at 6 / ID1_complete at 11, VC6 ID1_quiet at 19: all as cited) and c3/v2_runs.py room_enumerate (what the byte enumeration covers and leaves out). Opened nv_gpu_device_hash_map.cpp:262-300, 983-1006, 1056-1070 (holder_alive, the claim, still_holds_claim) and MM:885-900 (the 1-s exit deadline). Nothing run, nothing edited; ps showed no benchmark.\n\nFixed in substance (design changed, not only wording), checked against the text: R1 (6.4: exact as of the counting pass, EXIT_QUIET; A6, section 1, decision 12 agree); R2 parts 1, 3, 4 (probe in the STATE lookup and both polls; NORING_STARTED/EXITED; LAST_PASS_NS a time stamp); R3 a-e (fold by name, CONSUMED and QUEUE_RECORDS never folded, fault words summed, UNACCOUNTED_MAX max, generation in flags, claim check before prod_pos); R4/CC-2/F1/R9 (room rules 1-7; at the default geometry I recomputed G = 786,576, WRAP = 248, the F1 split 30,063 + 2,705 records = 524,384 B within 881,056 free, grants stopping at 793,208 B used, LOSS 176 B / STATE 80 B / FINAL_RESERVE 584 of 1,024; at the smallest geometry the text allows, S = 8, Q is at least 262,144 B by the max() of 2.1, and 8,192 B covers FINAL_RESERVE + WRAP + 3 HDR per buffer up to QB x NSH = 42; PAD of 8 B fills every tail; at most one crossing per pass: no byte rule broken for live passes); R5/CC-7 (overshoot_after defined once, walked through owed jobs and CLAMPs of the next lap: the header of the sealing pass is used, so it is right); R6; R7 (left: ATTEMPTS now monotone through S, H, B1 with a failed then successful CLAMP); R8 (two context-synchronize marks; the stuck test ctx_done > mark[b] walked with overlapping calls); R12; R14 (2 x NSH x CAP holds for failed query, copy and launch); R15; R16; R17; R18/BLD-4(b); BLD-3 (PS0 at the top of deliver_locked, 50-us due time, try_lock_for); BLD-4(a)/CC-14 (size 0, ALIGN, throw rule, silent -95); BLD-5 (holder_alive rule, per-pass check, fork handler); BLD-7 (8-byte words, per-thread value buffer; 49 producer and about 40 map-level words fit 64). Identity walked through every attempt outcome (W2 below / at-or-above CAP, W2 on a closed word, F1, F2, SIZE, ALIGN, UNROUTED, NORING) and every row R, X, S, E, H, B1, B2, O1, O2 with left and the CLAMP: line 1 holds at quiet passes; line 3 holds whenever no pass is in flight. Walked an absent consumer from start to a normal exit (START, two grants, row H counters-only, row X's DENSE frame fits 530,928 B outside FINAL_RESERVE, final frames fit), a kill seen by a lookup-only tool, the batch poll, the shim and the next claimer, and a reclaimed slot. What follows is what did not hold.",
+   "not_fixed": [
+    {
+     "id": "R13 / CC-13",
+     "why": "The two incompatible statements about a queue without room are still both in the text; the new table row did not say which trigger wins. 4.1's [v2] row (l.716): with no room, counters-only passes at 20 / 200 ms and 'at every 2 ms wake the thread only reads cons_pos'. Against it: 4.2 l.857-858 'A pass runs on every due trigger whatever the credit (4.1)'; 4.5 item 4 l.1108-1109 'Every application synchronize stays uncovered and triggers a pass (at most one per 2 ms)'; and the record timer's hold-off row (2 ms for 20 ms after the last pass that moved records). Under an absent consumer no pass is ever complete (PS6 l.913 needs a scan kernel; rows H/B1 make it incomplete), so SYNCS_COVERED freezes and every application synchronize stays due: llama-bench tg128 makes 9,749 per item (about 700/s), i.e. a counters-only pass every 2 ms, 10 times the cadence that 7.5 l.1977-1979 ('one switch kernel per 20 ms instead of two kernels per 2 ms'), A7 l.2185-2186 and C4 (f) l.3090-3091 ('one launch per 20 ms') state and price.",
+     "repair": "Say in 4.1 that while the queue has no room the synchronize trigger and the record timer only arm the 2 ms cons_pos read (no switch kernel), and delete or restrict 'whatever the credit' in 4.2 and 4.5 item 4 accordingly; or keep a counters-only pass per due trigger and correct 7.5, A7 and C4 (f) to 'up to one switch kernel per 2 ms while the application synchronizes', priced by C4 (a)'s idle arm (an upper bound: two kernels every 2 ms)."
+    },
+    {
+     "id": "R10",
+     "why": "The declaration the ledger points to contradicts itself and misses the word the revision added. 6.2 l.1525 says CONSUMED is low by at most one frame 'until the next consumer takes the claim'; 7.3 l.1887-1888 and decision 22 say the successor does not correct it. On the producer side 6.4 l.1617-1620 declares only ENQUEUED and RESERVED 'one pass behind the queue' after a kill between the prod_pos store and the word stores; QUEUE_RECORDS (word 47, new, 'never reset, never folded', written 'with ENQUEUED') has the same lag and keeps it for the life of the slot, so the slot-level line QUEUE_RECORDS = CONSUMED + records still in the queue (6.1 l.1496) is permanently off by that pass's records once the consumer reads the dead owner's frames.",
+     "repair": "Make 6.2 agree with 7.3 (low by one frame for good, per consumer death). Declare the QUEUE_RECORDS lag in 6.4 and decision 22, or let the new owner recount QUEUE_RECORDS at the fold as CONSUMED + the records of the frames between cons_pos and prod_pos (taken under the consumer claim or with the consumer's CONSUMED read after cons_pos)."
+    },
+    {
+     "id": "CC-15",
+     "why": "Partly open: producer words now have a writer/when table (7.2), but map-level words do not. OWNERS_DIED (new in v2, l.1846) and PRODUCERS_LIVE (l.1844) have no writer, trigger or values. Four places can turn a slot DIED (STATE lookup, both polls, the next claimer, 6.4 l.1624-1627), so OWNERS_DIED counts each death once only if it is tied to the winning compare-and-swap, and PRODUCERS_LIVE needs a decrement on DIED by someone; neither is said.",
+     "repair": "Add the map-level words to 7.2's kind table: OWNERS_DIED += 1 by whoever wins the LIVE->DIED compare-and-swap; PRODUCERS_LIVE +1 at a claim, -1 at EXITED and by the DIED winner; the same for LOST_WITH_OWNER, CLAIMS_LOST, NORING_*."
+    }
+   ],
+   "regressions": [
+    {
+     "where": "6.4 exit delivery step (4) 'A second counting pass, for EXIT_QUIET' (l.1596-1597) with step (3) (l.1594-1596) and row O2 under final (l.969)",
+     "claim": "The second counting pass is unspecified and, read as a counting pass, double-counts at the one point where the design claims exactness.",
+     "evidence": "Step (3): the counting pass rescans pending buffers once more and 'slots still pending after it are LOST_PENDING_AT_EXIT'. A counting pass runs with final, and final sets every late bit, so in step (4) row O2 issues a RESCAN of a pending buffer again. A slot whose late commit becomes visible between the two passes is then taken (compare-and-swap to 0, irreversible) and enqueued or counted DROP_EXIT_QUEUE_FULL although it is already in LOST_PENDING_AT_EXIT: line 3 of 6.1 is over by it. EXIT_QUIET can still be 1, because a late commit of a slot reserved before the close changes neither a counter sum nor a closed word's COUNT (the l.1612-1614 test). Also unsaid: whether counts that the second pass finds changed are published (then 'exact as of the counting pass' moves) or discarded (counts the agent holds and the reader never sees). C3's table (l.2947) lists 'EXIT_QUIET and the second counting pass' as not covered.",
+     "severity": "major",
+     "repair": "Make the second counting pass a switch kernel only (no scan kernel, job NONE, no late bits) that publishes only EXIT_QUIET; or book LOST_PENDING_AT_EXIT after the last pass that can take a record and publish that pass's counter differences."
+    },
+    {
+     "where": "6.4 exit step (2) stop condition (l.1592-1593) against 4.5 (a slot that never commits, l.1092-1110) and PS0's exit deadline",
+     "claim": "Closing passes are repeated until PENDING is 0, which never happens with a slot that never commits or a writer still between W2 and W4 at exit; every such exit then spends the whole 1-s exit deadline, and what happens to steps (3)-(5) afterwards is not said.",
+     "evidence": "'they are repeated until every shard is closed, no FIRST job is owed and PENDING is 0, or until the existing deadline' (1 s: MM:977, F/delivery.md 'snapshot deadline, in-call and exit 1 s'). 4.5 makes a never-committing slot a supported state (PENDING 'stays at least 1', l.1110), and R1's case (kernels still running at exit) leaves slots reserved and uncommitted. Step 2 then runs back-to-back two-kernel passes with a rescan of every pending buffer until the deadline. 'EXIT_DELIVERY = 1 only when ... the counting pass was consumed' (l.1599-1600): if steps (3)-(5) are cut by the same deadline, EXIT_DELIVERY stays 0 and the probe of 6.4 later reports the normal exit as DIED, with LOST_WITH_OWNER folded at the next claim; if they run past it, the deadline does not bound the exit. The model explores one further closing pass only (C3 table l.2947).",
+     "severity": "major",
+     "repair": "End step 2 when every shard is closed, nothing is owed and a rescan of each pending buffer took nothing (or the remaining slots are stuck by 4.5), not on PENDING = 0; reserve part of the deadline for steps (3)-(5) and say so."
+    },
+    {
+     "where": "4.2 PS5 (l.907-908), 6.2 'How a tool reads a consistent set' (l.1550-1554), 6.4 'No exit delivery' (l.1617-1620) and the fold (l.1660-1667)",
+     "claim": "SEQ added for R11 is left odd for good by a kill inside the PS5 store sequence, and the fold is not idempotent.",
+     "evidence": "PS5: SEQ odd, prod_pos, the ~40 status words, SEQ even. A kill anywhere in that sequence leaves SEQ odd; with NP = 1 and no later application process nobody changes it, so a tool following 6.2 ('retries unless both reads gave the same even value') retries for ever, and the words it would read are a mix of two passes, while 6.4 says they 'are those of the last consumed pass' except for the prod_pos window. A new owner killed during its fold ('With SEQ odd, the new owner adds its predecessor's ... words to the map-level retired totals ... and then starts its own words at zero') leaves the predecessor's words un-zeroed, and the next owner adds them to the retired totals a second time.",
+     "severity": "minor",
+     "repair": "State that a set read with SEQ odd while STATE is DIED (by the probe) is final and torn, and that the identity cannot be read from it; make the fold idempotent (record the generation whose words were folded in a map-level word before zeroing, and skip a fold already recorded)."
+    },
+    {
+     "where": "6.4 'STATE is changed by a compare-and-swap that carries the slot's GENERATION' (l.1627-1628) against 7.2 words 6 and 37 (l.1799, 1813, 1838)",
+     "claim": "As laid out the compare-and-swap cannot carry GENERATION, so R2's part (2) race is still open.",
+     "evidence": "STATE is word 6 with the values 0-3; GENERATION is word 37, another 8-byte word. A single-word compare-and-swap of STATE from LIVE to DIED still succeeds after a new owner claimed the slot, raised GENERATION and stored LIVE between the prober's 'lock free, holder not alive' test and its CAS: the live new owner is reported DIED. Only a word holding both, or a double-word CAS on adjacent words, closes it; the table rules out the first and the words are not adjacent.",
+     "severity": "minor",
+     "repair": "Put the generation into word 6 (STATE in the low bits, generation above; the lookup of STATE returns both and 7.2 says so), or place STATE and GENERATION in one 16-byte aligned pair and use a 128-bit compare-and-swap."
+    },
+    {
+     "where": "4.2 PS5 claim check (l.903-906), A6 row 'producer claim lost' (l.2170), against section 1 (l.180-186), 6.4, 12.1 item 9 and decision 12 ('three classes')",
+     "claim": "CLAIMS_LOST opens a fourth uncounted class that the class lists omit, and the check placed after the frame copies does not stop two agents writing one queue.",
+     "evidence": "On a lost claim 'nothing is published, the agent stops enqueuing': the records of that pass and every later attempt of that live process (counted on its own device block) reach no word; CLAIMS_LOST counts passes at map level. Section 1, 6.4, 12.1 item 9 and decision 12 still say three classes. PS5 places the pass's frames into the queue before 'Then, in this order: check that this process still holds the producer claim': a claim can only be lost to a claimer whose holder_alive said 'gone' for a live holder (e.g. a pid-namespace hint mismatch, nv_gpu_device_hash_map.cpp:277-283), and that claimer writes its START frame at the same prod_pos and publishes it; the old agent's copies already in progress then overwrite published bytes. BLD-5's 'two agents then write one single-producer queue (torn frames)' remains for that case.",
+     "severity": "minor",
+     "repair": "List the lost-claim process as a fourth declared class (bounded for records by 2 x NSH x CAP, unbounded for drops) in section 1, 6.4, 12.1 and decision 12; check the claim before the first frame copy of a pass as well as before prod_pos, and let a new owner start writing only after one claim-check period of the old one."
+    },
+    {
+     "where": "4.2 room rule 5 (l.833-835) against 6.4 (l.1654-1656) and 7.3 (l.1876-1878)",
+     "claim": "The START frame is both skipped and waited for, and the batch's pid depends on it.",
+     "evidence": "Rule 5: 'A fixed frame that still finds no room (several owners of one slot with no consumer in between) is skipped and counted in FRAMES_SKIPPED.' 6.4: every owner writes START 'before any other frame, and until that frame is placed it runs counters-only passes'. If START is skipped the owner's data frames follow without it, and 7.3 takes a batch's pid 'from the frame's own generation bits and the START frames the poll has walked'; the same holds for a consumer that attaches after an earlier consumer consumed that generation's START.",
+     "severity": "minor",
+     "repair": "START is never skipped (the owner waits, counters-only, as 6.4 says; drop START from rule 5's skip); the poll falls back to OWNER_PID when a frame's generation bits equal the slot's current GENERATION."
+    },
+    {
+     "where": "6.4 succession, LOST_WITH_OWNER (l.1664-1666) with 6.2 IN_FLIGHT (l.1522) and OPEN (l.1516)",
+     "claim": "LOST_WITH_OWNER, 'records known to have been on the device and never delivered', adds a bound to gauges it overlaps.",
+     "evidence": "It is OPEN + PENDING, plus IN_FLIGHT_BOUND if a pass was in flight. IN_FLIGHT_BOUND is 'granted shards x CAP + the records behind LATE_RESERVE': the in-flight pass sealed the buffer whose count is in OPEN and rescans the slots that are in PENDING, so those records are counted twice. OPEN is attempts, not records: after a failed CLAMP left = COUNT(peek) can exceed CAP.",
+     "severity": "minor",
+     "repair": "LOST_WITH_OWNER = min(OPEN, NSH x CAP) + PENDING as the known part; put the in-flight bound in a separate map-level bound word."
+    },
+    {
+     "where": "6.4 exit step (2) 'Taken records that fit outside FINAL_RESERVE go into the queue' (l.1593-1594) against room rule 1 (l.798-800)",
+     "claim": "Forced exit grants are not charged against LATE_RESERVE, so at exit the newest buffer's records displace older late records whose room rule 1 kept.",
+     "evidence": "Per shard one job per pass: row X's FIRST(A) runs before row O2's RESCAN of the pending buffer. FIRST(A) may fill everything outside FINAL_RESERVE, including the room rule 1 held for the pending slots; their rescan in the next closing pass then finds none and they become DROP_EXIT_QUEUE_FULL. Counted, but against keep-the-oldest (6.3) and against 'keeps its room in LATE_RESERVE until it is enqueued'.",
+     "severity": "minor",
+     "repair": "Let a forced exit grant use avail (outside FINAL_RESERVE and LATE_RESERVE) and send what does not fit to DROP_EXIT_QUEUE_FULL, or rescan pending buffers before row X's FIRST job at exit."
+    },
+    {
+     "where": "4.2 room rule 6 invariant (l.836-837) with FINAL_RESERVE (l.794, 831-833)",
+     "claim": "'avail >= 0 at every pass boundary of a live process' is false for a successor owner whose predecessor spent FINAL_RESERVE with no consumer in between.",
+     "evidence": "avail subtracts the whole 1,024 B of FINAL_RESERVE whatever was spent from it; after the predecessor's final LOSS + EXITED + pad and the successor's START (up to 584 B) the successor starts with avail as low as -584 B. Harmless (rules 2, 3, 5 need avail above positive thresholds, so nothing is taken), but the stated invariant does not hold, and the room enumeration excludes 'START frames and succession' (l.3030-3031).",
+     "severity": "minor",
+     "repair": "State rule 6 as 'avail >= 0 from an owner's first grant on', or 'avail >= -(FINAL_RESERVE spent)'."
+    },
+    {
+     "where": "7.5 [v2] (l.1966-1967) and A6 'slow or absent consumer' (l.2157) against 6.2 hint-part split (l.1518) and the CLAMP attribution (l.1517)",
+     "claim": "Under an absent consumer the refusals are not all in DROP_FULL_CONSUMER, and one B1 pass books its two parts under different reasons.",
+     "evidence": "With a late slot in the other buffer the shard sits in row B1 without a grant for as long as the consumer is away; its CLAMP books over_queue (CONSUMER), while the hint part, nearly all of the loss, goes 'to the reason of the shard's last row (H: consumer, B1: pending)', i.e. DROP_FULL_PENDING. HELD_PASSES counts the same pass as 'the queue had no room'. (The split is SYNTHESIS.md's; 7.5's sentence was rewritten in v2.)",
+     "severity": "minor",
+     "repair": "Attribute the hint part of a B1 pass without a grant to CONSUMER, as its CLAMP and HELD_PASSES do, or restate 7.5 and A6."
+    },
+    {
+     "where": "2.2 l.303, 6.5 l.1707-1708 and 10.1 pre-pass ('claim a producer slot, cuMemAlloc') against the identity levels of 6.1 (l.1491-1498)",
+     "claim": "A process that claimed a producer slot and then failed its buffer allocation has attempts in no identity line.",
+     "evidence": "It gets a counters-only block and every attempt is NORING; the per-owner line has no DROP_NORING term and the map-level line is 'for processes without a slot'. Whether such a process keeps or releases its claim, and whether it counts in NORING_STARTED/EXITED (2.5 speaks only of processes without a slot), is not said.",
+     "severity": "minor",
+     "repair": "Release the claim before falling back to the counters-only block (the process is then 'without a slot' in every respect), or add DROP_NORING to the per-owner line."
+    }
+   ],
+   "verdict": "For the reader side and the accounting, the revision fixed the substance of nearly every finding in this group: OPEN as left, the cumulative taken, SEQ, the room rules with PAD/CONT/one unread LOSS frame (correct at the default geometry and at the smallest Q the text allows), overshoot_after, the 2 x NSH x CAP bound, the stuck-slot marks, the copy-enqueue rule, the claim rule from 1533's code, 8-byte status words, and the declared exit class. Not fixed: R13/CC-13 (the counters-only cadence still conflicts with 'a pass on every due trigger' and the synchronize trigger, so the absent-consumer cost in 7.5, A7 and C4 (f) can be 10 times too low); the R10 declaration contradicts itself and misses QUEUE_RECORDS; map-level words (OWNERS_DIED, PRODUCERS_LIVE) are still undefined (CC-15). The new holes are in v2 machinery the state model does not contain. Two are major and both sit in the exit sequence: the unspecified second counting pass can double-count a late record against LOST_PENDING_AT_EXIT while EXIT_QUIET says 1, and the 'PENDING is 0' stop condition makes every exit with an uncommitted slot run to the 1-s deadline, with steps 3-5 undefined after it. The minor ones are on succession and death: SEQ left odd by a kill and a fold that is not idempotent; a STATE compare-and-swap that cannot carry GENERATION as the words are laid out; CLAIMS_LOST as an unlisted fourth class, with frame copies before the claim check; START skipped or waited for; LOST_WITH_OWNER double-counting. None needs a change to the writer, the switch table or a new wait."
+  },
+  "remoteControlDeviceReport": false,
+  "toolsUsed": [
+   "Bash",
+   "Read",
+   "advisor",
+   "StructuredOutput"
+  ],
+  "sessionId": "548cc3e6-4b28-4a87-b830-6e00c1ee829e"
+ },
+ {
+  "type": "result",
+  "key": "v2:6e32a2850a82b0f6d17b2f944ea6e50478f69e31a7531511517794bf0e7aec64",
+  "agentId": "a2787222eb086a70b",
+  "result": {
+   "checked": "Read completely: DESIGN-v2.md (3,507 lines), LEDGER-v2.md, and findings F1-F12, BLD-1..9, R1-R7 and CC-1..19 in refute-findings.md. Recomputed with python3 -I -B one-liners and v2_figures.py read line by line; no model run, nothing built, nothing on the GPU, no file edited, ps checked first.\n\nFigures recomputed and found to hold:\n- 3.5: every row (1.1-1.6, 0.4-1.5, 3.5-6.2, 0.060-0.068, 0.3-2.2) and the like-for-like pairs (+0.10..0.12, +0.19, +0.72..0.74). The inputs were checked against the C4 cost summary (nosys 3.22-4.51; ar32 29.63-29.91 at 48 warps, 33.16-33.60 from 384; rec 2.09; ar_sc 5.59 / 3.07) and against F/basis.md 4.1, 4.3 and 4.4.\n- FIG-3 / 4.7: 16.38, 13.65, 8.19 and 4.10M/s, and PASS_WORK_NS 149-351, 283-502 and 371-603 us.\n- FIG-4: 10.7-10.9 passes per token and 2.87-2.88.\n- A1: 1.26-2.23 ms, 2,404-2,436 and 2,380-2,412 tok/s; 120E+33,984 at k=2 = 5.66 MiB; 247.5 MiB; 15.03 MiB.\n- A2: 45.8-46.6%, 12.3%, 91.6-93.2%, 24.6%, 53.1-54.0%, and every writer-only and 2% figure.\n- A3: 1.47-1.67 ms, 42.2-43.8 tok/s (6.9-9.6% below), 41.4-42.9 tok/s (8.8-11.4% below), 0.245 ms = 1.15%.\n- A4: 1,289-1,311, 1,293-1,338, 1,276-1,298, 28.7M/s, 3.5 / 4 launches, 57%, 238k records = 3.81 MB. Grants stop above 3,152,504 and 4,725,368 B; the step-simulation logic was read; 10.53 MiB.\n- 2.6: the new rows reproduce to the byte.\n- Byte cap: 10,836 (6E) and 13,004 (5E), and 5,128 B over.\n- 12.1 item 14: 793,208 B, 1.51 buffers, 49,572 records.\n- C8(e): width 0.42. C5 0.90 rule: 0.072-0.093. FIG-11: 1.36-1.46, 3.9-9.7 s, +28/69%.\n- Atomic-form recount over the stated file set: relaxed cas 187, acq_rel add 74, release cas 46, acquire cas 24, acq_rel cas 1.\n\nResults lines opened (they hold):\n- rec-current README:46-62, 108-118, 132-140, 155-166, 192-198, 208-220, 243-253, and analysis-llama.txt in full. Resolutions confirmed: tg 0.02 and 0.67; pp 0.12-0.17 and 4.95/5.54; p32 0.19-1.26 and 1.04; p32 decl 1,350.11/1,381.56 = 2.3%. rec-t: 15,711,207,424 records in 802/844 s.\n- step0 README:78-90, 96-106, 113-116 and e6-drain:130-136.\n- map-model README:30-40, 104-114, 144-150, 208-224.\n- hash-round1 README:38-54 and probe-cost README:198-236.\n- consumer-first.md:796-806 and switched-buffers.md:885-912.\n\nFacts and other sources opened (they hold): F/delivery a3, a4, b5 and the gaps; shardload C.0, C.1d, C.4, D.5, E; consumers.md:125 and 432; external 11.2 items 6-7; DIGEST headings; panel.json (the 0.90 rule and the 0.2 ms rule).\n\nCode opened at P (all citations hold):\n- TR:25-29, 188-192, 530-577.\n- MM:88-124, 380-386 (env_ms has no clamp), 489-507, 660-690, 745-765, 822-848, 855-882, 960-980, 1012-1020, 1280-1295.\n- nv_gpu_model_maps.hpp:44-72 and 126-134; map_common_def.hpp:206-214; per_cpu_array_map.cpp:196.\n- nv_gpu_device_hash_map.cpp:21-26, 57-66, 270-302, 505-545, 728-735, 980-1008, 1056-1069. Its anonymous namespace actually ends at :577.\n- nv_attach_impl.cpp:1045-1060, 1184-1268, 2085-2102, 2412-2433, 2576-2610.\n- nv_attach_fatbin_record.cpp:240-270 and 353.\n- nv_attach_impl_frida_setup.cpp:300-360, 420-434, 615-675.\n- probed_launch_activity.hpp:36-105.\n- bpf_attach_ctx_cuda.cpp:630-790, bpf_attach_ctx.cpp:192-199, bpf_attach_ctx.hpp:165-176 and 222, map_handler.hpp:400-406.\n- RT:372-420 and 1312-1330.\n- bpftime_shm_internal.cpp:1775-1794, syscall_server_main.cpp:744-758, gpu/README.md:166-169.\n- pt_loader_rec.c:33-36, 264-270, 306-316, 408-428.\n- kernelretsnoop.c:40-56 and 86-112, and kernelretsnoop.bpf.c (key u32).\n- nv_gpu_ringbuf_map.cpp:90-104.\n\nChecked as stated:\n- No [v2b] mark sits in the room rules, the 4.3 tables, the 4.4 code, 4.5 or the 6.4 exit steps. The only marks there are the PS3 capture scope, the PS5 overshoot/CLAIMS_LOST text and the 187 count, so \"C3 not rerun\" holds.\n- Greps for superseded text (old cost ranges, dropped_after, 2.4-2.9, 13,005, 720,896, 38,000, \"one class\", \"if C8 allows\", \"unchanged loader\") find only the marked withdrawal notes.\n\nRulings on the group's findings:\n- Fixed in substance: F2, F3, F4, F7, F9, F10, F11, F12 (a-f), BLD-2, BLD-6, BLD-8, BLD-9, R5, R6, CC-3, CC-4, CC-8, CC-9, CC-10 (its original items), CC-11, CC-12, CC-16, CC-17, CC-19.\n- F8: the partial rejection holds. The server sizes the map with no CUDA call (2.1), and option (iii) is offered.\n- Fixed only in part: F5, F6, CC-5 (see not_fixed).\n\nNot checked: c3/v2-output.txt figures and any model run; findings outside this group; MM:583; the clang/ptxas evidence of other lenses.",
+   "not_fixed": [
+    {
+     "id": "F5",
+     "why": "3.5 (lines 650-659) prints lane-0 parts as '5.7 to 32 times' the per-thread figure. It says the lower end 'is the smallest measured ratio of a single instruction'. The atom ratio comes from F/basis.md 4.1: lane 0 on one word per warp costs 1.57 / 2.06 / 5.56 ns per warp, against all 32 lanes at 0.275 / 0.465 / 0.445 ns per thread (anchor / large / full). That gives 5.7 / 4.4 / 12.5, so the smallest measured ratio is 4.4 (large shape), not 5.7. Every lane-0 lower end therefore rests on the anchor shape, not on the stated rule: W1 0.19, call 0.09, kept 3.5 (summary line 198, A1/A2) and dropped 0.3. With 4.4 they are 0.15, 0.07, 3.44 and 0.26. Nit: the untagged upper-bound argument ('a warp-wide instruction with one active lane costs at most what it costs with 32 active lanes') sits below the one ratio FIG-1 prints for the fence, 32.4.",
+     "repair": "Either say 'smallest ratio measured at the anchor shape', or use 4.4 and reprint the lane-0 lower ends (kept 3.4-6.2, dropped 0.26-2.2) in 3.5, section 1 and A1/A2. Tag the 32x bound [inferred] and note the fence's 32.4."
+    },
+    {
+     "id": "F6",
+     "why": "Both every-thread rows (line 669, with v2_figures.py REL_FORM) price 'the release form of the commit 0.02-0.03 [empty, per thread, the lane's own slot]'. The source, F/basis.md 4.3, is a different measurement: 'acquire on a CAS plus release on a store, against the relaxed forms ... 0.0199 / 0.0197 / 0.0275', a claim-and-release pair. The same table also says: 'Not isolated anywhere: one st.release.gpu against one st.relaxed.gpu.' F6 asked each part to carry its basis; this part names a measurement that does not exist.",
+     "repair": "Relabel the part as 'acquire CAS + release store against relaxed forms (a pair), an upper proxy; the release store alone was never isolated'."
+    },
+    {
+     "id": "CC-5",
+     "why": "The ledger says the falsifier and the report were reconciled, but 12.1 still disagrees with C5's rules. (1) 12.1 item 3 (lines 2489-2491) makes the kept-path falsifier fire only 'each beyond the resolution of its cell'. C5's kept path (lines 3148-3153) also stops when 'Within the resolution of a threshold: treated as above it'. (2) 12.1 item 4 (2495-2496) says 'Falsifier: C5 above 0.10 ns per attempt'. C5's branch above 0.10 first takes the inline form if C2 allows it (3131-3133), and its 0.02 band moves the effective edge to 0.08 (see regressions).",
+     "repair": "Have 12.1 items 3 and 4 quote C5's regions exactly: within resolution counts as above; above 0.10 means the inline form if C2 allows it, otherwise stop."
+    }
+   ],
+   "regressions": [
+    {
+     "where": "13 C5 'Drop path, every thread', lines 3124-3133; decision 13 lines 3419-3423; 12.1 item 4",
+     "claim": "The 0.02-ns band sends a measurement that equals the design's own estimate to the wrong branch, and mislabels the band's A3 figure.",
+     "evidence": "C5 reads: 'a value within 0.02 ns of a threshold counts as above it. At most 0.07 ns per attempt: A3 stands as estimated. Above 0.07 and at most 0.10: ... A3 is reported at the measured value, 8-12% below the probe alone'. The estimate is 0.060-0.068 (3.5, FIG-2). Every value in it lies within 0.02 of 0.07, so confirming the estimate lands in the decision-13 branch; 'stands as estimated' is reached only at d <= 0.05, below the estimate's low end. Recomputed with FIG-7's inputs (kept records 0.10-0.60 ms, probe alone 46.72-47.00 tok/s): d = 0.05 gives 5.9-7.9% below; 0.060-0.068 gives 6.9-9.6%; 0.08 gives 8.8-10.7%; 0.10 gives 10.7-12.5%. The '8-12%' branch therefore actually covers (0.05, 0.08], which is 5.9-10.7%. Decision 13 (a) 'Accept up to 12% below ... (C5's band up to 0.10 ns)' effectively ends at 0.08 ns / 10.7%. A measured 0.085-0.10, which (a) accepts, is sent to the inline-or-stop branch.",
+     "severity": "major",
+     "repair": "Write the regions so that the estimate can confirm itself. For example: d + 0.02 <= 0.09: A3 stands, restated at d; d - 0.02 > 0.10: inline form or stop; otherwise decision 13. In each branch print A3 at the measured d, not a fixed '8-12%'."
+    },
+    {
+     "where": "13 C4 (b2), lines 3076-3080",
+     "claim": "The guard rule is written for a 2 ms period only, though (a)/(d) may change the period.",
+     "evidence": "(b2) reads: 'at most 0.5 ms: the guard does not bind at 2 ms. Above: the period is 4 x PASS_WORK_NS and section 8 is restated with it.' (d) (3085-3087) can make the default 5 ms, 10 ms or synchronize-only. Example: at a 10 ms period with PASS_WORK_NS = 0.6 ms, (b2) sets the period to 2.4 ms, shorter than what (d) chose. The guard binds only above period/4.",
+     "severity": "minor",
+     "repair": "Read (b2) at the period that (a)/(d) leaves: PASS_WORK_NS at most a quarter of that period means the guard does not bind; above it, the period becomes max(that period, 4 x PASS_WORK_NS)."
+    },
+    {
+     "where": "13 C4 (h) lines 3103-3106; C9 rule 1 lines 3249-3254; C9 rule 3 lines 3269-3271; reading rule lines 2848-2852",
+     "claim": "Three new rules leave a region with no outcome, against the section's 'Every rule below has an outcome for every result' (line 2833) and the 'What changed' list (lines 55-56).",
+     "evidence": "The reading rule: \"'Clearly at or below T' means d + r <= T; 'clearly above T' means d - r > T; anything else is 'within the resolution of T', and each rule says what happens then.\"\n- (h): 'A loss within 2.3 points ... changes nothing; a loss clearly above 2.3% is added to A4's statement'. With r = 2.3 for this cell (table line 2846), a loss in (2.3, 4.6] matches neither branch.\n- C9 rule 1: 'within the range ... or better: section 8 stands ... Clearly below that range ...'. A value between (low - r) and low matches neither.\n- C9 rule 3: 'Within 2 points ...: stands. Lower by more: ...'. A kept share more than 2 points above the formula has no outcome.",
+     "severity": "minor",
+     "repair": "Give each rule its missing branch. (h): above 2.3 and not clearly above 2.3, repeat with 6 rounds and then apply the same reading. C9 rule 1: within resolution of the low end, repeat; still within, section 8 stands. C9 rule 3: higher by more than 2 points, restate the formula's assumptions (full seals, no held pass)."
+    },
+    {
+     "where": "13 C4 (g), lines 3097-3102, against A9 lines 2202-2210 and 4.2 in-call mode lines 920-930",
+     "claim": "The in-call cell measures one pass per synchronize, a mode the design does not have, and its rule offers in-call as the default on that figure.",
+     "evidence": "C4 (g): '(one pass inside every interposed application synchronize ...) at most 0.2 ms ...: in-call delivery can be offered as the default ... at its measured price'. 4.2: 'In-call mode repeats PS1-PS6 inside the synchronize call until a pass is complete ...'. A9: 'That estimate is for one pass per call; this design repeats passes inside the call, so here it is a lower bound.' The cell therefore measures the lower bound, and the rule treats it as the price.",
+     "severity": "minor",
+     "repair": "Run (g) with the loop of 4.2 and report passes per call and time per synchronize. Otherwise state that (g)'s figure is a lower bound and that it cannot by itself make in-call the default."
+    },
+    {
+     "where": "6.5 'A tool's module left unprobed ...', lines 1741-1750; 10.1 line 2286 (and the frida_setup row, 2284)",
+     "claim": "FATBINS_UNPATCHED would not count fatbins, as stated ('The word counts fatbins, not attempts').",
+     "evidence": "There are two problems.\n(1) The late listener path retries the fatbin. Opened: nv_attach_fatbin_record.cpp:259-270 (try_loading_ptxs throws 'PTX passes failed'; ptx_loaded is set only at :353, on success). nv_attach_impl_frida_setup.cpp:320 and :354 call try_loading_ptxs on every __cudaRegisterFunction and __cudaRegisterVar, and the wrapper (:420-434) catches each throw. A listener call 'from the late listener wrapper' therefore adds 1 per registered function and variable of one failing fatbin.\n(2) The two passages specify different mechanisms for the same route. 6.5 calls the listener 'at the two silent returns of (2)'. 10.1 turns those returns 'into recorded errors', which then reach the listener at :2584 (or :270 -> :2097 / the wrapper). Built together, they count one fatbin twice.\nAlso, 10.1's frida_setup row cites only :625-675 (the synchronize replacements), not the wrapper.",
+     "severity": "minor",
+     "repair": "Keep one 'reported unpatched' flag per fatbin_record and call the listener once per record, where the fatbin is finally loaded unpatched. Turn the silent returns into errors only, with no direct listener call. Add the wrapper's lines to 10.1."
+    },
+    {
+     "where": "4.2 PS5 lines 900-906; A6 row line 2170; section 1 lines 172-174 and 180-186; 12.1 item 9 line 2525; decision 12 line 3406",
+     "claim": "A pass that finds its claim lost takes records it never enqueues, and its later attempts are in no word. This class is missing from the declared classes, and it contradicts the summary's room guarantee.",
+     "evidence": "PS5 places the pass's frames first ('Frames are placed by room rule 4 ... write a LOSS frame') and only 'Then, in this order: check that this process still holds the producer claim ...; if not, nothing is published, the agent stops enqueuing, and it adds 1 to ... CLAIMS_LOST'.\n- The scan kernel has already taken those slots (commit word 0). CLAIMS_LOST counts passes, so the taken records are in no word, and the live process's later attempts are counted only on its device.\n- Section 1 says 'a live process never takes a record it cannot enqueue; ... DROP_NO_ROOM counts it if it ever happens' and 'Three classes have no count'. A6 says only 'that pass publishes nothing and the agent stops'.\n- The frames were written past prod_pos into a queue whose claim another agent holds. That is the two-writer hazard the claim exists to prevent.\nThis sits on BLD-5's ground; it is reported here as a consistency regression.",
+     "severity": "minor",
+     "repair": "Check the claim in PS1 too, before enqueuing kernels and before writing any frame. On a lost claim, add the pass's taken records and the OPEN/PENDING gauges to a map-level word (as LOST_WITH_OWNER). Declare 'claim lost in a live process' as a fourth class in section 1, 6.4, 12.1 item 9, decision 12 and A6."
+    },
+    {
+     "where": "6.2 row 'hint part of DROP_FULL', line 1518, against the 4.3 B1 bookkeeping (line 981), 7.2 word 24 (line 1833) and 7.5 (lines 1966-1967)",
+     "claim": "Row B1 without a grant attributes its overshoot and its hint refusals to different reasons.",
+     "evidence": "6.2: the hint difference goes 'to the reason of the shard's last row (H: consumer, B1: pending, else burst)'. 4.3 B1: 'CLAMP success: COUNT(peek) - CAP -> over_pending with a grant, over_queue without'. HELD_PASSES counts 'B1 without a grant: the queue had no room'. With an absent consumer and one pending slot, the overshoot goes to DROP_FULL_CONSUMER while the hint refusals (nearly all of the loss) go to DROP_FULL_PENDING. That contradicts 7.5: 'every refusal is in DROP_FULL_CONSUMER'.",
+     "severity": "minor",
+     "repair": "In the 6.2 row: B1 without a grant counts as consumer, B1 with a grant as pending."
+    },
+    {
+     "where": "2.5 lines 459-461; 6.5 lines 1707-1708; A6 line 2161; against 6.1 line 1498, 7.2 lines 1845-1846 and 3.1 lines 534-557",
+     "claim": "The texts disagree on whether a process without a producer slot can count ALIGN.",
+     "evidence": "2.5: 'SIZE, UNROUTED and NORING can'. 6.5: '(NORING, or SIZE / UNROUTED)'. A6: 'with that process's SIZE and UNROUTED counts'. But 6.1 has ATTEMPTS_NORING = DROP_NORING + their DROP_SIZE + DROP_ALIGN + DROP_UNROUTED, and 7.2's map words include ALIGN. 3.1 lists the size, counters-only and alignment decisions without saying which takes precedence for a counters-only process.",
+     "severity": "minor",
+     "repair": "State the patch-time precedence (size, then alignment, then counters-only), and add ALIGN to 2.5, 6.5 and A6 (or remove it from 6.1 and 7.2)."
+    },
+    {
+     "where": "13 C9 'Cells', lines 3244-3248, against 10.5 lines 2371-2373",
+     "claim": "C9 at the first milestone reads words that the milestone does not have.",
+     "evidence": "C9: 'Before the build the shim has no queue and frees at once, so HELD_PASSES is 0 by construction; at the milestone the status words give all of these.' 10.5 defines the first milestone as 'device functions, routing, the two reader kernels and the MM kind with status words, before the queue, the polls and the claim code'. HELD_PASSES (queue room) is therefore also 0 or undefined at the milestone. Rule 1's measured pass term would also lack the queue copy and the per-pass claim calls that 6.4 puts inside PASS_WORK_NS.",
+     "severity": "minor",
+     "repair": "Either put the queue (room rules, frames) into the first milestone, or say that HELD_PASSES and the queue and claim share of the pass term are read only at a later milestone."
+    },
+    {
+     "where": "4.7 lines 1190-1196; section 8 branch (i) lines 2036-2040; A4 (1) lines 2118-2120; c3/v2_figures.py lines 95-102",
+     "claim": "The PASS_WORK_NS estimate silently assumes pinned staging.",
+     "evidence": "FIG-3 counts '2 launches 16-200 us'. PS3 (line 864) adds, 'With device staging (4.6) also the stream-ordered copy', a third enqueue call. 4.6 (lines 1152-1154) says which variant the board selects is unrecorded. At E = 65,536 the estimate's upper end is 0.50 ms. One more enqueue at the b5 call range (8-100 us) puts it above branch (i)'s 0.5 ms condition, which 4.7 and A4 call 'at the edge'.",
+     "severity": "minor",
+     "repair": "Print the estimate for both variants (three enqueue calls with device staging), and state which variant branch (i) and A4 (1) assume at 65,536."
+    },
+    {
+     "where": "LEDGER-v2.md F2 entry, lines 301-302; c3/v2-figures.txt FIG-3 row 'own work or completion 2.0 ms x 4 -> one pass per 8.0 ms'",
+     "claim": "The ledger and the FIG-3 label multiply the completion time by 4, against the design's formula.",
+     "evidence": "DESIGN 4.7 line 1178: 'E / max(period, completion time of a pass, 4 x PASS_WORK_NS)', and lines 1188-1189: 'with a completion time of 8 ms, 4.1M/s'. The guard of 4.1 is on CPU work only. The ledger says 'a 2 ms completion under a 4-times rule 4.10M/s'; under the design's formula a 2 ms completion gives 16.4M/s.",
+     "severity": "minor",
+     "repair": "Relabel the FIG-3 row 'own work 2.0 ms, or a completion time of 8 ms', and correct the ledger sentence."
+    },
+    {
+     "where": "6.5 lines 1711-1719; A6 row line 2162",
+     "claim": "'PRODUCERS_REFUSED on every path' is narrower than A6 states, and the cited early returns do not do what the text says.",
+     "evidence": "6.5: 'adds 1 ... on every path that leaves extra_buffer 0, once the process is known to have a CUDA link and a stream map ... The existing pre-pass ... returns with a log line only at such places ([verified] bpf_attach_ctx_cuda.cpp:637-646, 696-700, 708-714)'.\n- Opened: :637-646 return with no log line, and before the CUDA-link test at :655-675.\n- :637 includes direct_run, which is bpftimetool cuda (bpf_attach_ctx.hpp:167-170).\n- By 6.5's own qualifier, a 1534 pre-pass of the same shape leaves extra_buffer 0 there with PRODUCERS_REFUSED unwritten, while A6 says 'written on every such path'.\n- Whether FATBINS_UNPATCHED catches the resulting throw depends on when the listener is installed, which 6.5 does not say.",
+     "severity": "minor",
+     "repair": "Install the listener, or write the word, before the early returns. Otherwise declare direct run unsupported for type 1534 (refused at attach, with a status word)."
+    },
+    {
+     "where": "13 C8 (e) lines 3219-3220; C9 rule 2 lines 3255-3256",
+     "claim": "The 0.4-point width assumes independent passes.",
+     "evidence": "The width is '[computed: 3 x sqrt(0.01 x 0.99 / 5,000)]', which treats 5,000 passes as independent trials. Held passes come in runs (a queue without room holds consecutive passes until the consumer frees a buffer), and blocked passes come in B1, B2, O1 sequences (4.5). The effective sample is smaller and the width wider, so the 0.6% / 1.4% cut-offs can be crossed by noise.",
+     "severity": "minor",
+     "repair": "Compute the width over episodes (runs of held or blocked passes) or over blocks of passes, or state the independence assumption beside the figure."
+    },
+    {
+     "where": "Decision 17, lines 3456-3460",
+     "claim": "Side (b)'s cost figures are selected unfavourably.",
+     "evidence": "Decision 17 says 'hand-written per-thread stores there cost 2.0 times (8 B: 0.065 against 0.032 ns) to 4.0 times'. F/basis.md 4.4 gives 8-B stores (device/registered) of 0.032/0.065 (anchor), 0.060/0.060 (large) and 0.174/0.215 (full), i.e. 1.0-2.0 times. It also says 'today's real-kernel path with word copies costs 14.6-14.75 ns per record there', while 3.5 (lines 684-689) calls the same o-word figure 'registered memory, one ring per thread, the busy word and a system fence: an upper anchor ..., not a prediction'.",
+     "severity": "minor",
+     "repair": "In decision 17, print the shape range (1.0-2.0x for 8-B stores, about 3.5-4.0x for 32-B records) and carry the o-word caveat."
+    }
+   ],
+   "verdict": "Stands with repairs; no blocker. Of the 28 findings in this group, 25 are fixed in substance (the design or the claim changed, not only the wording). F5, F6 and CC-5 are fixed only in part. F8's partial rejection holds. Every code citation the second revision added was opened and says what the text claims. All of v2_figures.py's figures recompute. Nothing in the revision touches a row of 4.3, a room rule or an exit step, so the statement that C3 need not be rerun holds. What the revision added has one major misfire: C5's drop-path rule sends a measurement equal to the design's own 0.060-0.068 ns estimate into decision 13's band and mislabels that band as 8-12% (it is 5.9-10.7%). It also has minor holes:\n- region gaps in C4 (b2) and (h) and C9 rules 1 and 3;\n- C4 (g) measures one in-call pass instead of the loop;\n- FATBINS_UNPATCHED overcounts on the late listener path, and once more if both 6.5's and 10.1's mechanisms are built;\n- CLAIMS_LOST is an undeclared fourth uncounted class that contradicts the summary;\n- inconsistent B1 loss attribution, ALIGN in processes without a slot, and C9's milestone lacking the queue;\n- a pinned-staging-only PASS_WORK_NS estimate, a mislabelled FIG-3 row, the PRODUCERS_REFUSED qualifier, the binomial width, and the decision 17 figures.\nEach repair is local to its section."
+  },
+  "remoteControlDeviceReport": false,
+  "toolsUsed": [
+   "Bash",
+   "Read",
+   "mcp__ccd_turn__update_plan",
+   "advisor",
+   "StructuredOutput"
+  ],
+  "sessionId": "548cc3e6-4b28-4a87-b830-6e00c1ee829e"
+ },
+ {
+  "type": "result",
+  "key": "v2:2b5e8db7ae7cdc81aa4bd420967d205b9ed6a321b806f4216a288e4ca1694687",
+  "agentId": "ac95e5b29fa4d7550",
+  "result": {
+   "checked": "Read completely: DESIGN-v2.md (3,507 lines), LEDGER-v2.md, and the findings of my group in refute-findings.md (IL-1 to IL-11, MM-1 to MM-9, CC-1, CC-6, CC-18, BLD-1). Also read c3/README.md, recmc.py (whole), v2_runs.py (whole), and the search, liveness and run code of recmc_runs.py.\n\nCode opened: RT:365-420 (stack_slot, has_frame); MM:885-960 (the exit delivery: try_lock_for 200 ms, then one deliver_locked call with a deadline of now + 1 s); vm/llvm-jit/src/compiler.cpp:383-412 (the GPU stack is an i64 array, so the depot is 8-aligned); SYNTHESIS.md 6.4 (the old exit wording).\n\nPer finding: I opened the place the ledger names and compared it with the finding's claim and repair.\n- Fixed in substance (the rule changed, not only the wording): IL-1/MM-9 (row O1 now does lap[it]++, ACTIVE, open, epoch); IL-2 (`left`, plus the harvest in row R); IL-3 (`taken`, compared one pass late); IL-4 (hold and heldq cleared by S, B2 and X; 4.5 and section 8 restated); IL-5 (O2 needs late_ok; a scan kernel only with a grant, a late bit or final; an owed job reserves 3 HDR + n REC); IL-6 (rule 5); IL-7 (R before X; X's overshoot follows the other buffer's state); IL-8 a/b/c and the job_pass guard; IL-9 a/b; IL-10 (rule added); IL-11 (guard on PASS_WORK_NS).\n- Also fixed: MM-1 to MM-8 (P92, P93, exch.b64, the strong reset, retags, 5.8, C1, PS labels, the P26 precondition); CC-1 (stuck slot, back-off, the five consequences); CC-6 (COUNT 58 bits, LAP 4, BUF 1; CLAMP in R; 2.3; R.1; 12.1 item 15); CC-18; BLD-1 (the patch-time offset test and row ALIGN).\n- Residues of IL-9, IL-10 and BLD-1 are listed as regressions.\n\nThe model:\n- v2_runs.py encodes every row and every bookkeeping entry of the revised 4.3 table. That covers the row order R, X, S, E, H, B1, B2, O1, O2; CLAMP and harvest in R with job_pass refreshed; X's overshoot by state; hold and heldq cleared by B2 and X; O1 as row S; O2 under late_ok; `left`; owed = FIRST only. It also encodes the taken self-check and the identity check at every quiet pass (ID1_quiet), the scan-kernel rule of PS1, scan launch errors in PS4, and the exit closing passes repeated until the word is closed and no FIRST job is owed.\n- Deviations are supersets or equivalent: row X issues FIRST over 0 slots; JBUF is reset only while the word is open; at most one extra closing pass for pending slots.\n- Revised rules that are neither modelled nor named in C3's \"not covered\" row: the in-call loop's continue and stop rules, the 2 x NSH x CAP bound after a failed reader, and room rule 3's \"an owed shard is not granted\" (harmless).\n\nv2-output.txt against C3: every state and transition count, every depth and every coverage figure matches (26,149 / 25,786 / 13,219 / 384 / 480 / 1,057). The total is 46,380,277. M8's 18,913,435 is in recmc-output.txt, and the sha256 of recmc.py matches.\n\nRerun: `v2_runs.py quick` (one core, 106 s, no benchmark running, nothing in c3/ written). The 12 runs and the scenario and room sections are identical to the recorded output. The rerun is at /tmp/claude-2002/-home-jetson-src/548cc3e6-4b28-4a87-b830-6e00c1ee829e/scratchpad/v2-quick.txt.\n\nWalked by hand:\n- Room rules in bytes at the default geometry (Q 1,581,056, G 786,576, WRAP 248, FINAL_RESERVE 1,024): an owed job at the threshold, two grants followed by a failed scan, a granted shard with a pending buffer that was not due, the LOSS rule. All hold.\n- Two shards: nothing crosses shards on the device; the owed jobs and the single WRAP are covered.\n- The in-call loop; device staging with a failed copy enqueue; exit over an owed job (one and two shards, and a second scan failure).",
+   "not_fixed": [],
+   "regressions": [
+    {
+     "where": "6.4 exit steps (3)-(4), lines 1594-1597 and 1612-1616; row O2, line 969; identity line 3, line 1494",
+     "claim": "The second counting pass, new in v2, has no stated job. As a counting pass it is `final`, so row O2 issues a RESCAN (\"final sets it\"). That RESCAN can take a slot that the first counting pass already declared LOST_PENDING_AT_EXIT. The record then counts in both ENQUEUED and LOST_PENDING_AT_EXIT, and the third identity line overshoots RESERVED by one per such record. Step 3's \"rescanned a last time\" is contradicted. Run without `final`, row O1 (closed word, a FREE buffer, not final) would reopen a buffer after the exit's counting pass.",
+     "evidence": "Line 1596: \"a pending buffer is rescanned a last time; slots still pending after it are LOST_PENDING_AT_EXIT. (4) A second counting pass, for EXIT_QUIET\". Row O2: \"RESCAN of a pending buffer if late_ok (final sets it)\", alternating, so the second pass rescans the other pending buffer. A late commit between the two counting passes is exactly the after-main class that EXIT_QUIET exists for. The model has no second counting pass (C3 not-covered row, line 2947).",
+     "severity": "minor",
+     "repair": "Run the second counting pass as a switch kernel only: final rows, an empty late mask, no job; it harvests and sums the counters. Or set LOST_PENDING_AT_EXIT from PENDING after the last exit pass, and say which counting pass the identity is exact for."
+    },
+    {
+     "where": "6.4 step (2), lines 1590-1600; 4.5 item 5, line 1110",
+     "claim": "Step 2 repeats closing passes \"until every shard is closed, no FIRST job is owed and PENDING is 0, or until the existing deadline\". With a slot that never commits (4.5: retired for the life of the process), PENDING never reaches 0, so step 2 always runs to the deadline. That deadline is the single deadline of the whole exit delivery, so no time is left for steps 3-4. Then EXIT_DELIVERY = 0 (line 1599 needs the counting pass consumed), EXIT_QUIET = 0, the last counter sums and closed-word COUNTs are never read, and LOST_PENDING_AT_EXIT is never set. That contradicts 4.5 item 5 (\"the slot is LOST_PENDING_AT_EXIT at exit\"). The wording was already in SYNTHESIS.md and the rewrite kept it, although the revision now has a stuck-slot classification it could use here.",
+     "evidence": "MM:939-943: one try_lock_for(200 ms), then deliver_locked(exit, now_ns() + 1000000000) for the whole exit. The model stops after one extra closing pass (exit_extra = 1), and C3 lists \"more than one further closing pass\" as not covered.",
+     "severity": "minor",
+     "repair": "End step 2 once the word is closed, nothing is owed, and one round of rescans took nothing (or once PENDING counts only non-stuck slots). Reserve part of the exit deadline for the two counting passes."
+    },
+    {
+     "where": "4.2 In-call mode, lines 920-930 (the IL-9 answer); 4.5 \"Meanwhile\", lines 1081-1091",
+     "claim": "The loop can run to the 1 s deadline in every synchronize call when a slot is stuck and a second stream keeps writing during the call. The continue conditions added for IL-9 (a) (B1 with a grant; O1) keep firing in the 4.5 cycle B1, B1, B2, O1. No pass is complete: the word is closed, or a slot is pending, and even a slot classified stuck needs row E with COUNT(peek) = 0, which continuous writes prevent. So the stop condition (every incomplete shard held for credit or waiting for a writer) never holds. Each cycle also closes the shard for one pass period. SYNTHESIS.md's loop stopped at the first B1. IL-9 (b)'s wait of 1 s per call comes back through another cause; with no stuck slot, repeated row S under continuous writes already did this before.",
+     "evidence": "Lines 922-926 list the continue and stop conditions; the cycle is at lines 1084-1088. A5 and 5.6 row 6 allow writes from two streams. A9 prices in-call delivery per pass or per call (lines 2202-2209), never as a stall of up to 1 s. The model has no in-call loop.",
+     "severity": "minor",
+     "repair": "Cap the passes of one call, for example one B1, B1, B2, O1 cycle plus one pass per shard. Or stop once every shard has been sealed or closed by a pass enqueued after the synchronize and each pending buffer has been rescanned once."
+    },
+    {
+     "where": "4.2 PS4, lines 877-883, against PS0 lines 763-773 and PS5 line 886",
+     "claim": "The copy retry of the IL-10 answer is not tied to the in-flight test. PS0 ends an in-flight pass on the first successful query and then reads staging. The text does not say when the failed copy is enqueued again, nor how often it is retried before READER_STATE = failed (copy). If the retry waits for a later trigger, the query succeeds once the two kernels are done, and the agent reads host staging that the copy never wrote: pass p-1's header and tags. PS5's \"check the header's pass number\" has no action for a mismatch. The taken records are then either delivered twice or skipped and overwritten by the next scan (the IL-10 outcome), caught only afterwards by UNACCOUNTED_MAX.",
+     "evidence": "Line 773: \"staging is read exactly once, when a later query succeeds\". Line 879: \"only the copy is enqueued again\". Line 886: \"Per shard: check the header's pass number.\" The model has no copy task.",
+     "severity": "minor",
+     "repair": "Let the in-flight mark record that the copy is still owed. PS0 enqueues the copy before it queries, and only a query after a successful copy enqueue ends the pass. A header whose pass number is not the pass's own is a counted fault, never consumed. State the retry bound."
+    },
+    {
+     "where": "3.1 \"where the record lies\", lines 541-552; 10.2 item 1, lines 2297-2301; against C2, lines 2905-2906",
+     "claim": "The routing condition admits a record pointer based on %SPL. 3.1 routes \"a frame slot at an offset that is a multiple of 8\" and defines a frame slot by stack_slot(): \"%SP or %SPL plus a constant\". %SPL is the depot's local address, and W3's `ld.u64 [ptr + 8k]` is a generic load, so a passed-through %SPL-based pointer reads the wrong memory. BLD-1's repair said \"Route only when the base is %SP\"; C2 checks for %SP; 3.1 and 10.2 do not restrict the base.",
+     "evidence": "RT:375-377: \"base %SP (the frame's generic address) or %SPL (its local address) plus a constant\". 3.2 W3 has no state space on the load. Every dump that was read shows param3 as %SP plus a constant, so this is a hole in the rule as worded, not a known tool.",
+     "severity": "minor",
+     "repair": "Route only when stack_slot() returns base %SP (has_frame() confirmed) and the offset is a multiple of 8. A %SPL base goes to the ALIGN refusal, or is converted with cvta.local in the routed block."
+    },
+    {
+     "where": "4.2 room rules 5-6, lines 825-837; 6.4 succession, lines 1654-1656; C3 room, lines 3030-3031",
+     "claim": "Rule 6's invariant \"avail >= 0 at every pass boundary of a live process\" is false for a successor owner when no consumer ran between the owners. The predecessor's final LOSS and EXITED frames (plus a pad) and the successor's START frame lie in FINAL_RESERVE, up to 584 B by rule 5's own sum. The successor's avail subtracts the full 1,024 B again, so it starts as low as -584 B. Grants are not affected (none are given), but the statement is an invariant. For a later owner the START frame can find no room: rule 5 says such a frame is \"skipped and counted in FRAMES_SKIPPED\", while 6.4 says the owner \"runs counters-only passes until that frame is placed\", which is never if it was skipped.",
+     "evidence": "[computed] Before the exit, used <= Q - 1,024. Then 176 + 80 + 248 + 80 B are added, so used <= Q - 440 and the successor's avail = Q - used - 1,024 >= -584. The room enumeration leaves out START frames and succession.",
+     "severity": "minor",
+     "repair": "State rule 6 for an owner whose predecessor's fixed frames have been consumed, or subtract only the unspent part of FINAL_RESERVE. Say that a START frame waits for room and is never skipped."
+    },
+    {
+     "where": "6.2, rows \"overshoot part\" and \"hint part\", lines 1517-1518; 7.2 HELD_PASSES, line 1833",
+     "claim": "The reason given to the hint part of DROP_FULL disagrees with the reason the same rows give their CLAMP. Row B1 without a grant is \"held for credit\" (HELD_PASSES) and its CLAMP books over_queue (CONSUMER), yet the hint refusals after it go to \"B1: pending\". Row R's CLAMP books PENDING, yet its hint refusals go to \"else burst\". Under overload the hint part is \"nearly all\" of DROP_FULL, so this rule decides the reason split.",
+     "evidence": "Line 1517: \"at a CLAMP over_queue in row H and in row B1 without a grant, over_pending in row B1 with a grant and in row R\". Line 1518: \"(H: consumer, B1: pending, else burst)\".",
+     "severity": "minor",
+     "repair": "Split the hint part by the row's own reason: H and B1 without a grant go to CONSUMER; B1 with a grant and R go to PENDING; otherwise BURST."
+    },
+    {
+     "where": "13 C3, mapping table lines 2940-2947 and lines 2949-2955; 4.3 model note, lines 1016-1019",
+     "claim": "Three revised rules are neither in the model nor in C3's \"not covered\" list. (1) The in-call loop's continue and stop conditions (4.2, the IL-9 answer). (2) The bound after a failed reader, 2 x NSH x CAP: the model's in_flight_bound kind checks only the per-pass bound, and \"READER_STATE after two launch errors\" is listed as a superset that checks no bound. (3) Room rule 3's \"a shard with an owed FIRST job is not granted\": the model grants it, which is harmless because row R comes first. Separately, \"reproduces recmc-output.txt state for state\" overstates what was checked.",
+     "evidence": "recmc.py line 461: BOUND = (CAP if g or f) + pending. v2_runs.py lines 785-796 compare only the (states, transitions) counts and one depth, not state sets. The mapping table has no in-call row.",
+     "severity": "minor",
+     "repair": "Add the in-call loop, the failed-reader bound and the owed-shard grant to the \"not covered\" row (or model them). Write \"with the same state and transition counts\" in place of \"state for state\"."
+    }
+   ],
+   "verdict": "All 24 findings of the protocol group are fixed in substance. The table, the pass rules and the accounting changed, not only the wording; none is wrongly rejected, and not_fixed is empty.\n\nv2_runs.py encodes every row and every bookkeeping entry of the revised 4.3, and its deviations are supersets or equivalent. Every figure that C3 and the ledger quote matches v2-output.txt. The quick layer reruns identically, the regression runs A1 to A3 reproduce the counts of recmc-output.txt, and the controls fail as stated.\n\nEight minor problems remain, all outside the state model, and none needs a wait or a new drop exit:\n1. The new second counting pass can take records that were already declared LOST_PENDING_AT_EXIT.\n2. \"PENDING is 0\" lets one stuck slot use up the whole exit deadline, so the counting passes never run.\n3. The widened in-call loop can stall up to 1 s per call under a second writing stream with a stuck slot.\n4. The copy-retry rule is not tied to PS0's query.\n5. The routing rule admits a record pointer based on %SPL.\n6. A successor owner's avail can start negative, against rule 6's stated invariant.\n7. Two reason assignments for DROP_FULL contradict each other.\n8. C3's mapping table omits the in-call loop and the bound after a failed reader."
+  },
+  "remoteControlDeviceReport": false,
+  "toolsUsed": [
+   "Bash",
+   "Read",
+   "advisor",
+   "StructuredOutput"
+  ],
+  "sessionId": "548cc3e6-4b28-4a87-b830-6e00c1ee829e"
+ }
+]
