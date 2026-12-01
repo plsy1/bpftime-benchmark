@@ -1,0 +1,11 @@
+name=rcost-c5-20261201-172922-pp-l4-refill-2000 exdir=/home/jetson/src/bpftime-gpu-work/proto/rec
+server: SRV_ENV='BPFTIME_MAP_GPU_THREAD_COUNT=1 BPFTIME_SHM_MEMORY_MB=1024 PT_DRAIN_US=0 PT_REC_SZ=16' ./pt_loader_rec /home/jetson/src/bpftime-gpu-work/proto/rcost/bpf/empty_ropek.bpf.o /home/jetson/src/bpftime-gpu-work/runs/rcost-c5-20261201-172922-pp-l4-refill-2000
+victim: VIC_ENV='BPFTIME_MAP_GPU_THREAD_COUNT=1 BPFTIME_SHM_MEMORY_MB=1024 ' NO_AGENT='1' env LD_PRELOAD=/home/jetson/src/bpftime-proto-70f7/build-cuda/runtime/agent/libbpftime-agent.so:/home/jetson/src/bpftime-gpu-work/proto/rcost/build/librc_reader.so RC_MODE=refill RC_PERIOD_US=2000 RC_E=32768 RC_KPTX=/home/jetson/src/bpftime-gpu-work/proto/rcost/build/rc_reader_k.ptx RC_LOG=/home/jetson/src/bpftime-gpu-work/runs/rcost-c5-20261201-172922-pp-l4-refill-2000/rc_reader.json /home/jetson/src/workloads/llama.cpp/build-ptx87/bin/llama-bench -m /home/jetson/src/workloads/models/tinyllama-1.1b-chat-v1.0.Q4_K_M.gguf -r 5 -o json -p 512 -n 0
+start 2026-12-01 17:46:50.865230140
+emc 3199000000 gpu 1020000000 cpu5 1728000
+server ready 17:46:51.283066844
+client_rc=0 client_ms=16756
+server_rc=0
+memavail_min_kb=2096540 memavail_samples=24
+emc_end 3199000000
+end 2026-12-01 17:47:14.212004417

@@ -1,0 +1,55 @@
+== items: median tokens/s per pass [samples 3-5 max-min %] (overrides applied)
+  pp:base        2513.10 [0.07%] (0)  |  2510.04 [0.05%] (0)
+  pp:drop-t      2488.93 [0.12%] (1)  |  2490.24 [0.10%] (1)
+  pp:drop-w      2488.44 [0.03%] (1)  |  2508.05 [0.05%] (1)
+  pp:kept1-t     2443.55 [0.03%] (1)  |  2440.31 [0.07%] (1)
+  pp:kept1-w     2471.89 [0.07%] (1)  |  2493.35 [0.05%] (1)
+  pp:kept8-t     2440.06 [0.01%] (1)  |  2441.98 [0.02%] (1)
+  pp:kept8-w     2472.57 [0.10%] (1)  |  2494.79 [0.05%] (1)
+  pp:none-t      2498.02 [0.04%] (0)  |  2498.42 [0.03%] (0)
+  pp:none-w      2499.94 [0.04%] (0)  |  2499.86 [0.15%] (0)
+  pp:ret-t       2500.92 [0.08%] (1)  |  2496.50 [0.02%] (1)
+  pp:ret-w       2497.97 [0.01%] (1)  |  2512.59 [0.01%] (1)
+  tg:base        67.81 [0.09%] (0)  |  68.03 [0.06%] (0)
+  tg:drop-t      58.36 [0.08%] (1)  |  58.11 [0.03%] (1)
+  tg:drop-w      57.23 [0.68%] (1)  |  57.32 [0.03%] (1)
+  tg:kept1-t     41.62 [0.04%] (1)  |  41.61 [0.03%] (1)
+  tg:kept1-w     46.87 [0.59%] (1)  |  46.78 [0.41%] (1)
+  tg:kept8-t     41.03 [0.01%] (1)  |  40.84 [0.02%] (1)
+  tg:kept8-w     46.75 [0.65%] (1)  |  46.98 [0.05%] (1)
+  tg:none-t      63.20 [1.71%] (0)  |  63.19 [0.34%] (0)
+  tg:none-w      64.39 [0.26%] (0)  |  64.62 [0.02%] (0)
+  tg:ret-t       62.98 [0.12%] (1)  |  62.85 [0.29%] (1)
+  tg:ret-w       61.86 [0.04%] (1)  |  62.16 [0.04%] (1)
+
+== differences: drop of the item against its zero point, per pass; resolution; ns per attempt [computed]
+-- tg
+  C  the call alone [t]                                          0.35 / 0.54 %  (res 1.71%, WITHIN); 0.0023 / 0.0035 ns/attempt
+  D  dropped attempt, without the call [t]                       7.34 / 7.55 %  (res 0.43%); 0.0513 / 0.0530 ns/attempt
+  K1 kept record, one word, without the call [t]                 33.92 / 33.80 %  (res 0.29%); 0.3325 / 0.3314 ns/attempt
+  K8 kept record, 8 SM words, without the call [t]               34.86 / 35.01 %  (res 0.45%); 0.3466 / 0.3497 ns/attempt
+  map vs record built (drop - none) [t]                          7.67 / 8.05 %  (res 1.71%); 0.0536 / 0.0565 ns/attempt
+  map vs record built (kept1 - none) [t]                         34.15 / 34.15 %  (res 1.71%); 0.3348 / 0.3349 ns/attempt
+  map vs record built (kept8 - none) [t]                         35.09 / 35.36 %  (res 1.71%); 0.3489 / 0.3532 ns/attempt
+  C  the call alone [w]                                          3.93 / 3.80 %  (res 0.49%); 0.8300 / 0.7974 ns/attempt
+  D  dropped attempt, without the call [w]                       7.48 / 7.79 %  (res 0.68%); 1.7065 / 1.7741 ns/attempt
+  K1 kept record, one word, without the call [w]                 24.23 / 24.75 %  (res 0.59%); 6.7500 / 6.9072 ns/attempt
+  K8 kept record, 8 SM words, without the call [w]               24.42 / 24.43 %  (res 0.65%); 6.8195 / 6.7887 ns/attempt
+  map vs record built (drop - none) [w]                          11.12 / 11.29 %  (res 0.68%); 2.5365 / 2.5715 ns/attempt
+  map vs record built (kept1 - none) [w]                         27.21 / 27.61 %  (res 0.59%); 7.5800 / 7.7046 ns/attempt
+  map vs record built (kept8 - none) [w]                         27.39 / 27.30 %  (res 0.65%); 7.6495 / 7.5861 ns/attempt
+-- pp
+  C  the call alone [t]                                          -0.12 / 0.08 %  (res 0.18%, WITHIN); -0.0206 / 0.0137 ns/attempt
+  D  dropped attempt, without the call [t]                       0.48 / 0.25 %  (res 0.18%); 0.0855 / 0.0447 ns/attempt
+  K1 kept record, one word, without the call [t]                 2.29 / 2.25 %  (res 0.18%); 0.4167 / 0.4094 ns/attempt
+  K8 kept record, 8 SM words, without the call [t]               2.43 / 2.18 %  (res 0.18%); 0.4427 / 0.3970 ns/attempt
+  map vs record built (drop - none) [t]                          0.36 / 0.33 %  (res 0.12%); 0.0649 / 0.0584 ns/attempt
+  map vs record built (kept1 - none) [t]                         2.18 / 2.33 %  (res 0.13%); 0.3961 / 0.4231 ns/attempt
+  map vs record built (kept8 - none) [t]                         2.32 / 2.26 %  (res 0.08%); 0.4221 / 0.4106 ns/attempt
+  C  the call alone [w]                                          0.08 / -0.51 %  (res 0.59%, WITHIN); 0.4481 / -2.8788 ns/attempt
+  D  dropped attempt, without the call [w]                       0.38 / 0.18 %  (res 0.79%, WITHIN); 2.1777 / 1.0234 ns/attempt
+  K1 kept record, one word, without the call [w]                 1.04 / 0.77 %  (res 0.87%); 5.9995 / 4.3624 ns/attempt
+  K8 kept record, 8 SM words, without the call [w]               1.02 / 0.71 %  (res 0.90%); 5.8415 / 4.0336 ns/attempt
+  map vs record built (drop - none) [w]                          0.46 / -0.33 %  (res 0.79%, WITHIN); 2.6258 / -1.8555 ns/attempt
+  map vs record built (kept1 - none) [w]                         1.12 / 0.26 %  (res 0.87%); 6.4477 / 1.4836 ns/attempt
+  map vs record built (kept8 - none) [w]                         1.09 / 0.20 %  (res 0.90%); 6.2896 / 1.1547 ns/attempt
