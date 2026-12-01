@@ -1,4 +1,4 @@
-# The record writer's own cost, the reader's cost and the framework's cost (2026-12-01)
+# Each map's own cost and the framework's cost: the record stream (12-01) and the other four maps (12-02)
 
 User 12-01 ("先把这些都测出来 明确map本身开销和框架开销把这些数据先搞明白"): measure, on real
 kernels, what the record-stream design (`gpu/rec-design-20261129`, map type 1534) costs by
@@ -26,6 +26,28 @@ LD_PRELOAD shim beside the agent.
   **tg** = `mul_mat_vec_q`, 128-token generation (24,510,464 attempts per token every thread,
   765,952 lane 0); **pp** = RoPE-K, 512-token prefill (22,528 per token every thread, 704
   lane 0); "every thread" or "lane 0" (one record per warp).
+
+## All five maps, one table (added 12-02, addendum 3)
+
+Each map's minimal probe (one operation, constant key, every thread) against its own empty
+probe; ns per thread execution [computed]; the two figures are the two passes (or pass pairs).
+1530-1533 run as built on the prototype branch (routing pass and delivery thread included);
+1534's writer is hand-written to the design, and its zero point is the same probe with the
+record built and the call not made (section 2).
+
+| map | operation | tg `mul_mat_vec_q` | pp RoPE-K |
+|---|---|---:|---:|
+| 1530 thread-local area | entry stores 8 B, exit loads and compares | 2.82 / 2.68%; 0.017-0.018 ns | within resolution |
+| 1531 sum array | add 1 to key 0 | 4.75 / 4.31%; 0.028-0.031 ns | within resolution |
+| 1532 device per-thread array | add 1 to the thread's own key 0 | **24.73 / 24.55%**; 0.200-0.201 ns | **10.62 / 9.87%**; 1.9-2.1 ns |
+| 1533 device hash map | hit on key 0, add 1 | 8.88 / 8.95%; 0.060 ns | within resolution |
+| 1534 record stream, dropped | hint load, one counter add, the call | 7.67 / 8.05%; 0.054-0.057 ns | 0.36 / 0.33%; 0.058-0.065 ns |
+| 1534 record stream, kept | reservation, record stores, commit, the call | 34.15 / 34.15%; 0.335 ns | 2.18 / 2.33%; 0.40-0.42 ns |
+
+Framework, same passes: the exit-only empty probe 1.96 / 1.94% of tg against no agent, the
+entry and exit empty probes 3.20 / 2.79%; on pp within resolution (`analysis-mo.txt`). Every
+1531-1533 run counted exactly the thread executions (15,711,207,424 per tg run, 69,206,016 per pp
+run; 1533's error words 0). Section 5 has the details.
 
 ## Summary
 
@@ -139,7 +161,34 @@ writers; `full - refill` is the reader's cost.
 - This settles the design's open branch: passes complete every 2 ms inside tg's graph replays
   (branch (i), SPEC section 8), at this pass size.
 
-## 5. What it means (inferred)
+## 5. The other four maps (addendum 3; passes m1, m2; `analysis-mo.txt`)
+
+Probes `pt_mo.bpf.c`, driver `run_mo.sh`, loader `../tools/pt_loader` (1533 prefilled with key 0).
+32 timed runs, all rc 0.
+
+| item | tg tokens/s (m1 / m2) | pp tokens/s |
+|---|---|---|
+| no agent | 67.97 / 67.60 | 2,503.8 / 2,492.2 |
+| empty probe, exit (A/A 66.57 / 66.63; 2,518.3 / 2,519.3) | 66.63 / 66.29 | 2,504.2 / 2,518.9 |
+| empty probes, entry and exit | 65.79 / 65.72 | 2,500.2 / 2,499.9 |
+| 1530 | 63.94 / 63.96 | 2,518.6 / 2,493.1 |
+| 1531 | 63.47 / 63.43 | 2,518.3 / 2,493.1 |
+| 1532 | 50.16 / 50.02 | 2,238.4 / 2,270.4 |
+| 1533 | 60.71 / 60.36 | 2,510.9 / 2,500.2 |
+
+- Resolutions: tg 0.50-0.59%, pp 0.56-1.43%. pp's no-agent run in m2 (2,492.2) sits below the
+  empty probe (2,518.9), so pp's framework figure is noise there.
+- The entry probe alone (entry and exit against exit only): 1.27 / 0.87% on tg.
+- Against the earlier figures of the NUC table (1530 about 0%, 1531 1.6-2.4%, 1533 hit 7-8%
+  estimated): those came from the latency tool's forms with other zero points; here, with one
+  operation on a constant key against the empty probe, 1530 is 2.7-2.8%, 1531 4.3-4.8% and 1533
+  8.9-9.0%. Why 1531 is dearer here than in the 11-18 add-path measurement (0.010-0.015 ns) was
+  not examined; every thread adds to one key, so each (SM, lane) shard word takes the adds of
+  up to 48 warps.
+- 1532 is the dearest by far (0.20 ns per thread on tg, about 2 ns on pp); its cause was not
+  examined (its lookup path and its 5.8 MB device array are candidates).
+
+## 6. What it means (inferred)
 
 - For the design: the drop path is as estimated; one reservation word stays (decision 18, C5's
   rule: one word no dearer); the reader's cost is small at 16M records/s and the period holds.
@@ -150,7 +199,7 @@ writers; `full - refill` is the reader's cost.
 - Every-thread records on tg cannot all be delivered anyway (24.5M attempts per token): there
   the hot path is the drop path, 7.7-8.1% (0.054-0.057 ns per attempt).
 
-## 6. Limits
+## 7. Limits
 
 - Hand-written forms of the design in the place of helper 25's body: the real routed call has
   three arguments, not five; the kept form reuses ring slots with no reader (measurement form).
@@ -164,7 +213,8 @@ writers; `full - refill` is the reader's cost.
 - `RULES-rcost.md` (with addenda 1-2), `forms.txt` (ptxas + SASS of every override).
 - Scripts: `pt_rc.bpf.c`, `build_rc.sh`, `make_rc_ovr.py`, `rc_reader.c`, `rc_reader_k.cu`,
   `run_rc.sh`, `analyze_rc.py`, `summary_rc.py`.
-- Analyses: `analysis-c12.txt`, `analysis-c34.txt`, `analysis-c56.txt`, `summary.txt`.
+- Analyses: `analysis-c12.txt`, `analysis-c34.txt`, `analysis-c56.txt`, `summary.txt`,
+  `analysis-mo.txt`; for the four maps `pt_mo.bpf.c`, `build_mo.sh`, `run_mo.sh`, `analyze_mo.py`.
 - `out/` (driver logs per pass), `runs/` (every run's client and server logs, meta, the shim's
   JSON). The dumped and overridden PTX (about 180 MB) stays on the Jetson under
   `W/proto/rcost/dump` and `W/proto/rcost/ovr`; its sha256 names are in `forms.txt`.

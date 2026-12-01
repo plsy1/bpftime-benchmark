@@ -134,3 +134,27 @@ MEMBAR, `kept1c` drops one MEMBAR, `kept1n` drops both MEMBARs and the CCTL. Ite
 Passes c5, c6: tg: empty, l4 x 5, ret-t, kept1-t, kept1a-t, kept1c-t, kept1n-t, ret-w,
 kept1-w, kept1a-w, kept1c-w, kept1n-w; pp: empty, l4 x 5. 22 items, shuffled. Untimed pre-checks
 (`-r 1`) of every new item first.
+
+## Addendum 3 (2026-12-02, written before passes m1, m2): the four other prototype maps
+
+User 12-02 ("开搞"): the same method for the other four maps of the model (1530 thread-local
+area, 1531 sum array, 1532 device per-thread array, 1533 device hash map), so that all five
+(with 1534 above) sit in one table. They run as built on `proto/map-model-70f7bc1f` (004216068,
+the routing pass and the delivery thread included), not as overrides.
+
+- Probes `pt_mo.bpf.c`, built by `build_mo.sh`: one operation, constant key 0, every thread:
+  `mo1530` the entry stores a constant 8-B value into the thread-local area, the exit loads and
+  compares it (entry and exit probes); `mo1531` the exit adds 1 to key 0 (result unused);
+  `mo1532` the exit adds 1 to the thread's own key 0 (plain load and store); `mo1533` the exit
+  looks up key 0 of a 64-entry hash map, prefilled by the loader (`PT_PREFILL=m:1`), and adds 1
+  (a hit; the companion status array declared as 1533 requires).
+- Zero points: `empty` (exit-only empty probe) for 1531-1533; `empty2` (entry and exit empty
+  probes) for 1530; `empty2 - empty` is reported as the entry probe's framework cost.
+- Cells: tg (`mul_mat_vec_q`, thread count 720,896) and pp (RoPE-K, 524,288); every thread only.
+  Items per cell: `base`, `empty`, `empty-aa`, `empty2`, `mo1530`, `mo1531`, `mo1532`, `mo1533`;
+  16 per pass, two passes m1, m2, shuffled; loader `../tools/pt_loader`; driver `run_mo.sh`.
+- Validity: rc 0; the map dump after the run (`maps.json`, `m.kv`) shows the operation happened
+  (1531 and 1533 sums above 0, 1533's companion error words 0; 1532 values above 0; 1530 has no
+  CPU view and is taken as valid if the run is). The delivery threads of 1531, 1532 and 1533 run
+  as by default: their cost is part of the map's.
+- Pre-check: every new item once, untimed (`-r 1`), with the dump check.
