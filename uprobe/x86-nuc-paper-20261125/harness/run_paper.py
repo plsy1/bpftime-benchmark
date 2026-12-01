@@ -103,7 +103,7 @@ SWITCHES = {
     'NOOP_OUTPUT': {'BPFTIME_DIAG_NOOP_OUTPUT': '1'},
     'AOT0': {'BPFTIME_AOT_CACHE': '0'},
 }
-STAGES = ('S1', 'S2h', 'S2hm', 'S2m', 'S3', 'S4', 'S4lat', 'S4pb', 'S4mp')  # S4pb: I4, + SSLSNIFF_PB_PAGES; S4mp: I2, -p per worker
+STAGES = ('S1', 'S2h', 'S2hm', 'S2m', 'S3', 'S4', 'S4lat', 'S4pb', 'S4mp', 'S4poll')  # S4poll: W, + SSLSNIFF_POLL_US; S4pb: I4, + SSLSNIFF_PB_PAGES; S4mp: I2, -p per worker
 S4LAT_LOADER = '/sslsniff/sslsniff-s4lat2'  # H2 (rebuilt after review; see module doc)
 PERF = {'mode': None, 'start': 2.0, 'dur': 16.0}
 PERF_EVENTS = {
