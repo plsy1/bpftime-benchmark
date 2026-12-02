@@ -1,7 +1,14 @@
 #include "catch2/catch_test_macros.hpp"
 #include "trampoline/gpu_recstream_layout.h"
+#include "recstream_ptx.h"
 #include <cstdint>
+#include <cstdlib>
+#include <regex>
 #include <set>
+#include <sstream>
+#include <string>
+#include <unistd.h>
+#include <vector>
 
 // The record stream's one layout definition (1534, stage one; plan
 // results gpu/rec-design-20261129, STAGE1.md, build step B1). The formulas
@@ -457,4 +464,88 @@ TEST_CASE("Record stream layout fingerprint covers constants and offsets",
 			true, false));
 	REQUIRE(RECSTREAM_LAYOUT_FP == f.h);
 	REQUIRE(layout_fingerprint() == f.h);
+}
+
+// ---------------------------------------------------- the generated PTX
+// (build step B2): the shipped device functions, read as text. No GPU.
+namespace
+{
+std::vector<std::string> ptx_lines(const char *text)
+{
+	std::vector<std::string> out;
+	std::istringstream in(text);
+	for (std::string l; std::getline(in, l);)
+		out.push_back(l);
+	return out;
+}
+size_t occurrences(const std::string &text, const std::string &what)
+{
+	size_t n = 0;
+	for (size_t i = text.find(what); i != std::string::npos;
+	     i = text.find(what, i + 1))
+		n++;
+	return n;
+}
+} // namespace
+
+TEST_CASE("The shipped record stream functions keep their memory orders",
+	  "[recstream-layout]")
+{
+	const std::string ptx = RECSTREAM_PTX;
+	// SPEC 3.2: W1, W2, W4; F1, F2 and the patch-time counts
+	CHECK(occurrences(ptx, "ld.relaxed.gpu.global.b64") == 1); // W1
+	CHECK(occurrences(ptx, "atom.acq_rel.gpu.global.add.u64") == 1); // W2
+	CHECK(occurrences(ptx, "st.release.gpu.global.b64") == 1); // W4
+	CHECK(occurrences(ptx, "red.relaxed.gpu.global.add.u64") == 3); // F1 F2 count
+	// the only weak accesses are W3's: the caller's record (a generic
+	// 8-byte load) and the slot's payload (a global 8-byte store)
+	const std::regex weak(
+		R"(^\s*(ld|st)\.(volatile\.)?(global\.)?[usb]\d+\s|^\s*(atom|red)\.(global\.)?(add|cas|exch|min|max))");
+	size_t weak_loads = 0, weak_stores = 0;
+	for (const auto &l : ptx_lines(RECSTREAM_PTX)) {
+		if (!std::regex_search(l, weak))
+			continue;
+		INFO(l);
+		if (std::regex_search(l, std::regex(R"(^\s*ld\.u64\s)")))
+			weak_loads++;
+		else if (std::regex_search(l,
+					   std::regex(R"(^\s*st\.global\.u64\s)")))
+			weak_stores++;
+		else
+			FAIL("another weak access");
+	}
+	CHECK(weak_loads == 1);
+	CHECK(weak_stores == 1);
+	// three functions, not visible, no module header
+	CHECK(occurrences(ptx, ".func ") + occurrences(ptx, ".func\t") == 3);
+	CHECK(occurrences(ptx, "__bpftime_recstream_emit(") == 1);
+	CHECK(occurrences(ptx, "__bpftime_recstream_count(") == 1);
+	CHECK(occurrences(ptx, "__bpftime_recstream_layout_fp(") == 1);
+	CHECK(occurrences(ptx, ".visible") == 0);
+	CHECK(occurrences(ptx, ".version") == 0);
+	CHECK(occurrences(ptx, ".target") == 0);
+	// the layout it was built with
+	std::smatch m;
+	const std::regex fp(
+		R"(__bpftime_recstream_layout_fp\(\)\s*\{[^}]*mov\.u64\s+%rd\d+,\s*(-?\d+);)");
+	REQUIRE(std::regex_search(ptx, m, fp));
+	CHECK((uint64_t)std::stoll(m[1].str()) == RECSTREAM_LAYOUT_FP);
+	// ptxas takes the text for the Orin (sm_87) behind a module header
+	const char *ptxas = "/usr/local/cuda/bin/ptxas";
+	if (access(ptxas, X_OK) != 0)
+		SKIP("no ptxas");
+	char path[] = "/tmp/bpftime-recstream-XXXXXX";
+	const int fd = mkstemp(path);
+	REQUIRE(fd >= 0);
+	const std::string module =
+		".version 7.8\n.target sm_87\n.address_size 64\n" + ptx;
+	REQUIRE(write(fd, module.data(), module.size()) ==
+		(ssize_t)module.size());
+	close(fd);
+	const std::string cmd = std::string(ptxas) +
+				" -arch=sm_87 -o /dev/null " + path +
+				" > /dev/null 2>&1";
+	const int rc = std::system(cmd.c_str());
+	unlink(path);
+	CHECK(rc == 0);
 }
