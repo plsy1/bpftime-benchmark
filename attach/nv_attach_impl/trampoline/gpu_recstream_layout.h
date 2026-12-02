@@ -4,17 +4,19 @@
 // The one definition of the reservation word, the commit word, the counter
 // rows, the device block, the pinned staging, the queue entry header, the
 // status words and the geometry rule. Users:
-// - the device functions and reader kernels (recstream/recstream.cu,
-//   shipped as ../recstream_ptx.h with every constant and offset below
-//   compiled in: after changing this file, regenerate it);
+// - the device functions (recstream/recstream.cu) and the reader kernels
+//   (recstream/recstream_reader.cu), shipped as ../recstream_ptx.h with
+//   every constant and offset below compiled in: after changing this file,
+//   regenerate it;
 // - the routing pass (the `geom` immediate, the counter rows of the patch-time
 //   refusals) and the trampoline's counted refusal;
 // - the syscall server's map object (geometry, status words, the queue);
 // - the agent's pre-pass and delivery (block, staging, room rule);
 // - the tests.
 // RECSTREAM_LAYOUT_FP covers the constants and the offsets at sample
-// geometries; recstream_ptx.h returns the value it was built with from
-// __bpftime_recstream_layout_fp, and [recstream-layout] compares the two.
+// geometries; the device functions return the value they were built with
+// from __bpftime_recstream_layout_fp, the reader module holds it in the global
+// bpftime_rec_reader_layout_fp, and [recstream-layout] compares both.
 //
 // Reservation word (one, at block offset 128, alone on its 128-B line):
 //   bits 63-6 COUNT  reservations since the reader last wrote the word
@@ -222,14 +224,22 @@ enum : uint32_t {
 	HDR_CHAIN_FAULT = 4, // scan kernel (red), must stay 0
 	HDR_TAG_MISMATCH = 5, // scan kernel (red), must stay 0
 	HDR_LAYOUT_FP = 6, // RECSTREAM_LAYOUT_FP of the writing host
-	// tests only (the STALL build of recstream.cu): the first writer of
-	// slot HDR_TEST_STALL - 1 leaves W4 out and stores the slot's address
-	// and its commit word here, for a later kernel to commit
+	// tests only (the STALL build of recstream.cu): stall k (0, 1) is
+	// words HDR_TEST_STALL + TEST_STALL_STRIDE * k and the two after it;
+	// its key is (buffer << 32 | slot) + 1, and the first writer of that
+	// slot in that buffer (any lap) leaves W4 out and stores the slot's
+	// address and its commit word, for a later kernel to commit
 	HDR_TEST_STALL = 8,
 	HDR_TEST_SLOT = 9,
 	HDR_TEST_COMMIT = 10,
 	HDR_WORDS = 16
 };
+constexpr uint32_t TEST_STALLS = 2;
+constexpr uint32_t TEST_STALL_STRIDE = 3;
+RECSTREAM_HD constexpr uint64_t test_stall_key(uint64_t buf, uint64_t slot)
+{
+	return (buf << 32 | slot) + 1;
+}
 constexpr uint64_t MAGIC = 0x34333531636572ull; // "rec1534"
 
 // Reader state words (u64, at RS_OFF). Words 0-23 are written by the switch
@@ -335,8 +345,11 @@ constexpr uint64_t STG_FAULT_OFF =
 constexpr uint64_t STG_SLOTS_OFF = STG_FAULT_OFF + 64;
 
 // Staging header words, written by the switch kernel's shard thread: the
-// reader state after the row's bookkeeping (done of a buffer not sealed in
-// this pass as read in the quiet test), before this pass's scan.
+// reader state after the row's bookkeeping, before this pass's scan: a buffer
+// sealed in this pass shows its new n and done 0, the other one n and done as
+// read in the quiet test (STAGE1 section 4 step 3 says "as read in the quiet
+// test"; the room rule's reserve needs the values after the row). The fault
+// counts (STG_FAULT_OFF) are those of the scans of earlier passes.
 enum : uint32_t {
 	SH_PASS = 0,
 	SH_INFO = 1, // info_word(...)
@@ -626,6 +639,8 @@ constexpr uint64_t layout_fingerprint()
 		HDR_TAKE_FAULT,	 HDR_CHAIN_FAULT, HDR_TAG_MISMATCH,
 		HDR_LAYOUT_FP,	 MAGIC,		  RS_OPEN,	 RS_CLOSED,
 		HDR_TEST_STALL,	 HDR_TEST_SLOT,	  HDR_TEST_COMMIT,
+		TEST_STALLS,	 TEST_STALL_STRIDE, STG_HDR_OFF,
+		SH_N1,		 SH_DONE1,
 		RS_STATE0,	 RS_LAP0,	  RS_N0,	 RS_EPOCH,
 		RS_EP0,		 RS_JOB_PASS,	  RS_JOB_KIND,	 RS_JOB_BUF,
 		RS_RESERVED,	 RS_OVER,	  RS_CLOSED_CUR, RS_SEALS,
@@ -667,6 +682,7 @@ constexpr uint64_t layout_fingerprint()
 	h = fp_mix(h, staging_counter_offset(CTR_ALIGN, 7));
 	h = fp_mix(h, info_word(ROW_B, JOB_RESCAN, 1, 1, 0, BS_ACTIVE,
 				BS_RETIRED, true, false));
+	h = fp_mix(h, test_stall_key(1, 7));
 	return h;
 }
 
@@ -680,6 +696,9 @@ static_assert(COUNTERS_ONLY_BYTES == 16896, "counters-only block");
 static_assert(make_word(0, 0, false, 0) == 0,
 	      "the zeroed word is open, buffer 0, lap 0");
 static_assert(W_CLOSED_WORD == make_word(0, 0, true, 0), "a closed word");
+static_assert(HDR_TEST_COMMIT + TEST_STALL_STRIDE * (TEST_STALLS - 1) <
+		      HDR_WORDS,
+	      "the test stalls fit the header");
 static_assert(HDR_WORDS * 8 <= HEADER_BYTES && HEADER_BYTES <= WORD_OFF &&
 		      WORD_OFF + WORD_LINE_BYTES <= RS_OFF &&
 		      RS_OFF + RS_BYTES <= CTR_OFF,

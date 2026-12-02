@@ -16,15 +16,22 @@
 //   job words, the staging header. Threads 1-64 sum the 32 lane words of one
 //   (counter row, SM group) into staging. Every reader-state access is a
 //   strong relaxed .gpu access (done's store of 0 must be: SPEC 5.2).
-// bpftime_rec_scan(block, staging, pass, cap, s): one thread per slot. A job
-//   runs only if job_pass is this pass. Slot i < n[job_buf]: acquire the
-//   commit word; this lap's and this slot's: copy the record words to
-//   staging, take the slot with a relaxed compare-and-swap to 0, tag it; 0:
-//   tag 0, never wait; another lap's commit: CHAIN_FAULT; anything else:
-//   TAG_MISMATCH; a failed take: TAKE_FAULT (all three must stay 0). The
-//   takes are counted into done[b] and taken once per warp (a ballot), after
+// bpftime_rec_scan(block, staging, pass, cap, s): T threads, any grid,
+//   striding by T over the job's slots (SPEC 4.4; one thread per slot when
+//   T >= n). A job runs only if job_pass is this pass. Slot i < n[job_buf]:
+//   acquire the commit word; this lap's and this slot's: copy the record
+//   words to staging, take the slot with a relaxed compare-and-swap to 0, tag
+//   it; 0: tag 0, never wait; another lap's commit: CHAIN_FAULT; anything
+//   else: TAG_MISMATCH; a failed take: TAKE_FAULT (all three must stay 0).
+//   The takes are counted into done[b] and taken once per warp and round (a
+//   ballot over the warp's lanes; every thread runs the same rounds), after
 //   every lane's take: only a later pass's switch kernel reads them, after
 //   this kernel has ended.
+// The staging header shows the state after the row (see the layout header's
+// SH_ words); its fault counts are those of earlier passes' scans.
+//
+// bpftime_rec_reader_layout_fp: RECSTREAM_LAYOUT_FP as this module was built
+// (the agent compares it with its own before using the module).
 //
 // Controls for the tests (BPFTIME_RECSTREAM_READER_FAULT): 1 no quiet test
 // (a RETIRED buffer is freed whatever done is); 2 every exchange of the word
@@ -135,6 +142,11 @@ static __device__ __forceinline__ void st_weak(u64 a, u64 v)
 	asm volatile("st.global.u64 [%0], %1;" ::"l"(a), "l"(v) : "memory");
 }
 
+static __device__ __forceinline__ u32 popc(u32 v)
+{
+	return (u32)__builtin_popcount(v);
+}
+
 struct reader_state {
 	u64 g;
 	__device__ u64 get(u32 w) const
@@ -154,6 +166,8 @@ struct reader_state {
 } // namespace recstream_reader
 
 using namespace recstream_reader;
+
+extern "C" __device__ u64 bpftime_rec_reader_layout_fp = RECSTREAM_LAYOUT_FP;
 
 extern "C" __global__ void __launch_bounds__(96)
 	bpftime_rec_switch(u64 block, u64 staging, u64 pass, u32 flags, u64 cap,
@@ -335,14 +349,25 @@ extern "C" __global__ void __launch_bounds__(256)
 	const u64 g = to_global(block);
 	const u64 st = to_global(staging);
 	const reader_state r{ g };
-	const u64 i = (u64)blockIdx.x * blockDim.x + threadIdx.x;
-	u32 took = 0;
+	// the job: the same for every thread (the switch kernel has ended)
+	u64 n = 0, L = 0;
 	u32 b = 0;
-	if (r.get(RS_JOB_PASS) == pass) {
-		const u64 kind = r.get(RS_JOB_KIND);
+	if (r.get(RS_JOB_PASS) == pass && r.get(RS_JOB_KIND) != JOB_NONE) {
 		b = (u32)(r.get(RS_JOB_BUF) & 1);
-		if (kind != JOB_NONE && i < r.get(rs_n(b)) && i < cap) {
-			const u64 L = r.get(rs_lap(b)) & W_LAP_MASK;
+		n = r.get(rs_n(b));
+		n = n < cap ? n : cap;
+		L = r.get(rs_lap(b)) & W_LAP_MASK;
+	}
+	const u64 T = (u64)gridDim.x * blockDim.x;
+	const u64 t0 = (u64)blockIdx.x * blockDim.x + threadIdx.x;
+	// the lanes this warp has (the block's last warp may be partial)
+	const u32 warp0 = threadIdx.x & ~31u;
+	const u32 lanes = blockDim.x - warp0 < 32 ? blockDim.x - warp0 : 32;
+	const u32 warp_mask = lanes == 32 ? 0xffffffffu : (1u << lanes) - 1;
+	for (u64 base = 0; base < n; base += T) {
+		const u64 i = base + t0;
+		u32 took = 0;
+		if (i < n) {
 			const u64 slot = g + slot_offset(cap, s, b, i);
 			const u64 tag = st + staging_tag_offset(s, i);
 			const u64 x = ld_acquire(slot); // the commit word
@@ -371,12 +396,12 @@ extern "C" __global__ void __launch_bounds__(256)
 				}
 			}
 		}
-	}
-	// count the takes once per warp, after every lane's take
-	const u32 mask = __nvvm_vote_ballot_sync(0xffffffffu, took != 0);
-	if ((threadIdx.x & 31) == 0 && mask != 0) {
-		const u64 nt = (u64)__builtin_popcount(mask);
-		red_add(g + rs_offset(rs_done(b)), nt);
-		red_add(g + rs_offset(RS_TAKEN), nt);
+		// count the takes once per warp, after every lane's take
+		const u32 mask = __nvvm_vote_ballot_sync(warp_mask, took != 0);
+		if ((threadIdx.x & 31) == 0 && mask != 0) {
+			const u64 nt = popc(mask);
+			red_add(g + rs_offset(rs_done(b)), nt);
+			red_add(g + rs_offset(RS_TAKEN), nt);
+		}
 	}
 }

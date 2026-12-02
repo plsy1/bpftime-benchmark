@@ -12,7 +12,8 @@
 // recstream_k_count: each thread calls __bpftime_recstream_count(block, row)
 // once and stores the result. recstream_k_emit: one call with the given
 // arguments (base 0 included). recstream_k_fp: the layout fingerprint.
-// recstream_k_late_commit: the W4 the STALL build left out, if any.
+// recstream_k_late_commit: the W4 the STALL build left out at stall k, if
+// any (launched after the stalled writer's kernel has ended).
 #include "recstream.cu"
 // as CUDA's headers define it (built here without them)
 #define __launch_bounds__(n) __attribute__((launch_bounds(n)))
@@ -111,12 +112,14 @@ extern "C" __global__ void recstream_k_emit(u64 block, u64 geom, u64 out)
 		__bpftime_recstream_emit(block, geom, (u64)rec);
 }
 
-extern "C" __global__ void recstream_k_late_commit(u64 block)
+extern "C" __global__ void recstream_k_late_commit(u64 block, u32 k)
 {
 	const u64 g = to_global(block);
-	const u64 slot = ld_relaxed(g + header_offset(HDR_TEST_SLOT));
+	const u32 d = TEST_STALL_STRIDE * (k % TEST_STALLS);
+	const u64 slot = ld_relaxed(g + header_offset(HDR_TEST_SLOT + d));
 	if (slot != 0)
-		st_release(slot, ld_relaxed(g + header_offset(HDR_TEST_COMMIT)));
+		st_release(slot,
+			   ld_relaxed(g + header_offset(HDR_TEST_COMMIT + d)));
 }
 
 extern "C" __global__ void recstream_k_fp(u64 out)

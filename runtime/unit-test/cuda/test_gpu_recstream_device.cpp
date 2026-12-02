@@ -425,10 +425,13 @@ int run_misc()
 // fewer than MIN_OVERLAPS it is inconclusive (exit 95; the parent runs it
 // again).
 //
-// The STALL build's first writer of slot 7 leaves out W4;
+// The STALL build's first writer of slot 7 of a chosen buffer leaves out W4;
 // recstream_k_late_commit performs it when the test releases the writer
 // (a writer stalled between W3 and W4; a kernel that never ends would hold
-// every kernel queued behind it).
+// every kernel queued behind it), after every writer kernel launched so far
+// has ended. Per pass the test also follows the reader state the CPU will
+// use: the open buffer, each buffer's lap and epoch, the epoch count, the
+// COUNT left in the open word (the OPEN gauge).
 
 struct rconfig {
 	const char *name;
@@ -438,11 +441,16 @@ struct rconfig {
 	u32 rec_words, threads, rounds, round_ns;
 	u32 lanes; // writer rounds at once, each lane on its own streams
 	bool consumer; // present: takes every entry after each pass
-	int stall; // 0 none; 1 slot 7's W4 left out, done later; 2 never done
+	// 0 none; 1 buffer 0's slot 7 W4 left out, done later; 2 never done;
+	// 3 both buffers' slot 7 (buffer 0 pending, buffer 1 sealed at exit),
+	// buffer 0's done between the exit passes, buffer 1's never
+	int stall;
 	u32 exit_after; // the exit after this many passes while rounds remain
 			// (0: once every round is done); the rest then find the
 			// word closed
 	bool control;
+	u32 scan_threads; // the scan's threads in one block (0: one per slot,
+			  // blocks of 256)
 };
 
 constexpr u32 POOL = 4; // streams per writer lane
@@ -456,8 +464,9 @@ const rconfig RCONFIGS[] = {
 	// two lanes: more than CAP per pass, overshoot
 	{ "r-two", RECSTREAM_READER_PTX, RECSTREAM_TEST_PTX_BASE, 1024, 16, 2,
 	  1024, 96, 500000, 2, true, 0, 0, false },
+	// ... scanned by one block of 80 threads: strides, a partial warp
 	{ "r-wide", RECSTREAM_READER_PTX, RECSTREAM_TEST_PTX_BASE, 512, 1024,
-	  128, 256, 64, 500000, 1, true, 0, 0, false },
+	  128, 256, 64, 500000, 1, true, 0, 0, false, 80 },
 	// no consumer: the queue fills, the shard is held (row H)
 	{ "r-absent", RECSTREAM_READER_PTX, RECSTREAM_TEST_PTX_BASE, 1024, 16,
 	  2, 1024, 96, 500000, 1, false, 0, 0, false },
@@ -477,6 +486,10 @@ const rconfig RCONFIGS[] = {
 	// ... never released
 	{ "r-never", RECSTREAM_READER_PTX, RECSTREAM_TEST_PTX_STALL, 1024, 16,
 	  2, 1024, 96, 500000, 1, true, 2, 0, false },
+	// both buffers pending at exit (row C's rescans alternate), one of
+	// them released between the exit passes
+	{ "r-exit-pending", RECSTREAM_READER_PTX, RECSTREAM_TEST_PTX_STALL,
+	  1024, 16, 2, 1024, 96, 500000, 1, true, 3, 0, false },
 	// controls: no quiet test (a buffer offered again under a stalled
 	// writer); the word's exchanges as a load and a store; the CLAMP as a
 	// store
@@ -511,6 +524,19 @@ int run_reader(const rconfig &c)
 	CK(cuModuleGetFunction(&f_scan, mr, "bpftime_rec_scan"));
 	CK(cuModuleGetFunction(&f_writers, mw, "recstream_k_writers"));
 	CK(cuModuleGetFunction(&f_late, mw, "recstream_k_late_commit"));
+	// the layout the reader module was built with
+	{
+		CUdeviceptr fpp = 0;
+		size_t fps = 0;
+		u64 fp = 0;
+		CK(cuModuleGetGlobal(&fpp, &fps, mr,
+				     "bpftime_rec_reader_layout_fp"));
+		CK(cuMemcpyDtoH(&fp, fpp, 8));
+		if (fps != 8 || fp != RECSTREAM_LAYOUT_FP) {
+			printf("reader module of another layout\n");
+			return 96;
+		}
+	}
 	const u64 cap = c.cap, s = c.s, qe = queue_entries(cap);
 	dev_mem block(device_bytes(cap, s));
 	// pinned staging; its device pointer must be its host pointer (C2)
@@ -535,21 +561,31 @@ int run_reader(const rconfig &c)
 		CK(cuStreamCreate(&ws, CU_STREAM_NON_BLOCKING));
 	const u64 attempts = (u64)c.threads * c.rounds * c.lanes;
 	dev_mem hctl(8 * H_WORDS), outcomes(attempts);
-	// the stall (STALL writers): the first writer of slot 7, in any lap
-	if (c.stall) {
-		const u64 key = STALL_SLOT + 1;
-		CK(cuMemcpyHtoD(block.p + header_offset(HDR_TEST_STALL), &key, 8));
+	// the stalls (STALL writers): the first writer of slot 7 of buffer 0
+	// (stall 0) and, for stall 3, of buffer 1 (stall 1), in any lap
+	for (u32 k = 0; k < (c.stall == 3 ? 2u : c.stall ? 1u : 0u); k++) {
+		const u64 key = test_stall_key(k, STALL_SLOT);
+		CK(cuMemcpyHtoD(block.p + header_offset(HDR_TEST_STALL +
+							TEST_STALL_STRIDE * k),
+				&key, 8));
 	}
-	auto late_commit = [&]() {
+	// the writer rounds
+	std::vector<u32> next_round(c.lanes, 0);
+	std::vector<CUstream> last(c.lanes, nullptr);
+	// stall k's W4, once every writer kernel launched so far has ended (a
+	// lane's round starts only after its previous one ended), so the
+	// stalled writer's stores are visible to the late kernel
+	auto late_commit = [&](u32 k) {
+		for (u32 l = 0; l < c.lanes; l++)
+			if (last[l] != nullptr)
+				CK(cuStreamSynchronize(last[l]));
 		u64 bp = block.p;
-		void *a[] = { &bp };
+		u32 kk = k;
+		void *a[] = { &bp, &kk };
 		CK(cuLaunchKernel(f_late, 1, 1, 1, 1, 1, 1, 0, wstreams[0], a,
 				  nullptr));
 		CK(cuStreamSynchronize(wstreams[0]));
 	};
-	// the writer rounds
-	std::vector<u32> next_round(c.lanes, 0);
-	std::vector<CUstream> last(c.lanes, nullptr);
 	auto lane_idle = [&](u32 k) {
 		if (last[k] == nullptr)
 			return true;
@@ -592,7 +628,14 @@ int run_reader(const rconfig &c)
 
 	violations v;
 	u64 pass = 0, prod = 0, cons = 0, copied = 0, drop_exit = 0,
-	    reserve = 0, late = 0, overlaps = 0;
+	    reserve = 0, late = 0, late_exit = 0, overlaps = 0;
+	// the reader state as the rows change it (STAGE1 section 4): the open
+	// buffer, each buffer's lap and epoch, the epoch count
+	u32 m_open = 0;
+	u64 m_lap[2] = { 0, 0 }, m_ep[2] = { 0, 0 }, m_epoch = 0;
+	const u32 scan_threads = c.scan_threads ? c.scan_threads : 256;
+	const u32 scan_blocks =
+		c.scan_threads ? 1 : (u32)((cap + 255) / 256);
 	u64 rows_seen[ROW_C + 1] = {}, clamps = 0;
 	std::vector<char> delivered(attempts, 0);
 	const bool debug = getenv("RECSTREAM_DEBUG") != nullptr;
@@ -609,8 +652,9 @@ int run_reader(const rconfig &c)
 		const bool scan = flags & (SW_GRANT | SW_LATE_OK | SW_FINAL);
 		if (scan) {
 			void *ca[] = { &bp, &sp, &pa, &cp, &ss };
-			CK(cuLaunchKernel(f_scan, (u32)((cap + 255) / 256), 1, 1,
-					  256, 1, 1, 0, rstream, ca, nullptr));
+			CK(cuLaunchKernel(f_scan, scan_blocks, 1, 1,
+					  scan_threads, 1, 1, 0, rstream, ca,
+					  nullptr));
 		}
 		CUresult q;
 		while ((q = cuStreamQuery(rstream)) == CUDA_ERROR_NOT_READY)
@@ -629,6 +673,30 @@ int run_reader(const rconfig &c)
 		else
 			v.add("no row");
 		clamps += (info & INFO_CLAMP_OK) != 0;
+		// the open buffer, laps and epochs (row S offers O: its lap and
+		// the epoch count go up, its epoch is the new count)
+		if (row == ROW_S) {
+			const u32 O = 1 - m_open;
+			m_lap[O]++;
+			m_ep[O] = ++m_epoch;
+			m_open = O;
+		}
+		v.add("the open buffer", info_open(info) != m_open);
+		v.add("the epoch count", H(SH_EPOCH) != m_epoch);
+		if (kind != JOB_NONE) {
+			v.add("the job's lap", H(SH_JOB_LAP) != m_lap[jb & 1]);
+			v.add("the job's epoch", H(SH_JOB_EP) != m_ep[jb & 1]);
+		}
+		// the COUNT left open: rows H and B leave the word's (CAP after a
+		// CLAMP), the others none
+		if (row == ROW_H || row == ROW_B)
+			v.add("the COUNT left open",
+			      H(SH_LEFT) != ((info & INFO_CLAMP_OK) ?
+						     cap :
+						     count_of(H(SH_PEEK))));
+		else
+			v.add("a COUNT left by a row that leaves none",
+			      H(SH_LEFT) != 0);
 		// the hand-over's self-check (UNACCOUNTED_MAX)
 		v.add("takes of earlier passes != records copied",
 		      H(SH_TAKEN) != copied);
@@ -657,9 +725,10 @@ int run_reader(const rconfig &c)
 					}
 				if (delivered[a]++)
 					v.add("a record taken twice");
-				// late takes before the exit (rows E, B)
-				if (kind == JOB_RESCAN && !exiting)
-					late++;
+				// late takes before the exit (rows E, B), and
+				// in the exit passes (row C)
+				if (kind == JOB_RESCAN)
+					(exiting ? late_exit : late)++;
 				const u64 used = prod - cons;
 				const u64 room =
 					qe > used + exit_keep ? qe - used - exit_keep : 0;
@@ -706,7 +775,7 @@ int run_reader(const rconfig &c)
 		// stall 1: released once the shard was held for a while (row
 		// B), or after 200 passes (a control without row B)
 		if (!released && (rows_seen[ROW_B] >= 20 || pass >= 200)) {
-			late_commit();
+			late_commit(0);
 			released = true;
 		}
 		if (c.exit_after && pass >= c.exit_after)
@@ -741,6 +810,9 @@ int run_reader(const rconfig &c)
 	one_pass(SW_FINAL | SW_LATE_OK, true, reserve);
 	v.add("row X did not close at exit",
 	      rows_seen[ROW_X] != rows_before_exit_x + 1);
+	// stall 3: buffer 0's writer released between the exit passes
+	if (c.stall == 3)
+		late_commit(0);
 	for (int k = 0, idle = 0; k < 50 && reserve > 0 && idle < 2; k++)
 		idle = one_pass(SW_LATE_OK, true, 0) == 0 ? idle + 1 : 0;
 	one_pass(0, true, 0);
@@ -809,10 +881,14 @@ int run_reader(const rconfig &c)
 			v.add("no row H without a consumer", rows_seen[ROW_H] == 0);
 		if (!c.consumer && nohint)
 			v.add("no CLAMP", clamps == 0);
-		if (c.stall) {
+		v.add("pending at exit",
+		      lost != (c.stall == 2 || c.stall == 3 ? 1u : 0u));
+		if (c.stall)
 			v.add("no row B with a stalled writer", rows_seen[ROW_B] == 0);
-			v.add("pending at exit", lost != (c.stall == 2 ? 1u : 0u));
-		}
+		if (c.stall == 3)
+			v.add("the released record was not taken in the exit "
+			      "passes",
+			      late_exit == 0);
 		if (c.stall == 1)
 			v.add("the stalled record was not taken late before the "
 			      "exit",
@@ -820,7 +896,7 @@ int run_reader(const rconfig &c)
 	}
 	printf("%s: attempts %llu reserved %llu over %llu closed %llu FULL %llu "
 	       "CLOSED %llu passes %llu (beside writers %llu) rows X%llu S%llu "
-	       "E%llu H%llu B%llu C%llu clamps %llu late %llu enqueued %llu "
+	       "E%llu H%llu B%llu C%llu clamps %llu late %llu+%llu enqueued %llu "
 	       "exit-drops %llu pending %llu violations %llu (%.2f s)\n",
 	       c.name, (unsigned long long)attempts,
 	       (unsigned long long)reserved, (unsigned long long)over,
@@ -835,6 +911,7 @@ int run_reader(const rconfig &c)
 	       (unsigned long long)rows_seen[ROW_B],
 	       (unsigned long long)rows_seen[ROW_C],
 	       (unsigned long long)clamps, (unsigned long long)late,
+	       (unsigned long long)late_exit,
 	       (unsigned long long)prod, (unsigned long long)drop_exit,
 	       (unsigned long long)lost, (unsigned long long)v.total,
 	       elapsed_s());
@@ -996,7 +1073,8 @@ TEST_CASE("Record stream reader on the GPU: every attempt counted once, every "
 		SKIP("no GPU");
 	for (const char *what :
 	     { "r-base", "r-two", "r-wide", "r-absent", "r-absent-nohint",
-	       "r-exit-early", "r-exit-nohint", "r-stall", "r-never" }) {
+	       "r-exit-early", "r-exit-nohint", "r-stall", "r-never",
+	       "r-exit-pending" }) {
 		SECTION(what)
 		{
 			check_child(what, std::chrono::seconds(60));

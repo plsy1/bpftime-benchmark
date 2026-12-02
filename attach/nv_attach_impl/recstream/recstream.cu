@@ -33,11 +33,12 @@
 // 2 F1 returns without counting. BPFTIME_RECSTREAM_TEST_NO_HINT (tests
 // only): no W1, every attempt reaches W2, as a hint read before the word
 // filled or closed (C3's stale hint). BPFTIME_RECSTREAM_TEST_STALL (tests
-// only): the first writer of a chosen slot (HDR_TEST_STALL) returns after
-// W3 without W4 and leaves its slot and commit word in HDR_TEST_SLOT and
-// HDR_TEST_COMMIT; the test commits it later from another kernel, as a writer
-// stalled between W3 and W4 would (a kernel that never ends would hold the
-// stream of every kernel queued behind it).
+// only): the first writer of a chosen slot of a chosen buffer (up to two
+// stalls, HDR_TEST_STALL) returns after W3 without W4 and leaves its slot
+// and commit word in that stall's HDR_TEST_SLOT and HDR_TEST_COMMIT; the
+// test commits it later from another kernel, as a writer stalled between W3
+// and W4 would (a kernel that never ends would hold the stream of every
+// kernel queued behind it).
 #include <__clang_cuda_builtin_vars.h>
 #include <cstdint>
 #define __device__ __attribute__((device))
@@ -184,14 +185,18 @@ extern "C" __device__ __noinline__ u64 __bpftime_recstream_emit(u64 base,
 	for (u64 k = 0; k < words; k++)
 		st_weak(slot + 8 + 8 * k, ld_generic(ptr + 8 * k));
 #ifdef BPFTIME_RECSTREAM_TEST_STALL
-	// tests only: the first writer of slot HDR_TEST_STALL - 1 (any lap)
+	// tests only: the first writer of a stall's slot and buffer (any lap)
 	// stops here, between W3 and W4; its W4 is left to a later kernel
-	{
-		const u64 sa = g + header_offset(HDR_TEST_STALL);
-		if (ld_relaxed(sa) == i + 1 &&
-		    cas_relaxed(sa, i + 1, 0) == i + 1) {
-			st_relaxed(g + header_offset(HDR_TEST_SLOT), slot);
-			st_relaxed(g + header_offset(HDR_TEST_COMMIT),
+	for (u32 k = 0; k < TEST_STALLS; k++) {
+		const u64 key = test_stall_key(buf_of(o), i);
+		const u64 sa =
+			g + header_offset(HDR_TEST_STALL + TEST_STALL_STRIDE * k);
+		if (ld_relaxed(sa) == key && cas_relaxed(sa, key, 0) == key) {
+			st_relaxed(g + header_offset(HDR_TEST_SLOT +
+						     TEST_STALL_STRIDE * k),
+				   slot);
+			st_relaxed(g + header_offset(HDR_TEST_COMMIT +
+						     TEST_STALL_STRIDE * k),
 				   make_commit(lap_of(o), words, i));
 			return (u64)RET_OK;
 		}

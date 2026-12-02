@@ -108,8 +108,17 @@ TEST_CASE("Record stream layout: regions and STAGE1's figures",
 			    (uint32_t)HDR_LAYOUT_FP,
 			    (uint32_t)HDR_TEST_STALL,
 			    (uint32_t)HDR_TEST_SLOT,
-			    (uint32_t)HDR_TEST_COMMIT })
+			    (uint32_t)HDR_TEST_COMMIT,
+			    (uint32_t)(HDR_TEST_COMMIT +
+				       TEST_STALL_STRIDE * (TEST_STALLS - 1)) })
 		REQUIRE(header_offset(w) + 8 <= 128);
+	// the test stalls' words follow each other without overlapping
+	REQUIRE(HDR_TEST_SLOT == HDR_TEST_STALL + 1);
+	REQUIRE(HDR_TEST_COMMIT == HDR_TEST_STALL + 2);
+	REQUIRE(TEST_STALL_STRIDE >= 3);
+	REQUIRE(HDR_TEST_STALL > HDR_LAYOUT_FP);
+	REQUIRE(test_stall_key(0, 7) == 8);
+	REQUIRE(test_stall_key(1, 7) == (uint64_t(1) << 32) + 8);
 }
 
 TEST_CASE("Record stream reader state words are distinct and placed",
@@ -428,6 +437,8 @@ TEST_CASE("Record stream layout fingerprint covers constants and offsets",
 		HDR_TAKE_FAULT,	 HDR_CHAIN_FAULT, HDR_TAG_MISMATCH,
 		HDR_LAYOUT_FP,	 MAGIC,		  RS_OPEN,	 RS_CLOSED,
 		HDR_TEST_STALL,	 HDR_TEST_SLOT,	  HDR_TEST_COMMIT,
+		TEST_STALLS,	 TEST_STALL_STRIDE, STG_HDR_OFF,
+		SH_N1,		 SH_DONE1,
 		RS_STATE0,	 RS_LAP0,	  RS_N0,	 RS_EPOCH,
 		RS_EP0,		 RS_JOB_PASS,	  RS_JOB_KIND,	 RS_JOB_BUF,
 		RS_RESERVED,	 RS_OVER,	  RS_CLOSED_CUR, RS_SEALS,
@@ -466,6 +477,7 @@ TEST_CASE("Record stream layout fingerprint covers constants and offsets",
 	f.add(staging_counter_offset(CTR_ALIGN, 7));
 	f.add(info_word(ROW_B, JOB_RESCAN, 1, 1, 0, BS_ACTIVE, BS_RETIRED,
 			true, false));
+	f.add((uint64_t(1) << 32 | 7) + 1); // test_stall_key(1, 7)
 	REQUIRE(RECSTREAM_LAYOUT_FP == f.h);
 	REQUIRE(layout_fingerprint() == f.h);
 }
@@ -489,6 +501,28 @@ size_t occurrences(const std::string &text, const std::string &what)
 	     i = text.find(what, i + 1))
 		n++;
 	return n;
+}
+// The text of one function or kernel: from its header to its closing brace.
+std::string body_of(const std::string &ptx, const std::string &header)
+{
+	const size_t a = ptx.find(header);
+	if (a == std::string::npos)
+		return "";
+	const size_t b = ptx.find("\n}\n", a);
+	return ptx.substr(a, b == std::string::npos ? std::string::npos :
+						     b + 3 - a);
+}
+// The line numbers of the lines matching re.
+std::vector<size_t> lines_matching(const std::string &text,
+				   const std::string &re)
+{
+	std::vector<size_t> out;
+	const std::regex r(re);
+	const auto ls = ptx_lines(text.c_str());
+	for (size_t i = 0; i < ls.size(); i++)
+		if (std::regex_search(ls[i], r))
+			out.push_back(i);
+	return out;
 }
 } // namespace
 
@@ -520,6 +554,18 @@ TEST_CASE("The shipped record stream functions keep their memory orders",
 	}
 	CHECK(weak_loads == 1);
 	CHECK(weak_stores == 1);
+	// W3 before W4: the payload store comes before the commit's release
+	// in the text (a count alone would pass W4 moved before W3)
+	{
+		const std::string emit =
+			body_of(ptx, "__bpftime_recstream_emit(");
+		const auto w3 = lines_matching(emit, R"(^\s*st\.global\.u64\s)");
+		const auto w4 = lines_matching(
+			emit, R"(^\s*st\.release\.gpu\.global\.b64\s)");
+		REQUIRE(w3.size() == 1);
+		REQUIRE(w4.size() == 1);
+		CHECK(w3[0] < w4[0]);
+	}
 	// three functions, not visible, no module header
 	CHECK(occurrences(ptx, ".func ") + occurrences(ptx, ".func\t") == 3);
 	CHECK(occurrences(ptx, "__bpftime_recstream_emit(") == 1);
@@ -563,7 +609,7 @@ TEST_CASE("The record stream reader kernels keep their memory orders",
 	// section 4 gives it; the weak ones are the payload copy and staging
 	CHECK(occurrences(ptx, "ld.acquire.gpu.global.b64") == 1); // commit
 	CHECK(occurrences(ptx, "atom.relaxed.gpu.global.cas.b64") == 2); // CLAMP, take
-	CHECK(occurrences(ptx, "atom.acq_rel.gpu.global.exch.b64") >= 1); // X S C
+	CHECK(occurrences(ptx, "atom.acq_rel.gpu.global.exch.b64") == 3); // X S C
 	CHECK(occurrences(ptx, "red.relaxed.gpu.global.add.u64") == 4); // faults done taken
 	CHECK(occurrences(ptx, "vote.sync.ballot.b32") == 1);
 	size_t weak_loads = 0, weak_stores = 0, exch = 0;
@@ -598,9 +644,46 @@ TEST_CASE("The record stream reader kernels keep their memory orders",
 		else
 			FAIL("another access");
 	}
-	CHECK(exch >= 1);
+	CHECK(exch == 3);
 	CHECK(weak_loads == 1); // the payload word the scan copies
-	CHECK(weak_stores >= 1); // staging only
+	// staging only: a reader-state store made weak (done's store of 0 must
+	// be strong, SPEC 5.2) adds one. The switch kernel: 16 header words, the
+	// counter sums, 3 fault words; the scan: the payload and three tags.
+	const std::string sw = body_of(ptx, ".entry bpftime_rec_switch(");
+	const std::string sc = body_of(ptx, ".entry bpftime_rec_scan(");
+	REQUIRE(!sw.empty());
+	REQUIRE(!sc.empty());
+	CHECK(weak_stores == 24);
+	CHECK(lines_matching(sw, R"(^\s*st\.global\.u64\s)").size() ==
+	      SH_WORDS + 1 + 3);
+	CHECK(lines_matching(sc, R"(^\s*st\.global\.u64\s)").size() == 4);
+	// the scan copies the payload only after the commit word's acquire
+	{
+		const auto acq =
+			lines_matching(sc, R"(^\s*ld\.acquire\.gpu\.global\.b64\s)");
+		const auto copy = lines_matching(sc, R"(^\s*ld\.global\.u64\s)");
+		REQUIRE(acq.size() == 1);
+		REQUIRE(copy.size() == 1);
+		CHECK(acq[0] < copy[0]);
+	}
+	// the ballot's member mask is computed (the lanes the warp has), not
+	// the full mask: the block's last warp may be partial (a full mask
+	// there passes the GPU tests on this Orin, so the text is checked)
+	{
+		std::smatch m;
+		const std::regex ballot(
+			R"(vote\.sync\.ballot\.b32\s+%r\d+,\s*%p\d+,\s*([^;\s]+);)");
+		REQUIRE(std::regex_search(sc, m, ballot));
+		CHECK(m[1].str().rfind("%r", 0) == 0);
+	}
+	// the layout the module was built with (the agent checks it too)
+	{
+		std::smatch m;
+		const std::regex fp(
+			R"(\.visible \.global \.align 8 \.u64 bpftime_rec_reader_layout_fp = (-?\d+);)");
+		REQUIRE(std::regex_search(ptx, m, fp));
+		CHECK((uint64_t)std::stoll(m[1].str()) == RECSTREAM_LAYOUT_FP);
+	}
 	CHECK(occurrences(ptx, ".visible .entry bpftime_rec_switch(") == 1);
 	CHECK(occurrences(ptx, ".visible .entry bpftime_rec_scan(") == 1);
 	CHECK(occurrences(ptx, ".maxntid 96, 1, 1") == 1);
