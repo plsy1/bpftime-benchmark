@@ -194,6 +194,7 @@ int bpf_attach_ctx::init_attach_ctx_from_handlers(
 	// 1533 copies are made outside the binding guard: the seal waits up
 	// to a second, and the guard is a robust mutex a death would break
 	prepare_device_hash_copies(manager);
+	prepare_record_streams(manager);
 #endif
 	// Keep handler variants and relocation metadata stable through the cold
 	// loading/attach transaction. Standalone managers retain their old API.

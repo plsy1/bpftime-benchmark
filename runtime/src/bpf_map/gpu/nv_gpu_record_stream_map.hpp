@@ -61,6 +61,9 @@ class nv_gpu_record_stream_map_impl {
 		MH_S = 3,
 		MH_QE = 4,
 		MH_LOWERED = 5, // the floor did not fit the byte cap
+		// random per map: an agent's block cache keys on (object,
+		// generation), a new map at an old object's address is another
+		MH_GENERATION = 6,
 		MH_CONSUMER = LINE_WORDS, // the consumer's pid (0: none)
 		// the per-record shim's last-seen counts (the claim's holder
 		// writes them)
@@ -138,6 +141,10 @@ class nv_gpu_record_stream_map_impl {
 	uint64_t queue_entries() const
 	{
 		return qe;
+	}
+	uint64_t generation() const
+	{
+		return words()[MH_GENERATION];
 	}
 	// the geometry word (STAGE1 section 8, GEOMETRY)
 	uint64_t geometry_word() const

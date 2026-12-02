@@ -1,0 +1,793 @@
+#include "nv_gpu_record_stream_agent.hpp"
+#include "bpftime_shm_internal.hpp"
+#include "probed_launch_activity.hpp"
+#include "recstream_ptx.h"
+#include "spdlog/spdlog.h"
+#include <atomic>
+#include <chrono>
+#include <condition_variable>
+#include <cstdlib>
+#include <cstring>
+#include <mutex>
+#include <thread>
+#include <unistd.h>
+#include <vector>
+
+using namespace bpftime_recstream;
+
+namespace bpftime::recstream_agent
+{
+namespace
+{
+constexpr uint64_t MS = 1000000ull;
+
+uint64_t now_ns()
+{
+	return std::chrono::duration_cast<std::chrono::nanoseconds>(
+		       std::chrono::steady_clock::now().time_since_epoch())
+		.count();
+}
+
+uint64_t env_ms(const char *name, uint64_t dflt)
+{
+	const char *v = getenv(name);
+	if (!v || !*v)
+		return dflt;
+	const uint64_t x = strtoull(v, nullptr, 10);
+	return x ? x : dflt;
+}
+
+// One map's block in this process, and its delivery.
+struct reg {
+	nv_gpu_record_stream_map_impl *map = nullptr;
+	uint64_t generation = 0;
+	CUdeviceptr block = 0; // 0: refused
+	bool has_buffers = false;
+	uint64_t e = 0, s = 0, qe = 0;
+	uint8_t *staging = nullptr; // pinned; device pointer == this
+	CUstream stream = nullptr;
+	// the pass
+	uint64_t pass = 0;
+	bool in_flight = false;
+	bool scanned = false;
+	uint64_t syncs_before = 0;
+	uint64_t launched_ns = 0;
+	// the agent's own counts
+	uint64_t prod = 0; // the queue position this owner writes next
+	uint64_t copied = 0; // tags taken over, all passes
+	uint64_t reserve = 0; // slots of RETIRED buffers not taken yet
+	uint64_t prev_reserved = 0, prev_over = 0, prev_closed = 0;
+	uint64_t prev_rows[NUM_CTR_ROWS] = {};
+	uint64_t prev_faults = 0;
+	uint64_t last_epoch = 0;
+	// the schedule
+	uint64_t last_pass_ns = 0, last_moved_ns = 0, last_change_ns = 0;
+	uint64_t work_ns = 0;
+	uint64_t covered_syncs = 0;
+	uint64_t rescan_gap_ns = 2 * MS, next_rescan_ns = 0;
+	bool failed = false;
+	uint64_t passes = 0, records = 0;
+};
+
+struct state_t {
+	std::mutex reg_mutex; // the list and the cache
+	std::timed_mutex run_mutex; // passes (the thread, the exit)
+	std::vector<reg *> regs; // never freed (the exit may outlive them)
+	pid_t owner = 0;
+	CUcontext ctx = nullptr;
+	CUmodule module = nullptr;
+	CUfunction f_switch = nullptr, f_scan = nullptr;
+	bool module_broken = false;
+	std::thread thread;
+	std::mutex wake_mutex;
+	std::condition_variable wake;
+	std::atomic<bool> stop{ false };
+	std::atomic<bool> sync_pending{ false };
+	std::atomic<bool> running{ false };
+	bool exit_done = false;
+	std::atomic<uint64_t> passes{ 0 };
+	uint64_t period_ns = 5 * MS, busy_ns = 20 * MS, idle_ns = 200 * MS;
+};
+
+state_t &state()
+{
+	// never destroyed: the exit handler and the thread may outlive
+	// static destructors
+	static auto *s = new state_t();
+	return *s;
+}
+
+std::atomic<bool> refuse_staging{ false };
+
+bool owned_here()
+{
+	auto &s = state();
+	return s.owner != 0 && s.owner == getpid();
+}
+
+struct context_scope {
+	CUcontext prev = nullptr;
+	CUstreamCaptureMode mode = CU_STREAM_CAPTURE_MODE_RELAXED;
+	explicit context_scope(CUcontext ctx)
+	{
+		cuCtxGetCurrent(&prev);
+		cuCtxSetCurrent(ctx);
+		// this thread's calls must not invalidate another thread's
+		// global-mode capture
+		cuThreadExchangeStreamCaptureMode(&mode);
+	}
+	~context_scope()
+	{
+		cuThreadExchangeStreamCaptureMode(&mode);
+		cuCtxSetCurrent(prev);
+	}
+};
+
+uint64_t H(const reg &r, uint32_t w)
+{
+	return __atomic_load_n(
+		(const uint64_t *)(r.staging + staging_header_offset(w)),
+		__ATOMIC_RELAXED);
+}
+
+// The reader module, once per process (its layout checked).
+bool load_module(state_t &s)
+{
+	if (s.f_switch)
+		return true;
+	if (s.module_broken)
+		return false;
+	CUresult r = cuModuleLoadData(&s.module, RECSTREAM_READER_PTX);
+	if (r == CUDA_SUCCESS)
+		r = cuModuleGetFunction(&s.f_switch, s.module,
+					"bpftime_rec_switch");
+	if (r == CUDA_SUCCESS)
+		r = cuModuleGetFunction(&s.f_scan, s.module,
+					"bpftime_rec_scan");
+	uint64_t fp = 0;
+	if (r == CUDA_SUCCESS) {
+		CUdeviceptr p = 0;
+		size_t n = 0;
+		r = cuModuleGetGlobal(&p, &n, s.module,
+				      "bpftime_rec_reader_layout_fp");
+		if (r == CUDA_SUCCESS && n == 8) {
+			attach::probed_launch_activity::agent_sync_scope a;
+			r = cuMemcpyDtoH(&fp, p, 8);
+		}
+	}
+	if (r != CUDA_SUCCESS || fp != RECSTREAM_LAYOUT_FP) {
+		SPDLOG_ERROR(
+			"GPU record stream: the reader module does not load ({}) or has another layout ({:x})",
+			(int)r, fp);
+		s.module_broken = true;
+		s.f_switch = s.f_scan = nullptr;
+		return false;
+	}
+	return true;
+}
+
+void on_sync()
+{
+	auto &s = state();
+	if (!s.sync_pending.exchange(true, std::memory_order_acq_rel)) {
+		std::lock_guard<std::mutex> lk(s.wake_mutex);
+		s.wake.notify_all();
+	}
+}
+
+void fail(reg &r, uint64_t why)
+{
+	r.failed = true;
+	r.in_flight = false;
+	r.map->status_store(SW_READER_STATE, why);
+	r.map->publish_status();
+	SPDLOG_ERROR(
+		"GPU record stream: the reader failed ({}); no further pass, writers keep counting",
+		why == RD_FAILED_LAUNCH ? "launch" : "query");
+}
+
+uint64_t used(reg &r)
+{
+	return r.prod - r.map->consumer_position();
+}
+
+// The pass's flags: grant by the room rule, late_ok when a pending buffer
+// is due (counters-only blocks: none).
+uint32_t flags_for(reg &r, uint64_t now)
+{
+	if (!r.has_buffers)
+		return 0;
+	uint32_t f = 0;
+	const uint64_t u = used(r);
+	if (r.qe >= u + r.reserve + r.e)
+		f |= SW_GRANT;
+	if (r.reserve > 0 && now >= r.next_rescan_ns)
+		f |= SW_LATE_OK;
+	return f;
+}
+
+// Enqueues a pass (with the run mutex held and the context current).
+bool launch(state_t &s, reg &r, uint32_t flags)
+{
+	const uint64_t t0 = now_ns();
+	r.syncs_before = attach::launch_activity().app_sync_count();
+	r.pass++;
+	uint64_t bp = r.block, sp = (uint64_t)(uintptr_t)r.staging,
+		 pa = r.pass, cp = r.e, ss = r.s;
+	uint32_t fl = flags;
+	void *sa[] = { &bp, &sp, &pa, &fl, &cp, &ss };
+	CUresult rc = cuLaunchKernel(s.f_switch, 1, 1, 1, 96, 1, 1, 0, r.stream,
+				     sa, nullptr);
+	r.scanned = (flags & (SW_GRANT | SW_LATE_OK | SW_FINAL)) != 0;
+	if (rc == CUDA_SUCCESS && r.scanned) {
+		void *ca[] = { &bp, &sp, &pa, &cp, &ss };
+		rc = cuLaunchKernel(s.f_scan, (uint32_t)((r.e + 255) / 256), 1,
+				    1, 256, 1, 1, 0, r.stream, ca, nullptr);
+	}
+	if (rc != CUDA_SUCCESS) {
+		fail(r, RD_FAILED_LAUNCH);
+		return false;
+	}
+	r.in_flight = true;
+	r.launched_ns = now_ns();
+	r.work_ns = r.launched_ns - t0;
+	return true;
+}
+
+// The consume step of a pass whose stream query succeeded. exit_keep:
+// entries kept for the older pending buffer's records (row X at exit);
+// exiting: records without room are counted, not a violation. Returns
+// the records taken.
+uint64_t consume(reg &r, bool exiting, uint64_t exit_keep)
+{
+	const uint64_t t0 = now_ns();
+	auto *m = r.map;
+	r.in_flight = false;
+	if (H(r, SH_PASS) != r.pass) {
+		fail(r, RD_FAILED_QUERY);
+		return 0;
+	}
+	const uint64_t info = H(r, SH_INFO);
+	const uint32_t row = info_row(info), kind = info_job_kind(info),
+		       jb = info_job_buf(info) & 1;
+	// the hand-over's self-check (UNACCOUNTED_MAX)
+	const uint64_t taken_dev = H(r, SH_TAKEN);
+	m->status_max(SW_UNACCOUNTED_MAX, taken_dev > r.copied ?
+						  taken_dev - r.copied :
+						  r.copied - taken_dev);
+	uint64_t took = 0, enq = 0, no_room = 0, exit_drops = 0;
+	if (r.scanned && kind != JOB_NONE) {
+		const uint64_t nj = H(r, jb ? SH_N1 : SH_N0);
+		const uint64_t ep = H(r, SH_JOB_EP);
+		const uint64_t cons = m->consumer_position();
+		for (uint64_t i = 0; i < nj && i < r.e; i++) {
+			const uint64_t tag = __atomic_load_n(
+				(const uint64_t *)(r.staging +
+						   staging_tag_offset(r.s, i)),
+				__ATOMIC_RELAXED);
+			if (tag == 0)
+				continue;
+			took++;
+			const uint64_t u = r.prod - cons;
+			const uint64_t room =
+				r.qe > u + exit_keep ? r.qe - u - exit_keep : 0;
+			if (room == 0) {
+				(exiting ? exit_drops : no_room)++;
+				continue;
+			}
+			m->write_entry(r.prod,
+				       make_entry_header(ep, kind == JOB_RESCAN,
+							 commit_words(tag), i),
+				       r.staging + staging_payload_offset(r.s, i),
+				       commit_words(tag));
+			r.prod++;
+			enq++;
+		}
+	}
+	r.copied += took;
+	if (enq)
+		m->publish_entries(r.prod);
+	// what stays on the device: RETIRED buffers' slots not taken
+	uint64_t done_after[2] = { H(r, SH_DONE0), H(r, SH_DONE1) };
+	if (r.scanned && kind != JOB_NONE)
+		done_after[jb] += took;
+	const uint64_t n_[2] = { H(r, SH_N0), H(r, SH_N1) };
+	const uint64_t old_reserve = r.reserve;
+	r.reserve = 0;
+	for (uint32_t b = 0; b < 2; b++)
+		if (info_state(info, b) == BS_RETIRED)
+			r.reserve += n_[b] - done_after[b];
+	// the device's cumulative counts, by differences
+	uint64_t rows[NUM_CTR_ROWS] = {};
+	for (uint32_t w = 0; w < NUM_CTR_ROWS; w++)
+		for (uint32_t g = 0; g < CTR_SM_GROUPS; g++)
+			rows[w] += __atomic_load_n(
+				(const uint64_t *)(r.staging +
+						   staging_counter_offset(w, g)),
+				__ATOMIC_RELAXED);
+	uint64_t faults = 0;
+	for (uint32_t k = 0; k < 3; k++)
+		faults += __atomic_load_n(
+			(const uint64_t *)(r.staging + staging_fault_offset(k)),
+			__ATOMIC_RELAXED);
+	const uint64_t reserved = H(r, SH_RESERVED), over = H(r, SH_OVER),
+		       closed = H(r, SH_CLOSED_CUR);
+	uint64_t d_rows[NUM_CTR_ROWS];
+	bool changed = false;
+	for (uint32_t w = 0; w < NUM_CTR_ROWS; w++) {
+		d_rows[w] = rows[w] - r.prev_rows[w];
+		r.prev_rows[w] = rows[w];
+		changed |= d_rows[w] != 0;
+	}
+	const uint64_t d_res = reserved - r.prev_reserved,
+		       d_over = over - r.prev_over,
+		       d_closed = closed - r.prev_closed,
+		       d_faults = faults - r.prev_faults;
+	changed |= d_res || d_over || d_closed || H(r, SH_LEFT) != 0;
+	r.prev_reserved = reserved;
+	r.prev_over = over;
+	r.prev_closed = closed;
+	r.prev_faults = faults;
+	if (r.has_buffers) {
+		m->status_add(SW_RESERVED, d_res);
+		m->status_add(SW_DROP_FULL, d_over + d_rows[CTR_FULL]);
+		m->status_add(SW_DROP_CLOSED, d_closed + d_rows[CTR_CLOSED]);
+		m->status_add(SW_DROP_SIZE, d_rows[CTR_SIZE]);
+		m->status_add(SW_DROP_ALIGN, d_rows[CTR_ALIGN]);
+		m->status_add(SW_DROP_UNROUTED, d_rows[CTR_UNROUTED]);
+		m->status_add(SW_DROP_NORING, d_rows[CTR_NORING]);
+		m->status_add(SW_FAULTS, d_faults);
+		m->status_add(SW_ENQUEUED, enq);
+		m->status_add(SW_DROP_NO_ROOM, no_room);
+		m->status_add(SW_DROP_EXIT_QUEUE_FULL, exit_drops);
+		m->status_add(SW_HELD_PASSES, row == ROW_H);
+		m->status_store(SW_OPEN, H(r, SH_LEFT));
+		m->status_store(SW_PENDING, r.reserve);
+		m->status_store(
+			SW_ATTEMPTS,
+			m->status_load(SW_RESERVED) + m->status_load(SW_OPEN) +
+				m->status_load(SW_DROP_FULL) +
+				m->status_load(SW_DROP_CLOSED) +
+				m->status_load(SW_DROP_SIZE) +
+				m->status_load(SW_DROP_ALIGN) +
+				m->status_load(SW_DROP_UNROUTED));
+		// complete: the open buffer sealed (or found idle), every
+		// slot taken, nothing pending
+		if ((row == ROW_S || row == ROW_E || row == ROW_X) &&
+		    r.reserve == 0) {
+			r.covered_syncs = r.syncs_before;
+			m->status_store(SW_SYNCS_COVERED, r.syncs_before);
+		}
+		r.last_epoch = H(r, SH_EPOCH);
+	} else {
+		// a process without buffers: its counter rows, map level
+		m->status_add(SW_DROP_NORING, d_rows[CTR_NORING]);
+		m->status_add(SW_NORING_SIZE, d_rows[CTR_SIZE]);
+		m->status_add(SW_NORING_ALIGN, d_rows[CTR_ALIGN]);
+		m->status_add(SW_NORING_UNROUTED, d_rows[CTR_UNROUTED]);
+		r.covered_syncs = r.syncs_before;
+	}
+	m->publish_status();
+	if (enq)
+		shm_holder.global_shared_memory.notify_perf_event_consumers();
+	// the schedule
+	const uint64_t now = now_ns();
+	r.last_pass_ns = now;
+	if (took)
+		r.last_moved_ns = now;
+	if (changed)
+		r.last_change_ns = now;
+	if (kind == JOB_RESCAN) {
+		r.rescan_gap_ns = took ? 2 * MS :
+					 std::min<uint64_t>(2 * r.rescan_gap_ns,
+							    200 * MS);
+		r.next_rescan_ns = now + r.rescan_gap_ns;
+	} else if (r.reserve > 0 && old_reserve == 0) {
+		r.rescan_gap_ns = 2 * MS;
+		r.next_rescan_ns = now + r.rescan_gap_ns;
+	}
+	r.passes++;
+	r.records += enq;
+	state().passes.fetch_add(1, std::memory_order_relaxed);
+	r.work_ns += now_ns() - t0;
+	return took;
+}
+
+// When r's next pass is due.
+uint64_t due_ns(state_t &s, reg &r, uint64_t syncs)
+{
+	const uint64_t guard = r.last_pass_ns + 4 * r.work_ns;
+	uint64_t due = r.last_pass_ns +
+		       (now_ns() - r.last_change_ns < s.busy_ns ? s.busy_ns :
+								 s.idle_ns);
+	if (r.has_buffers) {
+		const bool room = r.qe >= used(r) + r.reserve + r.e;
+		if (room && (r.last_moved_ns + s.busy_ns > r.last_pass_ns ||
+			     r.last_change_ns + s.busy_ns > r.last_pass_ns))
+			due = std::min(due, r.last_pass_ns + s.period_ns);
+		if (r.reserve > 0)
+			due = std::min(due, r.next_rescan_ns);
+	}
+	if (syncs != r.covered_syncs)
+		due = std::min(due, r.last_pass_ns + s.period_ns);
+	return std::max(due, guard);
+}
+
+// Waits for r's pass in flight (with the run mutex held); false at the
+// deadline.
+bool wait_pass(reg &r, uint64_t deadline_ns)
+{
+	for (;;) {
+		const CUresult q = cuStreamQuery(r.stream);
+		if (q == CUDA_SUCCESS)
+			return true;
+		if (q != CUDA_ERROR_NOT_READY) {
+			fail(r, RD_FAILED_QUERY);
+			return false;
+		}
+		if (now_ns() > deadline_ns)
+			return false;
+		struct timespec ts = { 0, 50000 };
+		nanosleep(&ts, nullptr);
+	}
+}
+
+void drain_loop()
+{
+	auto &s = state();
+	s.running.store(true, std::memory_order_release);
+	{
+		context_scope scope(s.ctx);
+		while (!s.stop.load(std::memory_order_acquire)) {
+			uint64_t next = now_ns() + s.idle_ns;
+			{
+				std::unique_lock<std::timed_mutex> g(
+					s.run_mutex);
+				if (s.exit_done)
+					break;
+				std::vector<reg *> regs;
+				{
+					std::lock_guard<std::mutex> l(
+						s.reg_mutex);
+					regs = s.regs;
+				}
+				s.sync_pending.store(false,
+						     std::memory_order_release);
+				const uint64_t syncs =
+					attach::launch_activity()
+						.app_sync_count();
+				for (reg *r : regs) {
+					if (r->failed || r->block == 0)
+						continue;
+					const uint64_t now = now_ns();
+					if (r->in_flight) {
+						const CUresult q =
+							cuStreamQuery(r->stream);
+						if (q == CUDA_ERROR_NOT_READY) {
+							next = std::min(
+								next,
+								now + 50000);
+							continue;
+						}
+						if (q != CUDA_SUCCESS) {
+							fail(*r,
+							     RD_FAILED_QUERY);
+							continue;
+						}
+						consume(*r, false, 0);
+					}
+					const uint64_t due =
+						due_ns(s, *r, syncs);
+					if (due <= now_ns()) {
+						if (launch(s, *r,
+							   flags_for(*r,
+								     now_ns())))
+							next = std::min(
+								next,
+								now_ns() +
+									50000);
+					} else {
+						next = std::min(next, due);
+					}
+				}
+			}
+			const uint64_t now = now_ns();
+			if (next > now) {
+				std::unique_lock<std::mutex> lk(s.wake_mutex);
+				s.wake.wait_for(
+					lk, std::chrono::nanoseconds(next - now),
+					[&] {
+						return s.stop.load() ||
+						       s.sync_pending.load();
+					});
+			}
+		}
+	}
+	s.running.store(false, std::memory_order_release);
+	std::lock_guard<std::mutex> lk(s.wake_mutex);
+	s.wake.notify_all();
+}
+
+// The exit passes of one map (run mutex held, context current).
+void exit_passes(state_t &s, reg &r, uint64_t deadline_ns)
+{
+	if (r.failed || r.block == 0)
+		return;
+	if (r.in_flight) {
+		if (!wait_pass(r, deadline_ns))
+			return;
+		consume(r, false, 0);
+	}
+	if (!r.has_buffers) {
+		// the counter rows' last sums
+		if (launch(s, r, 0) && wait_pass(r, deadline_ns))
+			consume(r, true, 0);
+		return;
+	}
+	// row X: the open buffer sealed and closed; its records keep room
+	// for the older pending buffer's
+	if (!launch(s, r, SW_FINAL | SW_LATE_OK) || !wait_pass(r, deadline_ns))
+		return;
+	consume(r, true, r.reserve);
+	for (int idle = 0; r.reserve > 0 && idle < 2 &&
+			   now_ns() + 200 * MS < deadline_ns;) {
+		if (!launch(s, r, SW_LATE_OK) || !wait_pass(r, deadline_ns))
+			return;
+		idle = consume(r, true, 0) == 0 ? idle + 1 : 0;
+	}
+	// the counting pass (switch kernel only)
+	if (!launch(s, r, 0) || !wait_pass(r, deadline_ns))
+		return;
+	consume(r, true, 0);
+	r.map->status_add(SW_LOST_PENDING_AT_EXIT, r.reserve);
+	r.map->status_store(SW_PENDING, 0);
+	r.map->status_store(SW_EXIT_DELIVERY, 1);
+	r.map->publish_status();
+}
+
+void exit_handler()
+{
+	auto &s = state();
+	if (!owned_here())
+		return;
+	s.stop.store(true, std::memory_order_release);
+	{
+		std::unique_lock<std::mutex> lk(s.wake_mutex);
+		s.wake.notify_all();
+		s.wake.wait_for(lk, std::chrono::milliseconds(500), [&] {
+			return !s.running.load(std::memory_order_acquire);
+		});
+	}
+	// never join a thread stuck in the driver
+	if (!s.running.load(std::memory_order_acquire) && s.thread.joinable())
+		s.thread.join();
+	std::unique_lock<std::timed_mutex> g(s.run_mutex, std::defer_lock);
+	if (!g.try_lock_for(std::chrono::milliseconds(200)) || s.exit_done)
+		return;
+	s.exit_done = true;
+	std::vector<reg *> regs;
+	{
+		std::lock_guard<std::mutex> l(s.reg_mutex);
+		regs = s.regs;
+	}
+	const uint64_t deadline =
+		now_ns() + MS * env_ms("BPFTIME_GPU_REC_EXIT_MS", 1000);
+	{
+		context_scope scope(s.ctx);
+		for (reg *r : regs) {
+			exit_passes(s, *r, deadline);
+			if (r->has_buffers &&
+			    !r->map->release_producer((uint64_t)getpid(),
+						      r->last_epoch))
+				SPDLOG_WARN(
+					"GPU record stream: the claim was not this process's at exit");
+		}
+	}
+	for (reg *r : regs)
+		SPDLOG_INFO(
+			"GPU record stream: {} passes, {} records enqueued{}",
+			r->passes, r->records,
+			r->has_buffers ? "" : " (counters only)");
+}
+
+// After the first registration: the thread, the exit handler, the
+// synchronize listener.
+void start_delivery(state_t &s)
+{
+	s.period_ns = MS * env_ms("BPFTIME_GPU_REC_PERIOD_MS", 5);
+	s.busy_ns = MS * env_ms("BPFTIME_GPU_DELIVERY_BUSY_MS", 20);
+	s.idle_ns = MS * env_ms("BPFTIME_GPU_DELIVERY_IDLE_MS", 200);
+	attach::launch_activity().set_record_sync_listener(on_sync);
+	atexit(exit_handler);
+	s.thread = std::thread(drain_loop);
+}
+
+// Zeroed device memory of n bytes with header words set (on stream, then
+// waited for as the agent's own synchronization).
+CUresult make_device(CUdeviceptr *out, uint64_t n, CUstream st,
+		     const std::vector<std::pair<uint64_t, uint64_t>> &words)
+{
+	CUresult r = cuMemAlloc(out, n);
+	if (r == CUDA_SUCCESS)
+		r = cuMemsetD8Async(*out, 0, n, st);
+	for (auto &w : words)
+		if (r == CUDA_SUCCESS)
+			r = cuMemcpyHtoDAsync(*out + w.first, &w.second, 8, st);
+	if (r == CUDA_SUCCESS) {
+		attach::probed_launch_activity::agent_sync_scope a;
+		r = cuStreamSynchronize(st);
+	}
+	if (r != CUDA_SUCCESS && *out) {
+		cuMemFree(*out);
+		*out = 0;
+	}
+	return r;
+}
+} // namespace
+
+CUdeviceptr find_block(const nv_gpu_record_stream_map_impl *map,
+		       uint64_t *packed)
+{
+	auto &s = state();
+	std::lock_guard<std::mutex> g(s.reg_mutex);
+	for (reg *r : s.regs)
+		if (r->map == map && r->generation == map->generation()) {
+			if (packed)
+				*packed = r->block ? pack_map_info(r->e, r->s,
+								   r->has_buffers) :
+						     0;
+			return r->block;
+		}
+	if (packed)
+		*packed = 0;
+	return 0;
+}
+
+CUdeviceptr make_block(nv_gpu_record_stream_map_impl *map)
+{
+	auto &s = state();
+	{
+		std::lock_guard<std::mutex> g(s.reg_mutex);
+		for (reg *r : s.regs)
+			if (r->map == map && r->generation == map->generation())
+				return r->block;
+	}
+	auto *r = new reg();
+	r->map = map;
+	r->generation = map->generation();
+	r->e = map->entries();
+	r->s = map->record_size();
+	r->qe = map->queue_entries();
+	const uint64_t pid = (uint64_t)getpid();
+	uint64_t seed = 0;
+	bool claimed = false;
+	CUstreamCaptureMode mode = CU_STREAM_CAPTURE_MODE_RELAXED;
+	cuThreadExchangeStreamCaptureMode(&mode);
+	auto refuse = [&](const char *why) {
+		SPDLOG_ERROR("GPU record stream: map refused in this process ({})",
+			     why);
+		if (r->block)
+			cuMemFree(r->block);
+		if (r->staging)
+			cuMemFreeHost(r->staging);
+		if (r->stream)
+			cuStreamDestroy(r->stream);
+		r->block = 0;
+		r->staging = nullptr;
+		r->stream = nullptr;
+		if (claimed)
+			map->release_producer(pid, seed - 1);
+		map->status_add(SW_PRODUCERS_REFUSED, 1);
+		map->publish_status();
+	};
+	try {
+		claimed = map->claim_producer(pid, &seed);
+		r->has_buffers = claimed;
+		int least = 0, greatest = 0;
+		CUresult rc = cuCtxGetStreamPriorityRange(&least, &greatest);
+		if (rc == CUDA_SUCCESS)
+			rc = cuStreamCreateWithPriority(
+				&r->stream, CU_STREAM_NON_BLOCKING, greatest);
+		const uint64_t geometry = geometry_word(r->e, r->s);
+		std::vector<std::pair<uint64_t, uint64_t>> words = {
+			{ header_offset(HDR_MAGIC), MAGIC },
+			{ header_offset(HDR_GEOMETRY), geometry },
+			{ header_offset(HDR_LAYOUT_FP), RECSTREAM_LAYOUT_FP },
+		};
+		uint64_t bytes, stg_bytes;
+		if (claimed) {
+			bytes = device_bytes(r->e, r->s);
+			stg_bytes = staging_bytes(r->e, r->s);
+			// the epoch after the last clean exit's: buffer 0's
+			// lap, and the count the first offer adds to
+			words.push_back({ rs_offset(RS_EPOCH), seed });
+			words.push_back({ rs_offset(rs_ep(0)), seed });
+		} else {
+			bytes = COUNTERS_ONLY_BYTES;
+			stg_bytes = STG_SLOTS_OFF;
+			words.push_back({ header_offset(HDR_COUNTERS_ONLY), 1 });
+			words.push_back({ WORD_OFF, W_CLOSED_WORD });
+			words.push_back({ rs_offset(RS_CLOSED), 1 });
+		}
+		if (rc == CUDA_SUCCESS)
+			rc = make_device(&r->block, bytes, r->stream, words);
+		if (rc != CUDA_SUCCESS) {
+			refuse("no device block");
+			cuThreadExchangeStreamCaptureMode(&mode);
+			std::lock_guard<std::mutex> g(s.reg_mutex);
+			s.regs.push_back(r);
+			return 0;
+		}
+		// pinned staging, read by the CPU and written by the kernels at
+		// the same address (STAGE1 section 5)
+		CUdeviceptr dev = 0;
+		rc = cuMemAllocHost((void **)&r->staging, stg_bytes);
+		if (rc == CUDA_SUCCESS) {
+			memset(r->staging, 0, stg_bytes);
+			rc = cuMemHostGetDevicePointer(&dev, r->staging, 0);
+		}
+		if (rc != CUDA_SUCCESS ||
+		    dev != (CUdeviceptr)(uintptr_t)r->staging ||
+		    refuse_staging.load()) {
+			refuse(rc != CUDA_SUCCESS ? "no staging" :
+						    "staging pointers differ");
+			cuThreadExchangeStreamCaptureMode(&mode);
+			std::lock_guard<std::mutex> g(s.reg_mutex);
+			s.regs.push_back(r);
+			return 0;
+		}
+		bool first = false;
+		{
+			std::unique_lock<std::timed_mutex> run(s.run_mutex);
+			if (!load_module(s)) {
+				run.unlock();
+				refuse("no reader module");
+				cuThreadExchangeStreamCaptureMode(&mode);
+				std::lock_guard<std::mutex> g(s.reg_mutex);
+				s.regs.push_back(r);
+				return 0;
+			}
+			r->prod = map->producer_position();
+			r->last_epoch = seed;
+			r->last_pass_ns = r->last_change_ns = now_ns();
+			std::lock_guard<std::mutex> g(s.reg_mutex);
+			first = s.owner == 0;
+			if (first) {
+				s.owner = getpid();
+				if (cuCtxGetCurrent(&s.ctx) != CUDA_SUCCESS)
+					s.ctx = nullptr;
+			}
+			s.regs.push_back(r);
+		}
+		if (first && s.ctx)
+			start_delivery(s);
+	} catch (const std::exception &e) {
+		refuse(e.what());
+		cuThreadExchangeStreamCaptureMode(&mode);
+		return 0;
+	}
+	cuThreadExchangeStreamCaptureMode(&mode);
+	SPDLOG_INFO(
+		"GPU record stream: {} block of {} bytes at {:x} (E {}, S {}){}",
+		r->has_buffers ? "a full" : "a counters-only",
+		r->has_buffers ? device_bytes(r->e, r->s) : COUNTERS_ONLY_BYTES,
+		(uint64_t)r->block, r->e, r->s,
+		r->has_buffers ? ", this process owns the map" : "");
+	return r->block;
+}
+
+void exit_now_for_test()
+{
+	exit_handler();
+}
+
+uint64_t passes_for_test()
+{
+	return state().passes.load(std::memory_order_relaxed);
+}
+
+void refuse_staging_for_test(bool refuse)
+{
+	refuse_staging.store(refuse);
+}
+} // namespace bpftime::recstream_agent

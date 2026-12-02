@@ -11,6 +11,7 @@
 #include "bpf_map/array_map_binding.hpp"
 #include "bpf_map/gpu/nv_gpu_model_maps.hpp"
 #include "bpf_map/gpu/nv_gpu_device_hash_map.hpp"
+#include "bpf_map/gpu/nv_gpu_record_stream_agent.hpp"
 #include "handler/handler_manager.hpp"
 #include <set>
 #include <string_view>
@@ -521,6 +522,28 @@ std::vector<const void *> devhash_pinned;
 std::vector<std::shared_ptr<array_map_binding>> devhash_companions;
 std::set<const void *> devhash_companion_logged;
 
+// Whether a link of the manager runs a CUDA program (cuda__*).
+bool has_cuda_link(const handler_manager *manager)
+{
+	for (size_t i = 0; i < manager->size(); i++) {
+		if (!manager->is_allocated((int)i))
+			continue;
+		const auto &h = manager->get_handler((int)i);
+		if (!std::holds_alternative<bpf_link_handler>(h))
+			continue;
+		const int p = std::get<bpf_link_handler>(h).prog_id;
+		if (p < 0 || (size_t)p >= manager->size() ||
+		    !manager->is_allocated(p))
+			continue;
+		const auto &ph = manager->get_handler(p);
+		if (std::holds_alternative<bpf_prog_handler>(ph) &&
+		    std::string_view(std::get<bpf_prog_handler>(ph).name.c_str())
+			    .starts_with("cuda__"))
+			return true;
+	}
+	return false;
+}
+
 const bpf_map_handler *map_at(const handler_manager *manager, int64_t i)
 {
 	if (i < 0 || (size_t)i >= manager->size() ||
@@ -652,26 +675,8 @@ void bpf_attach_ctx::prepare_device_hash_copies(const handler_manager *manager)
 	try {
 		// quick, and nothing here waits
 		map_binding_guard guard(map_binding_mutex(*memory));
-		bool cuda_link = false;
-		for (size_t i = 0; i < manager->size() && !cuda_link; i++) {
-			if (!manager->is_allocated((int)i))
-				continue;
-			const auto &h = manager->get_handler((int)i);
-			if (!std::holds_alternative<bpf_link_handler>(h))
-				continue;
-			const int p = std::get<bpf_link_handler>(h).prog_id;
-			if (p < 0 || (size_t)p >= manager->size() ||
-			    !manager->is_allocated(p))
-				continue;
-			const auto &ph = manager->get_handler(p);
-			cuda_link = std::holds_alternative<bpf_prog_handler>(ph) &&
-				    std::string_view(
-					    std::get<bpf_prog_handler>(ph)
-						    .name.c_str())
-					    .starts_with("cuda__");
-		}
 		// an agent with no CUDA link never claims or seals a map
-		if (!cuda_link)
+		if (!has_cuda_link(manager))
 			return;
 		std::lock_guard<std::mutex> pins(devhash_pins_mutex);
 		for (size_t i = 0; i < manager->size(); i++) {
@@ -730,6 +735,68 @@ void bpf_attach_ctx::prepare_device_hash_copies(const handler_manager *manager)
 				     e.what());
 		}
 	}
+	if (primary != nullptr) {
+		cuCtxSetCurrent(nullptr);
+		cuDevicePrimaryCtxRelease(device);
+	}
+}
+
+void bpf_attach_ctx::prepare_record_streams(const handler_manager *manager)
+{
+	if (!cuda_ctx || direct_run || manager == nullptr ||
+	    manager != shm_holder.global_shared_memory.get_manager())
+		return;
+	if (attach_impls.count(attach::ATTACH_CUDA_PROBE) == 0 &&
+	    attach_impls.count(attach::ATTACH_CUDA_RETPROBE) == 0)
+		return;
+	auto memory = shm_holder.global_shared_memory.retain_mapping();
+	if (!memory)
+		return;
+	std::vector<nv_gpu_record_stream_map_impl *> todo;
+	try {
+		map_binding_guard guard(map_binding_mutex(*memory));
+		if (!has_cuda_link(manager))
+			return;
+		std::lock_guard<std::mutex> pins(devhash_pins_mutex);
+		for (size_t i = 0; i < manager->size(); i++) {
+			const auto *m = map_at(manager, (int64_t)i);
+			if (m == nullptr ||
+			    m->type != bpf_map_type::
+					       BPF_MAP_TYPE_GPU_RECORD_STREAM_MAP)
+				continue;
+			auto impl = m->try_get_record_stream_map_impl();
+			if (!impl || *impl == nullptr)
+				continue;
+			// one reference per process, never returned (its block
+			// and delivery use the object until the exit)
+			if (std::find(devhash_pinned.begin(), devhash_pinned.end(),
+				      *impl) == devhash_pinned.end()) {
+				m->inc_map_refcount();
+				devhash_pinned.push_back(*impl);
+			}
+			todo.push_back(*impl);
+		}
+	} catch (const std::exception &e) {
+		SPDLOG_ERROR("GPU record streams: no blocks ({})", e.what());
+		return;
+	}
+	if (todo.empty())
+		return;
+	CUcontext current = nullptr;
+	CUdevice device = 0;
+	CUcontext primary = nullptr;
+	if (cuCtxGetCurrent(&current) != CUDA_SUCCESS || current == nullptr) {
+		if (cuDeviceGet(&device, cuda_device_ordinal()) != CUDA_SUCCESS ||
+		    cuDevicePrimaryCtxRetain(&primary, device) != CUDA_SUCCESS) {
+			SPDLOG_ERROR(
+				"GPU record streams: no context for device {}; no blocks",
+				cuda_device_ordinal());
+			return;
+		}
+		cuCtxSetCurrent(primary);
+	}
+	for (auto *impl : todo)
+		recstream_agent::make_block(impl);
 	if (primary != nullptr) {
 		cuCtxSetCurrent(nullptr);
 		cuDevicePrimaryCtxRelease(device);

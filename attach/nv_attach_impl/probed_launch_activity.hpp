@@ -74,6 +74,9 @@ class probed_launch_activity {
 		app_syncs.fetch_add(1, std::memory_order_seq_cst);
 		if (auto fn = sync_listener.load(std::memory_order_acquire))
 			fn();
+		if (auto fn = record_sync_listener.load(
+			    std::memory_order_acquire))
+			fn();
 	}
 	uint64_t app_sync_count() const noexcept
 	{
@@ -90,11 +93,18 @@ class probed_launch_activity {
 	{
 		sync_listener.store(fn, std::memory_order_release);
 	}
+	// The record stream's delivery (1534) has a thread of its own, and a
+	// listener of its own beside the 1531/1533 delivery's.
+	void set_record_sync_listener(void (*fn)()) noexcept
+	{
+		record_sync_listener.store(fn, std::memory_order_release);
+	}
 
     private:
 	std::atomic<uint64_t> app_syncs{ 0 };
 	std::atomic<uint64_t> notes_at_last_sync{ 0 };
 	std::atomic<void (*)()> sync_listener{ nullptr };
+	std::atomic<void (*)()> record_sync_listener{ nullptr };
 	std::atomic<uint64_t> notes{ 0 };
 	std::atomic<int> waiters{ 0 };
 	std::mutex wait_mutex;

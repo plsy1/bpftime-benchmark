@@ -1,0 +1,61 @@
+#ifndef _NV_GPU_RECORD_STREAM_AGENT_HPP
+#define _NV_GPU_RECORD_STREAM_AGENT_HPP
+// The agent's side of the record stream (1534, stage one; results
+// gpu/rec-design-20261129, STAGE1.md sections 4-7, build step B5).
+//
+// The pre-pass makes this process's device block of each 1534 map its CUDA
+// programs may use (make_block, a context current):
+// - the process that claims the map (OWNER_PID) gets the full block
+//   (header, word, reader state, counters, two buffers of E slots), zeroed,
+//   its epoch seeded from the last clean exit, and pinned staging whose
+//   host pointer must equal its device pointer (C2; otherwise the map is
+//   refused here and the claim given back);
+// - any other process gets a counters-only block (the word closed): its
+//   routed calls count NORING, and its passes add its counter rows to the
+//   map-level words;
+// - a block that cannot be made: PRODUCERS_REFUSED, and find_block returns
+//   0 (the routing pass then refuses the map's modules).
+//
+// Delivery: one thread of its own (not the 1531/1533 drain thread: its
+// passes keep a 5 ms period that the drain loop's 20 ms cadence would not;
+// PLAN decision 3 had it on that thread), a stream per map at the greatest
+// priority (a pass may still queue behind a long kernel of the
+// application: streams share hardware queues on the Orin, B3). A pass is
+// the switch kernel, then the scan kernel when it has grant, late_ok or
+// final; one pass in flight per map, found done by a stream query (a pass
+// in flight is a state, not a wait); then the consume step: the job's
+// tags in index order into queue entries (LATE for a rescan), one release
+// of prod_pos, the status words, DELIVERIES, a consumer wake-up. The room
+// rule: grant only if QE - (prod - cons) - reserve >= CAP. When: every
+// 5 ms (BPFTIME_GPU_REC_PERIOD_MS) while passes move records and 20 ms
+// after; a pending buffer's rescans from 2 ms, doubling while they take
+// nothing, up to 200 ms; an application synchronize no pass covered, at
+// most once a period; otherwise 20 ms while counters change, 200 ms when
+// idle; never sooner than four times the last pass's CPU work.
+// Exit (atexit, best effort as the other deliveries: CUDA after main is
+// undefined): the pass in flight, row X (its FIRST job enqueued only up to
+// the room the older pending buffer leaves), rescans until two take
+// nothing or the deadline less 0.2 s, a counting pass (EXIT_DELIVERY),
+// LOST_PENDING_AT_EXIT, then the claim given back (STATE EXITED).
+#include "nv_gpu_record_stream_map.hpp"
+#include "cuda.h"
+#include <cstdint>
+
+namespace bpftime::recstream_agent
+{
+// This process's block of map (0: none, or refused); *packed (may be
+// null) = pack_map_info(E, S, has_buffers), 0 without a block.
+CUdeviceptr find_block(const nv_gpu_record_stream_map_impl *map,
+		       uint64_t *packed);
+// Makes this process's block of map once (a context current) and
+// registers it for delivery; returns it (0: refused). Never throws.
+CUdeviceptr make_block(nv_gpu_record_stream_map_impl *map);
+// Tests: the exit passes now, as the exit handler runs them.
+void exit_now_for_test();
+// Tests: passes consumed by this process (all maps).
+uint64_t passes_for_test();
+// Tests: the next block's staging refused (pointers taken as unequal).
+void refuse_staging_for_test(bool refuse);
+} // namespace bpftime::recstream_agent
+
+#endif

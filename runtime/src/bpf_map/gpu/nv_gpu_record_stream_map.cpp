@@ -4,6 +4,7 @@
 #include <csignal>
 #include <cstdlib>
 #include <cstring>
+#include <random>
 #include <stdexcept>
 #include <sys/types.h>
 
@@ -77,6 +78,10 @@ nv_gpu_record_stream_map_impl::nv_gpu_record_stream_map_impl(
 	*word(MH_S) = s;
 	*word(MH_QE) = qe;
 	*word(MH_LOWERED) = g.lowered ? 1 : 0;
+	{
+		std::random_device rd;
+		*word(MH_GENERATION) = ((uint64_t)rd() << 32 | rd()) | 1;
+	}
 	status_store(SW_GEOMETRY, bpftime_recstream::geometry_word(e, s));
 	SPDLOG_INFO(
 		"GPU record stream map (1534): value_size={}, max_entries={}, E={}{}, queue {} entries, {} bytes shared",

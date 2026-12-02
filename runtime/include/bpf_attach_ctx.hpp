@@ -220,6 +220,10 @@ private:
 	// are pinned and their companions bound (D12), without it the copies
 	// are made. Only when the init will instantiate a CUDA link.
 	void prepare_device_hash_copies(const handler_manager *manager);
+	// The blocks of 1534 maps (record streams, STAGE1 section 7): the
+	// full block when this process claims the map, else a counters-only
+	// one; made at the same point and under the same conditions.
+	void prepare_record_streams(const handler_manager *manager);
 	bool direct_run = false;
 	// Array maps whose values patched modules address directly, pinned
 	// for this context's life (by value storage).

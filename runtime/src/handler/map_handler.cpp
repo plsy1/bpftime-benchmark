@@ -30,6 +30,7 @@
 #include "bpf_map/gpu/nv_gpu_model_maps.hpp"
 #include "bpf_map/gpu/nv_gpu_device_hash_map.hpp"
 #include "bpf_map/gpu/nv_gpu_record_stream_map.hpp"
+#include "bpf_map/gpu/nv_gpu_record_stream_agent.hpp"
 #endif
 #include "bpf_map/userspace/lpm_trie_map.hpp"
 #include <bpf_map/userspace/perf_event_array_map.hpp>
@@ -1979,6 +1980,16 @@ uint64_t bpf_map_handler::get_gpu_map_max_thread_count() const
 			       map_impl_ptr.get())
 			->get_max_thread_count();
 	}
+	if (this->type == bpf_map_type::BPF_MAP_TYPE_GPU_RECORD_STREAM_MAP) {
+		// pack_map_info(E, S, has_buffers) of this process's block
+		// (0: none), made by the pre-pass
+		uint64_t packed = 0;
+		recstream_agent::find_block(
+			static_cast<nv_gpu_record_stream_map_impl *>(
+				map_impl_ptr.get()),
+			&packed);
+		return packed;
+	}
 	if (this->type == bpf_map_type::BPF_MAP_TYPE_GPU_DEVICE_HASH_MAP) {
 		// the shards of this process's device copy (0: none)
 		uint64_t shards = 0;
@@ -2058,6 +2069,14 @@ void *bpf_map_handler::get_gpu_map_extra_buffer() const
 			}
 		}
 		return (void *)device;
+	}
+	if (this->type == bpf_map_type::BPF_MAP_TYPE_GPU_RECORD_STREAM_MAP) {
+		// this process's block (full or counters-only), made by the
+		// pre-pass, or NULL: refused or none (never made here)
+		return (void *)recstream_agent::find_block(
+			static_cast<nv_gpu_record_stream_map_impl *>(
+				map_impl_ptr.get()),
+			nullptr);
 	}
 	if (this->type == bpf_map_type::BPF_MAP_TYPE_GPU_DEVICE_HASH_MAP) {
 		// this process's device copy, made by the attach context's
