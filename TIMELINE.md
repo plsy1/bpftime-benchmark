@@ -639,7 +639,39 @@ checked figure by figure).
   resolved; an earlier estimate of about 28 µs had compared against a cheaper filter and was withdrawn.
 - **Open:** the design of bounded record rings.
 
-## Where it stands (11-18)
+## 11-29 – 12-03: record streams designed, measured and built (stage one)
+
+After today's path was measured (11-28 – 11-29), a new map type for records, the record stream
+(1534), was designed, costed on llama.cpp before any code, reduced, built and run end to end.
+
+- **Design** (results `gpu/rec-design-20261129`): six designers, four judges, a refutation with
+  seven lenses and a state-model checker, two revisions: one reservation word per device
+  (`atom.acq_rel` add), records written in place and committed with a release store, a reader of
+  two kernels per pass (exchange seals, acquire scan, compare-and-swap take), storage reused only
+  when quiet. The user found the full specification too complex (12-01): `STAGE1.md` keeps the GPU
+  side and cuts the CPU side to one producer process, a fixed-entry queue and 29 status words.
+- **Cost before code** (results `gpu/rec-cost-20261201`; empty probe as the zero point, one
+  operation, throughput drop on real kernels): on tg128 every thread the framework 1.8-2.4%, the
+  design's refusal path 7.7-8.1% and a kept record 34% (as a hand-written writer); one word per
+  device never dearer than one per SM; the reader's passes 1.0-1.4% of tg at a 5 ms period. The
+  other four maps by the same method; 1532's 24.7% traced to its trampoline call, its grid-sized
+  footprint and, on pp, an index that scatters a warp's lanes.
+- **Built** (bpftime `proto/map-model-70f7bc1f` up to 08ff7993f; steps, reviews and mutation logs
+  in `gpu/rec-design-20261129/build`): layout header, writer function, reader kernels, the map
+  object in the shared segment (status words through `bpf()`, the batch poll, the old poll symbol
+  as a per-record shim), the agent's blocks and delivery thread, the routing pass for helper 25
+  and the trampoline's counted refusal. Two independent reviews (no correctness bug in the
+  protocol; two integration bugs and two spec deviations fixed); every step's mutations each
+  failed a test (two only after a test was added).
+- **End to end** (results `gpu/rec-e2e-20261203`): on llama.cpp every attempt is counted once
+  (tg every thread: 15,711,207,424 attempts equal to the probe's own count) and every kept record
+  delivered once and whole (105 million). The five maps in one table, tg every thread: 1530
+  2.1-2.3%, 1531 4.9-5.0%, 1532 24.8%, 1533 8.9-9.6%, 1534 11.7-12.0% with a consumer (10.5%
+  without; it keeps 0.41% of the attempts, about 1.4 million records a second); on pp 1534 1.3-2.0%.
+- **Next** (user, 12-02): the five maps on more benchmarks, then one optimization plan (1532's
+  index and inlining, 1534's inline refusal path and delivery capacity).
+
+## Where it stands (11-18; the GPU map model 12-03)
 
 - uprobe map operations: all ten of the official benchmark at or below bpf on one thread
   (10-26 figures in [reports/bpftime-research-overview.md](https://github.com/plsy1/bpftime-benchmark/blob/benchmark-results/jetson/reports/bpftime-research-overview.md),
@@ -664,6 +696,9 @@ checked figure by figure).
   framework's parts 0.110-0.114; carrying the start by value saved 0.015-0.021 more in
   hand-written forms, and built on 11-26 0.025 ns (56.1 t/s, -17.2 to -17.5%). Not built:
   per-record output.
+- GPU map model, 12-03: five map types built as prototypes on the dev base (thread-local
+  area 1530, sum array 1531, device per-thread array 1532, device hash map 1533, record stream
+  1534), each exact on llama.cpp; their costs in one table in `gpu/rec-e2e-20261203`.
 - Open: Gum's per-function usage counter under many threads; the agent's own load time (about
   9 ms); the CUDA late path (`bpftime attach` to a running GPU process; 5–9 µs per launch slower
   than official's); fixes not yet offered upstream.
