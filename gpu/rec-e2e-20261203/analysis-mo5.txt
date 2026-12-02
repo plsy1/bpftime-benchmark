@@ -1,0 +1,55 @@
+== items: median tokens/s per pass [samples 3-5 max-min %]
+  pp:base      2518.10 [0.01%]  |  2501.56 [0.01%]
+  pp:empty     2501.11 [0.07%]  |  2518.11 [0.01%]
+  pp:empty-aa  2501.94 [0.02%]  |  2502.72 [0.10%]
+  pp:empty2    2498.91 [0.05%]  |  2517.73 [0.06%]
+  pp:mo1530    2486.59 [0.16%]  |  2484.70 [0.07%]
+  pp:mo1531    2519.85 [0.05%]  |  2503.87 [0.08%]
+  pp:mo1532    2244.76 [0.08%]  |  2258.08 [0.07%]
+  pp:mo1533    2513.56 [0.04%]  |  2493.91 [0.38%]
+  pp:mo1534    2468.57 [0.18%]  |  2468.17 [0.24%]
+  pp:mo1534-absent 2510.64 [0.05%]  |  2491.31 [0.39%]
+  tg:base      68.03 [0.05%]  |  67.93 [0.05%]
+  tg:empty     66.66 [0.03%]  |  66.64 [0.03%]
+  tg:empty-aa  66.61 [0.04%]  |  66.53 [0.06%]
+  tg:empty2    65.42 [0.62%]  |  65.36 [0.03%]
+  tg:mo1530    63.95 [0.03%]  |  63.97 [0.05%]
+  tg:mo1531    63.31 [0.03%]  |  63.41 [0.05%]
+  tg:mo1532    50.12 [0.04%]  |  50.11 [0.04%]
+  tg:mo1533    60.73 [0.04%]  |  60.25 [0.03%]
+  tg:mo1534    58.69 [0.02%]  |  58.82 [0.02%]
+  tg:mo1534-absent 59.65 [0.01%]  |  59.66 [0.03%]
+
+== differences (drop of the item against its zero point, per pass)
+-- tg
+  framework: empty probe (exit) vs no agent        2.01 / 1.91 %  (res 0.16%)
+  framework: entry + exit empty vs no agent        3.83 / 3.78 %  (res 0.62%)
+  the entry probe (empty2 vs empty)                1.85 / 1.91 %  (res 0.62%); 0.0116 / 0.0119 ns/thread
+  1530 thread-local, vs entry+exit empty           2.25 / 2.14 %  (res 0.62%); 0.0144 / 0.0136 ns/thread
+  1531 sum array, vs empty                         5.02 / 4.85 %  (res 0.16%); 0.0323 / 0.0312 ns/thread
+  1532 device per-thread array, vs empty           24.81 / 24.81 %  (res 0.16%); 0.2019 / 0.2020 ns/thread
+  1533 device hash, hit, vs empty                  8.89 / 9.58 %  (res 0.79%); 0.0597 / 0.0649 ns/thread
+  1534 record stream, consumer, vs empty           11.95 / 11.74 %  (res 0.21%); 0.0831 / 0.0814 ns/thread
+  1534 record stream, no consumer, vs empty        10.52 / 10.47 %  (res 0.16%); 0.0719 / 0.0716 ns/thread
+  1534: delivery (consumer vs none)                1.60 / 1.41 %  (res 0.21%); 0.0111 / 0.0098 ns/thread
+-- pp
+  framework: empty probe (exit) vs no agent        0.67 / -0.66 %  (res 0.68%, WITHIN)
+  framework: entry + exit empty vs no agent        0.76 / -0.65 %  (res 0.75%)
+  the entry probe (empty2 vs empty)                0.09 / 0.02 %  (res 0.75%, WITHIN); 0.0156 / 0.0027 ns/thread
+  1530 thread-local, vs entry+exit empty           0.49 / 1.31 %  (res 0.75%); 0.0880 / 0.2344 ns/thread
+  1531 sum array, vs empty                         -0.75 / 0.57 %  (res 0.68%); -0.1320 / 0.1003 ns/thread
+  1532 device per-thread array, vs empty           10.25 / 10.33 %  (res 0.68%); 2.0268 / 2.0300 ns/thread
+  1533 device hash, hit, vs empty                  -0.50 / 0.96 %  (res 0.78%); -0.0879 / 0.1711 ns/thread
+  1534 record stream, consumer, vs empty           1.30 / 1.98 %  (res 0.68%); 0.2339 / 0.3567 ns/thread
+  1534 record stream, no consumer, vs empty        -0.38 / 1.06 %  (res 0.77%); -0.0674 / 0.1896 ns/thread
+  1534: delivery (consumer vs none)                1.68 / 0.93 %  (res 0.77%); 0.3013 / 0.1670 ns/thread
+
+== 1534 per item and pass: attempts, kept, records, passes, held; records/s over the client
+  tg:mo1534         s1 attempts 15711207424 kept 64126976 (0.408%) records 64126976 passes 2169 held 0 records/s 1384524 identities hold
+  tg:mo1534         s2 attempts 15711207424 kept 64061440 (0.408%) records 64061440 passes 2168 held 0 records/s 1374621 identities hold
+  tg:mo1534-absent  s1 attempts 15711207424 kept 98304 (0.001%) records 65536 passes 1496 held 1281 records/s 1407 identities hold
+  tg:mo1534-absent  s2 attempts 15711207424 kept 98304 (0.001%) records 65536 passes 1500 held 1281 records/s 1390 identities hold
+  pp:mo1534         s1 attempts 69206016 kept 3801088 (5.492%) records 3801088 passes 312 held 0 records/s 221871 identities hold
+  pp:mo1534         s2 attempts 69206016 kept 3661408 (5.291%) records 3661408 passes 305 held 0 records/s 215974 identities hold
+  pp:mo1534-absent  s1 attempts 69206016 kept 98304 (0.142%) records 65536 passes 171 held 83 records/s 3845 identities hold
+  pp:mo1534-absent  s2 attempts 69206016 kept 98304 (0.142%) records 65536 passes 173 held 85 records/s 3893 identities hold

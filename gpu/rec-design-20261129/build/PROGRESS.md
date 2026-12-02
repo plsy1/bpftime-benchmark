@@ -12,6 +12,7 @@ bpftime branch proto/map-model-70f7bc1f (worktree bpftime-proto-70f7), local com
 | B5 | f16e91bba | the agent: per-process blocks (full / counters-only / refused), its own delivery thread and high-priority streams, consume step and status words, timers, exit passes; 7 GPU cases (consumer present / absent, stall released / never, two processes, refused staging, two owners); 17 of 17 mutations caught (`b5/`) |
 | B6 | dbd4ed154 | routing pass for helper 25 on 1534 (emit / SIZE / ALIGN / NORING counts, refused-map throw), trampoline UNROUTED count (no host print), driver; routing text tests + a routed module on the GPU; 18 of 18 mutations caught (`b6/`) |
 | B6 review | 08ff7993f | review of B4-B6 applied (REVIEW-B6.md): owner-only words, no pass after a failure, cadence (the 20 ms rule never took effect before), refusals before the claim, one consumer thread at a time; 11 of 11 mutations caught (`b6-review/`) |
+| B7 | (results `gpu/rec-e2e-20261203`) | end to end on llama.cpp: 15.7 billion attempts counted exactly, 105 million records delivered whole; the five maps in one table (tg every thread: 1534 11.7-12.0% with a consumer, 10.5% without) |
 
 Review of B1-B3: `REVIEW-B3.md` (no correctness bug; nine findings, all applied), evidence
 in `b3-review/` (ten configurations pass and three controls fail in 8 of 8 runs; 13
@@ -54,4 +55,5 @@ listener's wake-up latency, FAULTS mapping.
 B6 notes: [ptx-failure] in bpftime_nv_attach_tests fails at B5 and B6 alike (a broken PTX
 module loads without the expected exception); not part of this work, not looked into.
 
-Next: B7 (pt_rec declared as 1534 on llama.cpp end to end, then the five-map cost round).
+Stage one is built (B1-B7). Next, by the agreed order: the five maps on more benchmarks, then one
+optimization plan (1532's index and inlining, 1534's inline drop path and delivery capacity).
