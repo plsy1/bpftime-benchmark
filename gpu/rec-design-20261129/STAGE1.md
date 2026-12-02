@@ -303,6 +303,8 @@ int bpftime_syscall_server__poll_gpu_stream(int mapfd, void *ctx,
 
 ## 10. Decisions for the user
 
+**Decided 12-02 (user: "按推荐来"): every item below as recommended, the record timer at 5 ms.**
+
 The others take SPEC's recommended option, except where this file cuts the item (section 9): SPEC
 decisions 4 (b), 10 (i), 12 (a) and 21 are not in stage one, and the byte cap counts staging once
 (SPEC decision 2 counts it twice for the device-staging variant, which stage one refuses).
@@ -324,7 +326,19 @@ decisions 4 (b), 10 (i), 12 (a) and 21 are not in stage one, and the byte cap co
 
 ## 11. Build order and checks
 
-Before code:
+Before code (C2 and C3 done 12-02, results in `c2/` and `c3s1/` beside this file):
+- **C2 passed**: synchronization domains 1; `cuMemAllocHost`'s host pointer equals its device
+  pointer (4 KiB to 16 MiB), so staging is pinned host memory; the seal, the acquire load, the take
+  and the release commit assemble to the expected strong forms (`c2/README.md`).
+- **C3 passed**: `c3s1/s1mc.py`, an explicit-state model of this file's sections 3-8 written for
+  it; 18 configurations (up to 4 writers, 2 records per slot, CAP 1 and 2, stale hints, exit,
+  reader failure, absent consumer, a queue as small as CAP) with no violation, largest
+  2,844,196 states; every row X, S, E, H, B, C fires; every state with its writers finished can
+  drain; six controls (no quiet test, row S setting `closed`, CLAMP without compare, the seal as
+  read then write, grant without room, a pass before the last was consumed) each fail
+  (`c3s1/README.md`, `s1-output.txt`, `s1-coverage.txt`).
+
+The plan as written before them:
 - **C1** (the links): accepted by the review; recorded by decision 6.
 - **C2** (no timing): ptxas accepts `atom.acq_rel.gpu.global.exch.b64` for sm_87 (the reader shim
   of `rec-cost-20261201` already ran it); the board fact of section 5 (pinned host pointer against

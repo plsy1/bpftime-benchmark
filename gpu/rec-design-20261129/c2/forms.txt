@@ -1,0 +1,43 @@
+		Function : rc_scan
+LDG.E.64.STRONG.GPU R4, [R2.64] ;                               /* 0x0000000a02047981 */
+CCTL.IVALL ;                                                    /* 0x00000000ff00798f */
+ATOMG.E.CAS.64.STRONG.GPU PT, R6, [R2], R4, R6 ;                /* 0x00000004020673a9 */
+		Function : rc_switch
+LDG.E.64.STRONG.GPU R4, [R6.64] ;                               /* 0x0000000406047981 */
+LDG.E.64.STRONG.GPU R10, [R6.64+0x8] ;                          /* 0x00000804060a7981 */
+LDG.E.64.STRONG.GPU R12, [R6.64+0x10] ;                         /* 0x00001004060c7981 */
+LDG.E.64.STRONG.GPU R2, [R6.64+0x18] ;                          /* 0x0000180406027981 */
+LDG.E.64.STRONG.GPU R8, [R6.64+0x20] ;                          /* 0x0000200406087981 */
+LDG.E.64.STRONG.GPU R28, [R6.64+0x28] ;                         /* 0x00002804061c7981 */
+LDG.E.64.STRONG.GPU R30, [R6.64+0x30] ;                         /* 0x00003004061e7981 */
+LDG.E.64.STRONG.GPU R16, [R6.64+0x38] ;                         /* 0x0000380406107981 */
+LDG.E.64.STRONG.GPU R18, [R6.64+0x40] ;                         /* 0x0000400406127981 */
+LDG.E.64.STRONG.GPU R20, [R6.64+0x48] ;                         /* 0x0000480406147981 */
+LDG.E.64.STRONG.GPU R22, [R6.64+0x50] ;                         /* 0x0000500406167981 */
+LDG.E.64.STRONG.GPU R24, [R6.64+0x58] ;                         /* 0x0000580406187981 */
+LDG.E.64.STRONG.GPU R26, [R6.64+0x60] ;                         /* 0x00006004061a7981 */
+LDG.E.64.STRONG.GPU R14, [R6.64+0x68] ;                         /* 0x00006804060e7981 */
+LDG.E.64.STRONG.GPU R12, [R6.64+0x70] ;                         /* 0x00007004060c7981 */
+LDG.E.64.STRONG.GPU R10, [R6.64+0x78] ;                         /* 0x00007804060a7981 */
+LDG.E.64.STRONG.GPU R4, [R6.64+0x80] ;                          /* 0x0000800406047981 */
+LDG.E.64.STRONG.GPU R2, [R6.64+0x88] ;                          /* 0x0000880406027981 */
+LDG.E.64.STRONG.GPU R8, [R6.64+0x90] ;                          /* 0x0000900406087981 */
+LDG.E.64.STRONG.GPU R18, [R6.64+0x98] ;                         /* 0x0000980406127981 */
+LDG.E.64.STRONG.GPU R16, [R6.64+0xa0] ;                         /* 0x0000a00406107981 */
+LDG.E.64.STRONG.GPU R22, [R6.64+0xa8] ;                         /* 0x0000a80406167981 */
+LDG.E.64.STRONG.GPU R20, [R6.64+0xb0] ;                         /* 0x0000b00406147981 */
+LDG.E.64.STRONG.GPU R26, [R6.64+0xb8] ;                         /* 0x0000b804061a7981 */
+LDG.E.64.STRONG.GPU R24, [R6.64+0xc0] ;                         /* 0x0000c00406187981 */
+LDG.E.64.STRONG.GPU R14, [R6.64+0xc8] ;                         /* 0x0000c804060e7981 */
+LDG.E.64.STRONG.GPU R12, [R6.64+0xd0] ;                         /* 0x0000d004060c7981 */
+LDG.E.64.STRONG.GPU R34, [R6.64+0xd8] ;                         /* 0x0000d80406227981 */
+LDG.E.64.STRONG.GPU R32, [R6.64+0xe0] ;                         /* 0x0000e00406207981 */
+LDG.E.64.STRONG.GPU R10, [R6.64+0xe8] ;                         /* 0x0000e804060a7981 */
+LDG.E.64.STRONG.GPU R4, [R6.64+0xf0] ;                          /* 0x0000f00406047981 */
+LDG.E.64.STRONG.GPU R30, [R6.64+0xf8] ;                         /* 0x0000f804061e7981 */
+MEMBAR.ALL.GPU ;                                                /* 0x0000000000007992 */
+ATOMG.E.EXCH.64.STRONG.GPU PT, R2, [R2.64], R6 ;                /* 0x00000006020279a8 */
+CCTL.IVALL ;                                                    /* 0x00000000ff00798f */
+		Function : rc_refill
+MEMBAR.ALL.GPU ;                                                /* 0x0000000000007992 */
+STG.E.64.STRONG.GPU [R2.64], R8 ;                               /* 0x0000000802007986 */

@@ -1,0 +1,118 @@
+RUN base-111  {'writers': (1, 1, 1)}
+  states=122062 transitions=362340 time=3.3s peak_rss=115MB
+  no violation of the safety invariants
+  liveness: 0 states with every writer finished that cannot reach a drained state
+  RESULT base-111: AS EXPECTED (expected ok)
+RUN w211  {'writers': (2, 1, 1)}
+  states=857042 transitions=2778442 time=28.2s peak_rss=760MB
+  no violation of the safety invariants
+  liveness: 0 states with every writer finished that cannot reach a drained state
+  RESULT w211: AS EXPECTED (expected ok)
+RUN w22  {'writers': (2, 2)}
+  states=251920 transitions=753312 time=7.6s peak_rss=760MB
+  no violation of the safety invariants
+  liveness: 0 states with every writer finished that cannot reach a drained state
+  RESULT w22: AS EXPECTED (expected ok)
+RUN pw2-111  {'writers': (1, 1, 1), 'PW': 2}
+  states=214756 transitions=675066 time=6.5s peak_rss=760MB
+  no violation of the safety invariants
+  liveness: 0 states with every writer finished that cannot reach a drained state
+  RESULT pw2-111: AS EXPECTED (expected ok)
+RUN cap1-21  {'CAP': 1, 'writers': (2, 1)}
+  states=17121 transitions=44305 time=0.3s peak_rss=760MB
+  no violation of the safety invariants
+  liveness: 0 states with every writer finished that cannot reach a drained state
+  RESULT cap1-21: AS EXPECTED (expected ok)
+RUN cap1-111  {'CAP': 1, 'writers': (1, 1, 1)}
+  states=51862 transitions=147108 time=1.1s peak_rss=760MB
+  no violation of the safety invariants
+  liveness: 0 states with every writer finished that cannot reach a drained state
+  RESULT cap1-111: AS EXPECTED (expected ok)
+RUN stale-111  {'writers': (1, 1, 1), 'hint': 'stale'}
+  states=122062 transitions=376848 time=3.5s peak_rss=760MB
+  no violation of the safety invariants
+  liveness: 0 states with every writer finished that cannot reach a drained state
+  RESULT stale-111: AS EXPECTED (expected ok)
+RUN stale-21  {'writers': (2, 1), 'hint': 'stale'}
+  states=35449 transitions=101055 time=0.7s peak_rss=760MB
+  no violation of the safety invariants
+  liveness: 0 states with every writer finished that cannot reach a drained state
+  RESULT stale-21: AS EXPECTED (expected ok)
+RUN exit-111  {'writers': (1, 1, 1), 'exit': True}
+  states=435811 transitions=1168558 time=13.0s peak_rss=760MB
+  no violation of the safety invariants
+  liveness: 0 states with every writer finished that cannot reach a drained state
+  RESULT exit-111: AS EXPECTED (expected ok)
+RUN exit-21  {'writers': (2, 1), 'exit': True}
+  states=113534 transitions=285466 time=2.3s peak_rss=760MB
+  no violation of the safety invariants
+  liveness: 0 states with every writer finished that cannot reach a drained state
+  RESULT exit-21: AS EXPECTED (expected ok)
+RUN exit-cap1  {'CAP': 1, 'writers': (2, 1), 'exit': True}
+  states=61750 transitions=145643 time=1.1s peak_rss=760MB
+  no violation of the safety invariants
+  liveness: 0 states with every writer finished that cannot reach a drained state
+  RESULT exit-cap1: AS EXPECTED (expected ok)
+RUN fail-111  {'writers': (1, 1, 1), 'scan_fail': True}
+  states=129168 transitions=396710 time=3.6s peak_rss=760MB
+  no violation of the safety invariants
+  liveness: 0 states with every writer finished that cannot reach a drained state
+  RESULT fail-111: AS EXPECTED (expected ok)
+RUN absent-111  {'writers': (1, 1, 1), 'consumer': 'absent'}
+  states=88030 transitions=None time=1.8s peak_rss=760MB
+  no violation of the safety invariants
+  RESULT absent-111: AS EXPECTED (expected ok)
+RUN absent-q2-21  {'writers': (2, 1), 'consumer': 'absent', 'QE': 2}
+  states=11313 transitions=None time=0.2s peak_rss=760MB
+  no violation of the safety invariants
+  RESULT absent-q2-21: AS EXPECTED (expected ok)
+RUN absent-exit-21  {'writers': (2, 1), 'consumer': 'absent', 'exit': True}
+  states=66960 transitions=None time=1.1s peak_rss=760MB
+  no violation of the safety invariants
+  RESULT absent-exit-21: AS EXPECTED (expected ok)
+RUN q2-21  {'writers': (2, 1), 'QE': 2}
+  states=20037 transitions=51535 time=0.4s peak_rss=760MB
+  no violation of the safety invariants
+  liveness: 0 states with every writer finished that cannot reach a drained state
+  RESULT q2-21: AS EXPECTED (expected ok)
+RUN w1111  {'writers': (1, 1, 1, 1)}
+  states=2844196 transitions=9926188 time=97.9s peak_rss=2490MB
+  no violation of the safety invariants
+  liveness: 0 states with every writer finished that cannot reach a drained state
+  RESULT w1111: AS EXPECTED (expected ok)
+RUN absent-q2-211  {'writers': (2, 1, 1), 'consumer': 'absent', 'QE': 2}
+  states=234647 transitions=None time=4.5s peak_rss=2490MB
+  no violation of the safety invariants
+  RESULT absent-q2-211: AS EXPECTED (expected ok)
+RUN ctl-noquiet  {'writers': (1, 1, 1), 'noquiet': True}
+  states=6319 transitions=None time=0.1s peak_rss=2490MB
+  VIOLATION early_offer (b0 i0 reserved by 16, not taken) after 10 steps; last move ('act',)
+  trace: w0 w0 w1 L(g1,l0) act w1 s0 scan_end consume L(g1,l0) act
+  RESULT ctl-noquiet: AS EXPECTED (expected viol)
+RUN ctl-s-closed  {'writers': (1, 1, 1), 's_closed': True}
+  states=161 transitions=None time=0.0s peak_rss=2490MB
+  VIOLATION closed_mirror (rs.closed 1, word closed bit 0) after 4 steps; last move None
+  trace: w0 w0 L(g1,l0) act
+  RESULT ctl-s-closed: AS EXPECTED (expected viol)
+RUN ctl-plain-clamp  {'writers': (1, 1, 1, 1), 'plain_clamp': True}
+  states=36983 transitions=None time=0.6s peak_rss=2490MB
+  VIOLATION D1 (attempts counted 4, device terms 3) after 10 steps; last move None
+  trace: w0 w0 w1 w2 w3 w1 w2 L(g0,l0) w3 act
+  RESULT ctl-plain-clamp: AS EXPECTED (expected viol)
+RUN ctl-plain-seal  {'writers': (1, 1, 1), 'plain_seal': True}
+  states=1534 transitions=None time=0.0s peak_rss=2490MB
+  VIOLATION D1 (attempts counted 2, device terms 1) after 7 steps; last move None
+  trace: w0 w0 w1 L(g1,l0) act w1 seal_write
+  RESULT ctl-plain-seal: AS EXPECTED (expected viol)
+RUN ctl-no-room  {'writers': (2, 1, 1), 'consumer': 'absent', 'QE': 2, 'no_room': True}
+  states=462179 transitions=None time=11.8s peak_rss=2490MB
+  VIOLATION DROP_NO_ROOM (queue holds 2 of 2) after 31 steps; last move ('consume',)
+  trace: w0 w0 w0 w0 w0 w0 w0 w0 L(g1,l0) act w1 w1 w1 w1 s0 s0 s0 s0 s1 s1 s1 s1 scan_end consume L(g1,l0) act s0 s0 s0 s0 scan_end consume
+  RESULT ctl-no-room: AS EXPECTED (expected viol)
+RUN ctl-no-inflight  {'writers': (1, 1, 1), 'no_inflight': True}
+  states=8807 transitions=None time=0.5s peak_rss=2490MB
+  VIOLATION taken_record_lost (a pass started before the previous one was consumed) after 11 steps; last move ('launch', 0, 0, 0, 0)
+  trace: w0 w0 w0 w0 L(g1,l0) act s0 s0 s0 s0 scan_end L(g0,l0)
+  RESULT ctl-no-inflight: AS EXPECTED (expected viol)
+ALL AS EXPECTED
+rc=0
