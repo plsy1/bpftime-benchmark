@@ -1011,6 +1011,7 @@ nv_attach_impl::route_thread_local_maps_of_module(const std::string &ptx,
 	std::vector<thread_local_map_desc> descs;
 	std::vector<sum_map_desc> sums;
 	std::vector<hash_map_desc> hashes;
+	std::vector<rec_stream_desc> recs;
 	// 1532's adds must take the .global form the delivery reads with too
 	// (the wrapper's isspacep.global branch), so its maps run the pass
 	bool device_arrays = false;
@@ -1028,6 +1029,16 @@ nv_attach_impl::route_thread_local_maps_of_module(const std::string &ptx,
 			d.max_entries = (uint64_t)(uint32_t)m.max_entries;
 			d.shards = m.max_thread_count;
 			sums.push_back(d);
+			continue;
+		}
+		if (m.enabled && m.map_type == 1534 /* record stream */) {
+			// base: this process's block (0: refused, the pass then
+			// refuses modules that call helper 25 on it)
+			rec_stream_desc d;
+			d.fd = (int)i;
+			d.base = (uint64_t)(uintptr_t)m.extra_buffer;
+			d.packed = m.max_thread_count;
+			recs.push_back(d);
 			continue;
 		}
 		if (m.enabled && m.map_type == 1533 /* device hash */) {
@@ -1051,7 +1062,8 @@ nv_attach_impl::route_thread_local_maps_of_module(const std::string &ptx,
 		area = std::max(area, d.offset + d.value_size * d.max_entries);
 		descs.push_back(d);
 	}
-	if (descs.empty() && sums.empty() && hashes.empty() && !device_arrays)
+	if (descs.empty() && sums.empty() && hashes.empty() && recs.empty() &&
+	    !device_arrays)
 		return ptx;
 	std::vector<std::string> kernels;
 	for (const auto &[_, entry] : this->hook_entries)
@@ -1059,7 +1071,7 @@ nv_attach_impl::route_thread_local_maps_of_module(const std::string &ptx,
 			kernels.push_back(k);
 	thread_local_routing_stats st;
 	auto out = route_thread_local_maps(ptx, kernels, descs, area, &st, sums,
-					   hashes);
+					   hashes, recs);
 	SPDLOG_INFO(
 		"Thread-local maps in {}: {} bytes per thread, {} kernels, {} probe calls, {} probe functions given the area's address ({} lookups made direct, {} helper calls given the area), {} other probe functions, by value among them ({} helper calls given 0), {} generic atomics guarded; sum maps: {} lookups inline, {} atomics on their values made global; {} lookup keys forwarded",
 		file_name, area, st.kernels, st.call_sites, st.routed_functions,
@@ -1081,6 +1093,11 @@ nv_attach_impl::route_thread_local_maps_of_module(const std::string &ptx,
 			file_name, st.hash_lookups, st.hash_inserts,
 			st.hash_deletes,
 			st.devhash_text_inserted ? "inserted" : "not needed");
+	if (!recs.empty())
+		SPDLOG_INFO(
+			"Record streams in {}: {} output calls made emit calls, {} made count calls, {} left to the trampoline, record stream functions {}",
+			file_name, st.rec_emits, st.rec_counts, st.rec_unrouted,
+			st.recstream_text_inserted ? "inserted" : "not needed");
 	return out;
 }
 

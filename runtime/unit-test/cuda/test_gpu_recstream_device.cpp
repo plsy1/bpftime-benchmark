@@ -20,6 +20,8 @@
 #include "trampoline/gpu_recstream_layout.h"
 #include "bpf_map/gpu/nv_gpu_record_stream_agent.hpp"
 #include "probed_launch_activity.hpp"
+#include "cuda_test_support.hpp"
+#include "nv_thread_local_routing.hpp"
 #include "bpftime_shm.hpp"
 #include "bpftime_shm_internal.hpp"
 #include "handler/map_handler.hpp"
@@ -1195,6 +1197,226 @@ int run_agent(const std::string &w)
 	return 99;
 }
 
+// ------------------------------------------------- a routed module (B6)
+// A probe function as llvmbpf emits one, with three bpf_perf_event_output
+// calls on map 21 (a record stream): the record { tid, record_word(tid, 1) }
+// at %SP + 48 with the constant size 16 (routed: emit), the same with a
+// size read from memory (left to the trampoline: UNROUTED, -95), and with
+// the constant size 24 (above S: the SIZE count, -7). Routed by the pass,
+// wrapped with the trampoline, as a patched module is; out[3 t + k] holds
+// call k's result.
+const char REC_ROUTED_PROBE[] = R"PTX(
+.visible .global .align 8 .u64 test_out;
+.visible .global .align 8 .u64 test_size;
+.visible .func __retprobe_func__rec_k()
+{
+	.local .align 8 .b8 	__local_depot0[64];
+	.reg .b64 	%SP;
+	.reg .b64 	%SPL;
+	.reg .b32 	%r<8>;
+	.reg .b64 	%rd<64>;
+	mov.u64 	%SPL, __local_depot0;
+	cvta.local.u64 	%SP, %SPL;
+	add.u64 	%rd2, %SP, 64;
+	mov.u32 	%r1, %ctaid.x;
+	mov.u32 	%r2, %ntid.x;
+	mov.u32 	%r3, %tid.x;
+	mad.lo.u32 	%r4, %r1, %r2, %r3;
+	cvt.u64.u32 	%rd20, %r4;
+	st.u64 	[%rd2+-16], %rd20;
+	mul.lo.u64 	%rd21, %rd20, 0x9e3779b97f4a7c15;
+	add.u64 	%rd22, %rd21, 0x632be59bd9b4e01a;
+	st.u64 	[%rd2+-8], %rd22;
+	add.s64 	%rd51, %rd2, -16;
+	mov.u64 	%rd3, 0;
+	mov.u64 	%rd4, 4294967295;
+	mov.u64 	%rd52, 21;
+	mov.u64 	%rd60, 16;
+	{ // callseq 1, 0
+	.reg .b32 temp_param_reg;
+	.param .b64 param0;
+	st.param.b64 	[param0+0], %rd3;
+	.param .b64 param1;
+	st.param.b64 	[param1+0], %rd52;
+	.param .b64 param2;
+	st.param.b64 	[param2+0], %rd4;
+	.param .b64 param3;
+	st.param.b64 	[param3+0], %rd51;
+	.param .b64 param4;
+	st.param.b64 	[param4+0], %rd60;
+	.param .b64 retval0;
+	call.uni (retval0),
+	_bpf_helper_ext_0025,
+	(
+	param0,
+	param1,
+	param2,
+	param3,
+	param4
+	);
+	ld.param.b64 	%rd55, [retval0+0];
+	} // callseq 1
+	ld.global.u64 	%rd61, [test_size];
+	{ // callseq 2, 0
+	.reg .b32 temp_param_reg;
+	.param .b64 param0;
+	st.param.b64 	[param0+0], %rd3;
+	.param .b64 param1;
+	st.param.b64 	[param1+0], %rd52;
+	.param .b64 param2;
+	st.param.b64 	[param2+0], %rd4;
+	.param .b64 param3;
+	st.param.b64 	[param3+0], %rd51;
+	.param .b64 param4;
+	st.param.b64 	[param4+0], %rd61;
+	.param .b64 retval0;
+	call.uni (retval0),
+	_bpf_helper_ext_0025,
+	(
+	param0,
+	param1,
+	param2,
+	param3,
+	param4
+	);
+	ld.param.b64 	%rd56, [retval0+0];
+	} // callseq 2
+	mov.u64 	%rd62, 24;
+	{ // callseq 3, 0
+	.reg .b32 temp_param_reg;
+	.param .b64 param0;
+	st.param.b64 	[param0+0], %rd3;
+	.param .b64 param1;
+	st.param.b64 	[param1+0], %rd52;
+	.param .b64 param2;
+	st.param.b64 	[param2+0], %rd4;
+	.param .b64 param3;
+	st.param.b64 	[param3+0], %rd51;
+	.param .b64 param4;
+	st.param.b64 	[param4+0], %rd62;
+	.param .b64 retval0;
+	call.uni (retval0),
+	_bpf_helper_ext_0025,
+	(
+	param0,
+	param1,
+	param2,
+	param3,
+	param4
+	);
+	ld.param.b64 	%rd57, [retval0+0];
+	} // callseq 3
+	ld.global.u64 	%rd23, [test_out];
+	mul.lo.u64 	%rd24, %rd20, 24;
+	add.u64 	%rd24, %rd23, %rd24;
+	st.u64 	[%rd24], %rd55;
+	st.u64 	[%rd24+8], %rd56;
+	st.u64 	[%rd24+16], %rd57;
+	ret;
+}
+.visible .entry rec_k(.param .u64 n)
+{
+	.reg .pred 	%p<2>;
+	.reg .b32 	%r<5>;
+	.reg .b64 	%rd<3>;
+	ld.param.u64 	%rd1, [n];
+	mov.u32 	%r1, %ctaid.x;
+	mov.u32 	%r2, %ntid.x;
+	mov.u32 	%r3, %tid.x;
+	mad.lo.u32 	%r4, %r1, %r2, %r3;
+	cvt.u64.u32 	%rd2, %r4;
+	setp.ge.u64 	%p1, %rd2, %rd1;
+	@%p1 bra 	$L_end;
+	call __retprobe_func__rec_k;
+$L_end:
+	ret;
+}
+)PTX";
+
+int run_routed()
+{
+	if (!primary_context()) {
+		printf("no GPU\n");
+		return 92;
+	}
+	constexpr u64 cap = 1024, s = 16, n = 512;
+	dev_mem block(device_bytes(cap, s));
+	bpftime::attach::rec_stream_desc d;
+	d.fd = 21;
+	d.base = block.p;
+	d.packed = pack_map_info(cap, s, true);
+	bpftime::attach::thread_local_routing_stats st;
+	std::string routed = bpftime::attach::route_thread_local_maps(
+		".version 7.8\n.target " + cuda_test::device_sm_arch() +
+			"\n.address_size 64\n" + REC_ROUTED_PROBE,
+		{ "rec_k" }, {}, 0, &st, {}, {}, { d });
+	printf("routed: %d emits, %d counts, %d left, text %d\n", st.rec_emits,
+	       st.rec_counts, st.rec_unrouted, st.recstream_text_inserted);
+	if (st.rec_emits != 1 || st.rec_counts != 1 || st.rec_unrouted != 1 ||
+	    !st.recstream_text_inserted)
+		return 4;
+	// the trampoline brings its own header
+	routed.erase(0, routed.find(".address_size 64\n") +
+				strlen(".address_size 64\n"));
+	cuda_test::test_module mod(routed.c_str());
+	bpftime::attach::MapBasicInfo info{};
+	info.enabled = true;
+	info.key_size = 4;
+	info.value_size = (int)s;
+	info.max_entries = 16;
+	info.map_type = 1534;
+	info.extra_buffer = (void *)block.p;
+	info.max_thread_count = d.packed;
+	mod.set_map_info(21, info);
+	dev_mem out(24 * n);
+	auto set_global = [&](const char *name, u64 v) {
+		CUdeviceptr g;
+		size_t size;
+		CK(cuModuleGetGlobal(&g, &size, mod.module, name));
+		CK(cuMemcpyHtoD(g, &v, 8));
+	};
+	set_global("test_out", out.p);
+	set_global("test_size", s);
+	mod.launch("rec_k", (unsigned)((n + 255) / 256), 256, { n });
+	const auto o = out.read<u64>();
+	const auto b = block.read<u64>();
+	u64 bad_ret = 0, bad_rec = 0;
+	for (u64 t = 0; t < n; t++)
+		bad_ret += o[3 * t] != (u64)RET_OK ||
+			   o[3 * t + 1] != (u64)RET_EOPNOTSUPP ||
+			   o[3 * t + 2] != (u64)RET_E2BIG;
+	// every thread's record once, whole, committed in buffer 0, lap 0
+	std::vector<char> seen(n, 0);
+	for (u64 i = 0; i < n; i++) {
+		const u64 *slot = &b[slot_offset(cap, s, 0, i) / 8];
+		const u64 a = slot[1];
+		if (slot[0] != make_commit(0, 2, i) || a >= n || seen[a]++ ||
+		    slot[2] != record_word(a, 1))
+			bad_rec++;
+	}
+	u64 rows[NUM_CTR_ROWS] = {};
+	for (u32 r = 0; r < NUM_CTR_ROWS; r++)
+		for (u32 c = 0; c < CTR_SHARDS; c++)
+			rows[r] += b[counter_offset(r, c) / 8];
+	const u64 count = count_of(b[WORD_OFF / 8]);
+	printf("RESULT routed: count %llu, bad returns %llu, bad records %llu, "
+	       "SIZE %llu, UNROUTED %llu, FULL %llu, ALIGN %llu\n",
+	       (unsigned long long)count, (unsigned long long)bad_ret,
+	       (unsigned long long)bad_rec, (unsigned long long)rows[CTR_SIZE],
+	       (unsigned long long)rows[CTR_UNROUTED],
+	       (unsigned long long)rows[CTR_FULL],
+	       (unsigned long long)rows[CTR_ALIGN]);
+	fflush(stdout);
+	return count == n && bad_ret == 0 && bad_rec == 0 &&
+			       rows[CTR_SIZE] == n && rows[CTR_UNROUTED] == n &&
+			       rows[CTR_FULL] + rows[CTR_CLOSED] +
+					       rows[CTR_ALIGN] +
+					       rows[CTR_NORING] ==
+				       0 ?
+		       0 :
+		       1;
+}
+
 // ------------------------------------------------- children
 const char *CHILD_ENV = "BPFTIME_RECSTREAM_GPU_CHILD";
 
@@ -1291,6 +1513,8 @@ TEST_CASE("Record stream GPU child", "[.recstream-gpu-child]")
 		rc = run_reader(*rc_);
 	else if (w.rfind("a-", 0) == 0)
 		rc = run_agent(w);
+	else if (w == "routed")
+		rc = run_routed();
 	else {
 		printf("unknown configuration %s\n", what);
 		rc = 99;
@@ -1799,4 +2023,12 @@ TEST_CASE("Record stream delivery on the GPU: a new owner's epochs follow "
 	CHECK(con.records == sw(rs, SW_ENQUEUED));
 	CHECK(sw(rs, SW_ATTEMPTS) == 2 * 1024ull * 200);
 	CHECK(sw(rs, SW_STATE) == ST_EXITED);
+}
+
+TEST_CASE("Record stream output calls routed by the pass run on the GPU",
+	  "[gpu-recstream-device]")
+{
+	if (!have_gpu())
+		SKIP("no GPU");
+	check_child("routed", std::chrono::seconds(60));
 }

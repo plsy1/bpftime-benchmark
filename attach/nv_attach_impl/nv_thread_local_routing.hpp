@@ -114,6 +114,27 @@ struct hash_map_desc {
 	uint64_t shards; // as 1531's
 };
 
+// Record streams (1534; results gpu/rec-design-20261129, STAGE1 section 3):
+// a bpf_perf_event_output call (helper 25) whose map (param1) is the
+// constant fd of a 1534 map and whose size (param4) is a constant becomes a
+// call of a function of recstream_ptx.h, by these checks in order: the size
+// (0, above S or not a multiple of 8) -> __bpftime_recstream_count(base,
+// SIZE), -E2BIG; the record (param3) not an 8-aligned slot of the frame
+// (%SP plus 8k, the depot declared .align 8 or more) -> count(base, ALIGN),
+// -EFAULT; a process without buffers (a counters-only block) -> count(base,
+// NORING), -ENOBUFS; otherwise __bpftime_recstream_emit(base, geom, ptr).
+// Every other helper-25 block stays as it is (the trampoline counts a 1534
+// one in UNROUTED); none is given the area. A map refused in this process
+// (no block) makes the pass throw for a module that calls helper 25 on it,
+// or on a map fd it cannot read as a constant. The functions are put once
+// at the start of the module body when a call was made.
+struct rec_stream_desc {
+	int fd;
+	uint64_t base; // this process's block (0: refused)
+	// pack_map_info(E, S, has_buffers) of gpu_recstream_layout.h
+	uint64_t packed;
+};
+
 struct thread_local_routing_stats {
 	int kernels = 0;
 	int call_sites = 0;
@@ -136,6 +157,10 @@ struct thread_local_routing_stats {
 	int hash_inserts = 0;	   // constant-fd 1533 updates made calls
 	int hash_deletes = 0;	   // constant-fd 1533 deletes made -22
 	int devhash_text_inserted = 0; // the devhash functions put in
+	int rec_emits = 0; // 1534 output calls made emit calls
+	int rec_counts = 0; // ... made count calls (SIZE, ALIGN, NORING)
+	int rec_unrouted = 0; // 1534 calls left to the trampoline
+	int recstream_text_inserted = 0;
 	// why a kernel kept the area in memory (function: reason)
 	std::vector<std::string> byvalue_fallbacks;
 };
@@ -150,7 +175,8 @@ std::string route_thread_local_maps(const std::string &ptx,
 				    uint64_t area_bytes,
 				    thread_local_routing_stats *stats,
 				    const std::vector<sum_map_desc> &sum_maps = {},
-				    const std::vector<hash_map_desc> &hash_maps = {});
+				    const std::vector<hash_map_desc> &hash_maps = {},
+				    const std::vector<rec_stream_desc> &rec_maps = {});
 } // namespace attach
 } // namespace bpftime
 #endif

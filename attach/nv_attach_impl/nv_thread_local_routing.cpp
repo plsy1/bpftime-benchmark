@@ -1,7 +1,9 @@
 #include "nv_thread_local_routing.hpp"
 #include "devhash_ptx.h"
+#include "recstream_ptx.h"
 #include "ptxpass/core.hpp"
 #include "trampoline/gpu_devhash_layout.h"
+#include "trampoline/gpu_recstream_layout.h"
 #include <map>
 #include <unordered_map>
 #include <algorithm>
@@ -530,14 +532,22 @@ std::string with_space(const std::string &mods, const std::string &op,
 	return mods.substr(0, at) + space + mods.substr(at);
 }
 
-// the constant a callseq passes as its map argument, if it is one
+// the constant a callseq passes as its argument `param` (0: the map of
+// helpers 1-3; 1 and 4: the map and size of helper 25), if it is one
 bool constant_fd(const std::string &fbody, const std::string &block,
-		 long long *fd)
+		 long long *fd, int param = 0)
 {
-	static const std::regex p0(
-		R"(st\.param\.b64\s+\[param0\+0\],\s*([^;]+);)");
+	static const std::regex ps[] = {
+		std::regex(R"(st\.param\.b64\s+\[param0\+0\],\s*([^;]+);)"),
+		std::regex(R"(st\.param\.b64\s+\[param1\+0\],\s*([^;]+);)"),
+		std::regex(R"(st\.param\.b64\s+\[param2\+0\],\s*([^;]+);)"),
+		std::regex(R"(st\.param\.b64\s+\[param3\+0\],\s*([^;]+);)"),
+		std::regex(R"(st\.param\.b64\s+\[param4\+0\],\s*([^;]+);)")
+	};
+	if (param < 0 || param > 4)
+		return false;
 	std::smatch m;
-	if (!std::regex_search(block, m, p0))
+	if (!std::regex_search(block, m, ps[param]))
 		return false;
 	// a plain decimal (PTX reads 010 as octal and 0x.. as hex), as an
 	// immediate or as the only definition of a register, a mov (found by
@@ -834,6 +844,98 @@ std::string devhash_call(const char *fn, const std::string &tag,
 		o << (i ? ", " : "") << tag << "_a" << i;
 	o << ");\n\tld.param.b64 \t" << ret << ", [" << tag << "_r];\n\t}\n";
 	return o.str();
+}
+
+// ------------------------------------------- record streams (1534, B6)
+
+// the record stream maps of a module, and whether one is refused here
+struct rec_routing {
+	std::map<long long, rec_stream_desc> maps;
+	bool any_refused = false;
+};
+
+// The alignment the frame's depot is declared with (%SPL's
+// __local_depotN), 0 when not found.
+uint64_t depot_align(const std::string &body)
+{
+	std::string def;
+	static const std::regex spl(
+		R"(^mov\.u64\s+%SPL\s*,\s*(__local_depot\d+)$)");
+	std::smatch m;
+	if (count_defs(body, "%SPL", &def) != 1 ||
+	    !std::regex_match(def, m, spl))
+		return 0;
+	const std::regex decl("\\.local\\s+\\.align\\s+(\\d{1,5})\\s+\\.b8\\s+" +
+			      m[1].str() + "\\s*\\[");
+	std::smatch dm;
+	if (!std::regex_search(body, dm, decl))
+		return 0;
+	return std::stoull(dm[1]);
+}
+
+// A helper-25 call on a record stream (STAGE1 section 3): the replacement
+// text, or "" to keep the block for the trampoline. Throws for a refused
+// map (refused here, or a map fd that is not a constant while one is).
+std::string rec_output(const rec_routing &rr, const std::string &fbody,
+		       const std::string &block, int n,
+		       thread_local_routing_stats &st, const std::string &fname)
+{
+	using namespace bpftime_recstream;
+	static const std::regex p3(
+		R"(st\.param\.b64\s+\[param3\+0\],\s*([^;]+);)");
+	static const std::regex ret(
+		R"(ld\.param\.b64\s+(%[\w$]+),\s*\[retval0\+0\];)");
+	long long fd = -1;
+	if (!constant_fd(fbody, block, &fd, 1)) {
+		if (rr.any_refused)
+			fail("bpf_perf_event_output on a map that is not a constant in " +
+			     fname + ", with a record stream map refused here");
+		return "";
+	}
+	auto it = rr.maps.find(fd);
+	if (it == rr.maps.end())
+		return ""; // not a record stream (1527 keeps its path)
+	const rec_stream_desc &d = it->second;
+	if (d.base == 0)
+		fail("bpf_perf_event_output on record stream map " +
+		     std::to_string(fd) + ", refused in this process, in " +
+		     fname);
+	long long size = -1;
+	std::smatch rm, dm;
+	if (!plain_call_block(block) || !constant_fd(fbody, block, &size, 4) ||
+	    !std::regex_search(block, rm, ret) ||
+	    !std::regex_search(block, dm, p3)) {
+		st.rec_unrouted++;
+		return "";
+	}
+	const uint64_t e = info_entries(d.packed), s = info_value_size(d.packed);
+	const std::string base = imm64(d.base);
+	const std::string tag = "bprs" + std::to_string(n);
+	std::string head = "// bpftime record stream output, map " +
+			   std::to_string(fd) + ": ";
+	auto count = [&](uint32_t row, const char *why) {
+		st.rec_counts++;
+		return head + why + "\n" +
+		       devhash_call("__bpftime_recstream_count", tag,
+				    { base, std::to_string(row) }, rm[1].str());
+	};
+	if (size <= 0 || (uint64_t)size > s || size % 8 != 0)
+		return count(CTR_SIZE, "size refused (-E2BIG)");
+	std::string sbase;
+	long long off = 0;
+	const std::string ptr = trim(dm[1]);
+	if (!has_frame(fbody) || depot_align(fbody) < 8 ||
+	    !stack_slot(fbody, ptr, &sbase, &off) || sbase != "%SP" ||
+	    off % 8 != 0)
+		return count(CTR_ALIGN, "not an 8-aligned frame slot (-EFAULT)");
+	if (!info_has_buffers(d.packed))
+		return count(CTR_NORING, "no buffers here (-ENOBUFS)");
+	st.rec_emits++;
+	return head + "emit\n" +
+	       devhash_call("__bpftime_recstream_emit", tag,
+			    { base, imm64(make_geom(e, s / 8, (uint64_t)size / 8)),
+			      ptr },
+			    rm[1].str());
 }
 
 // A constant-fd lookup of a 1533 map with a device copy (plan S6): the key's
@@ -1271,7 +1373,7 @@ std::string route_function_body(
 	const std::string &fbody, bool routed,
 	const std::map<long long, thread_local_map_desc> &maps,
 	const std::map<long long, sum_map_desc> &sums,
-	const std::map<long long, hash_map_desc> &hashes,
+	const std::map<long long, hash_map_desc> &hashes, const rec_routing &rr,
 	thread_local_routing_stats &st, const std::string &fname,
 	const byvalue_plan *byvalue = nullptr)
 {
@@ -1291,6 +1393,7 @@ std::string route_function_body(
 	int direct_seq = 0;
 	int sum_seq = 0;
 	int hash_seq = 0;
+	int rec_seq = 0;
 	// registers sum and hash lookups define, with the number of such
 	// definitions
 	std::map<std::string, int> sum_defs;
@@ -1322,6 +1425,15 @@ std::string route_function_body(
 			continue;
 		}
 		int id = std::stoi(hm[1]);
+		// bpf_perf_event_output: a record stream's call, or the block
+		// as it is (never the fifth-argument rewrite below: param4 is
+		// its size)
+		if (id == 25) {
+			const std::string r =
+				rec_output(rr, fbody, block, rec_seq++, st, fname);
+			out += r.empty() ? block : r;
+			continue;
+		}
 		if (id < 1 || id > 3) {
 			out += block;
 			continue;
@@ -1484,9 +1596,15 @@ std::string route_thread_local_maps(const std::string &ptx_in,
 				    uint64_t area_bytes,
 				    thread_local_routing_stats *stats_out,
 				    const std::vector<sum_map_desc> &sum_descs,
-				    const std::vector<hash_map_desc> &hash_descs)
+				    const std::vector<hash_map_desc> &hash_descs,
+				    const std::vector<rec_stream_desc> &rec_descs)
 {
 	thread_local_routing_stats st;
+	rec_routing rr;
+	for (auto &d : rec_descs) {
+		rr.maps[d.fd] = d;
+		rr.any_refused = rr.any_refused || d.base == 0;
+	}
 	std::map<long long, sum_map_desc> sums;
 	for (auto &d : sum_descs)
 		sums[d.fd] = d;
@@ -1756,7 +1874,7 @@ std::string route_thread_local_maps(const std::string &ptx_in,
 		std::string nbody;
 		if (bv != byvalue_functions.end()) {
 			const byvalue_plan &pl = *bv->second;
-			nbody = route_function_body(fbody, false, maps, sums, hashes, st,
+			nbody = route_function_body(fbody, false, maps, sums, hashes, rr, st,
 						    f.name, &pl);
 			nbody = by_value_rewrite(nbody, pl, f.name, words,
 						 &st.byvalue_accesses);
@@ -1799,7 +1917,7 @@ std::string route_thread_local_maps(const std::string &ptx_in,
 			else
 				st.area_unused_functions++;
 		} else if (routed) {
-			nbody = route_function_body(fbody, true, maps, sums, hashes, st,
+			nbody = route_function_body(fbody, true, maps, sums, hashes, rr, st,
 						    f.name);
 			if (!params.empty())
 				fail(f.name + " already has parameters");
@@ -1809,7 +1927,7 @@ std::string route_thread_local_maps(const std::string &ptx_in,
 				f.name + "_bpftime_tl];" + nbody;
 			st.routed_functions++;
 		} else {
-			nbody = route_function_body(fbody, false, maps, sums, hashes, st,
+			nbody = route_function_body(fbody, false, maps, sums, hashes, rr, st,
 						    f.name);
 			head = ptx.substr(f.params_open,
 					  f.params_close + 1 - f.params_open);
@@ -1848,6 +1966,20 @@ std::string route_thread_local_maps(const std::string &ptx_in,
 		      "// bpftime device hash map functions (devhash_ptx.h)\n" +
 		      DEVHASH_PTX + "\n" + ptx.substr(at);
 		st.devhash_text_inserted = 1;
+	}
+	// the record stream's functions, the same way (beside the devhash
+	// functions when both are used)
+	if (st.rec_emits + st.rec_counts > 0) {
+		static const std::regex first_function(
+			R"((^|\n)([ \t]*((\.visible|\.weak|\.extern)[ \t]+)*\.(func|entry)\b))");
+		std::smatch fm;
+		if (!std::regex_search(ptx, fm, first_function))
+			fail("no function for the record stream functions to precede");
+		const size_t at = fm.position(0) + fm.length(1);
+		ptx = ptx.substr(0, at) +
+		      "// bpftime record stream functions (recstream_ptx.h)\n" +
+		      RECSTREAM_PTX + "\n" + ptx.substr(at);
+		st.recstream_text_inserted = 1;
 	}
 	if (stats_out)
 		*stats_out = st;

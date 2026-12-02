@@ -27,6 +27,12 @@ static __device__ __forceinline__ unsigned int atomicAdd(unsigned int *p,
 {
 	return (unsigned int)__nvvm_atom_add_gen_i((int *)p, (int)val);
 }
+static __device__ __forceinline__ unsigned long long
+atomicAdd(unsigned long long *p, unsigned long long val)
+{
+	return (unsigned long long)__nvvm_atom_add_gen_ll((long long *)p,
+							  (long long)val);
+}
 static __device__ __forceinline__ unsigned int __activemask()
 {
 	unsigned int mask;
@@ -62,6 +68,8 @@ static __device__ __forceinline__ void __syncwarp(unsigned int mask)
 // GPU_HELPER_MAX_BUF, HelperOperation, the request and response unions,
 // CommSharedMem and gpu_ringbuf_header: shared with the host.
 #include "gpu_helper_protocol.h"
+// counter rows and returns of the record stream (1534)
+#include "gpu_recstream_layout.h"
 using namespace bpftime_gpu;
 
 // An ordinary (CPU) array map: its values lie in the shared segment, which the
@@ -93,6 +101,12 @@ const int BPF_MAP_TYPE_GPU_DEVICE_PER_THREAD_ARRAY_MAP = 1532;
 // no device copy at patch time) get NULL, -1 and -EINVAL without a host
 // call: the CPU's table is not the map once a device copy exists.
 const int BPF_MAP_TYPE_GPU_DEVICE_HASH_MAP = 1533;
+// Record stream (gpu_recstream_layout.h): the routing pass turns
+// bpf_perf_event_output calls on it into calls of ../recstream_ptx.h's
+// functions (sm_70 forms, never part of this trampoline). A call that
+// reaches helper 25 (a block the pass could not route: not a plain call
+// block, a size not constant at patch time) is counted here (UNROUTED).
+const int BPF_MAP_TYPE_GPU_RECORD_STREAM_MAP = 1534;
 
 struct MapBasicInfo {
 	bool enabled;
@@ -531,6 +545,23 @@ _bpf_helper_ext_0025(uint64_t ctx, uint64_t map, uint64_t flags, uint64_t data,
 		     uint64_t data_size)
 {
 	const auto &map_info = ::map_info[map];
+	if (map_info.map_type == BPF_MAP_TYPE_GPU_RECORD_STREAM_MAP) {
+		// SPEC 3.4: one count in the UNROUTED row of this process's
+		// block (full or counters-only), a plain generic 64-bit add
+		// (sm_61: no .relaxed forms here); no block: nothing counted.
+		// Never a print: the host's stdout is not the agent's.
+		if (map_info.extra_buffer != nullptr)
+			atomicAdd(
+				(unsigned long long *)((char *)map_info.extra_buffer +
+						       bpftime_recstream::counter_offset(
+							       bpftime_recstream::
+								       CTR_UNROUTED,
+							       bpftime_recstream::counter_shard(
+								       current_smid(),
+								       current_lane()))),
+				1ull);
+		return (uint64_t)bpftime_recstream::RET_EOPNOTSUPP;
+	}
 	if (map_info.map_type != BPF_MAP_TYPE_GPU_RINGBUF_MAP) {
 		printf("Calling bpf_perf_event_output on unsupported map!");
 		return 1;
