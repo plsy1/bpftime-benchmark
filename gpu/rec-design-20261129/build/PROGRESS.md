@@ -9,6 +9,7 @@ bpftime branch proto/map-model-70f7bc1f (worktree bpftime-proto-70f7), local com
 | B3 | 8c97d3a50 | the reader's switch and scan kernels; GPU reader tests; 11 mutations caught |
 | B3 review | 51bb82858 | review findings applied (REVIEW-B3.md): scan strides, reader fingerprint, tests pin orders and reader state, r-exit-pending; 13 mutations caught |
 | B4 | 0233ebfea | the map object in the shared segment, status lookups, claims, queue, batch poll, old-symbol shim, exported symbols; 8 CPU tests incl. a consuming child; 20 of 21 mutations caught (`b4/`) |
+| B5 | f16e91bba | the agent: per-process blocks (full / counters-only / refused), its own delivery thread and high-priority streams, consume step and status words, timers, exit passes; 7 GPU cases (consumer present / absent, stall released / never, two processes, refused staging, two owners); 17 of 17 mutations caught (`b5/`) |
 
 Review of B1-B3: `REVIEW-B3.md` (no correctness bug; nine findings, all applied), evidence
 in `b3-review/` (ten configurations pass and three controls fail in 8 of 8 runs; 13
@@ -42,4 +43,10 @@ bytes on lookup (SPEC 7.2), not S-byte slots as PLAN decision 7 said (they do no
 8 KiB of headers STAGE1 counts). Not caught by a test: the batch poll's re-check after
 registering as a waiter (a lost wake-up only within a few instructions).
 
-Next: B5 (the agent: device block, staging, delivery passes, exit).
+B5 deviations: the record delivery runs on a thread of its own with its own synchronize
+listener (PLAN decision 3 put it on the 1531/1533 drain thread, whose 20 ms loop and shared
+stream would hold the 5 ms passes). Not covered by a test: DROP_CLOSED from writers that
+attempt between row X and the counting pass, row X's room kept for the older buffer, the
+listener's wake-up latency, FAULTS mapping.
+
+Next: B6 (routing pass and trampoline for helper 25 on 1534), then the second review.
