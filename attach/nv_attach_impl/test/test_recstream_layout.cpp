@@ -105,7 +105,10 @@ TEST_CASE("Record stream layout: regions and STAGE1's figures",
 			    (uint32_t)HDR_TAKE_FAULT,
 			    (uint32_t)HDR_CHAIN_FAULT,
 			    (uint32_t)HDR_TAG_MISMATCH,
-			    (uint32_t)HDR_LAYOUT_FP })
+			    (uint32_t)HDR_LAYOUT_FP,
+			    (uint32_t)HDR_TEST_STALL,
+			    (uint32_t)HDR_TEST_SLOT,
+			    (uint32_t)HDR_TEST_COMMIT })
 		REQUIRE(header_offset(w) + 8 <= 128);
 }
 
@@ -424,6 +427,7 @@ TEST_CASE("Record stream layout fingerprint covers constants and offsets",
 		HDR_MAGIC,	 HDR_GEOMETRY,	  HDR_COUNTERS_ONLY,
 		HDR_TAKE_FAULT,	 HDR_CHAIN_FAULT, HDR_TAG_MISMATCH,
 		HDR_LAYOUT_FP,	 MAGIC,		  RS_OPEN,	 RS_CLOSED,
+		HDR_TEST_STALL,	 HDR_TEST_SLOT,	  HDR_TEST_COMMIT,
 		RS_STATE0,	 RS_LAP0,	  RS_N0,	 RS_EPOCH,
 		RS_EP0,		 RS_JOB_PASS,	  RS_JOB_KIND,	 RS_JOB_BUF,
 		RS_RESERVED,	 RS_OVER,	  RS_CLOSED_CUR, RS_SEALS,
@@ -541,6 +545,74 @@ TEST_CASE("The shipped record stream functions keep their memory orders",
 		".version 7.8\n.target sm_87\n.address_size 64\n" + ptx;
 	REQUIRE(write(fd, module.data(), module.size()) ==
 		(ssize_t)module.size());
+	close(fd);
+	const std::string cmd = std::string(ptxas) +
+				" -arch=sm_87 -o /dev/null " + path +
+				" > /dev/null 2>&1";
+	const int rc = std::system(cmd.c_str());
+	unlink(path);
+	CHECK(rc == 0);
+}
+
+// (build step B3): the reader kernels, read as text. No GPU.
+TEST_CASE("The record stream reader kernels keep their memory orders",
+	  "[recstream-layout]")
+{
+	const std::string ptx = RECSTREAM_READER_PTX;
+	// every access of the block is a strong .gpu access in the order STAGE1
+	// section 4 gives it; the weak ones are the payload copy and staging
+	CHECK(occurrences(ptx, "ld.acquire.gpu.global.b64") == 1); // commit
+	CHECK(occurrences(ptx, "atom.relaxed.gpu.global.cas.b64") == 2); // CLAMP, take
+	CHECK(occurrences(ptx, "atom.acq_rel.gpu.global.exch.b64") >= 1); // X S C
+	CHECK(occurrences(ptx, "red.relaxed.gpu.global.add.u64") == 4); // faults done taken
+	CHECK(occurrences(ptx, "vote.sync.ballot.b32") == 1);
+	size_t weak_loads = 0, weak_stores = 0, exch = 0;
+	const std::regex any_access(R"(^\s*(ld|st|atom|red)\.)");
+	for (const auto &l : ptx_lines(RECSTREAM_READER_PTX)) {
+		if (!std::regex_search(l, any_access))
+			continue;
+		INFO(l);
+		if (std::regex_search(
+			    l, std::regex(R"(^\s*(ld|st)\.(param|local)\.)")) ||
+		    std::regex_search(
+			    l,
+			    std::regex(
+				    R"(^\s*(ld|st)\.relaxed\.gpu\.global\.b64\s)")) ||
+		    std::regex_search(
+			    l, std::regex(R"(^\s*ld\.acquire\.gpu\.global\.b64\s)")) ||
+		    std::regex_search(
+			    l,
+			    std::regex(
+				    R"(^\s*atom\.relaxed\.gpu\.global\.cas\.b64\s)")) ||
+		    std::regex_search(
+			    l, std::regex(
+				       R"(^\s*red\.relaxed\.gpu\.global\.add\.u64\s)")))
+			continue;
+		if (std::regex_search(
+			    l, std::regex(R"(^\s*atom\.acq_rel\.gpu\.global\.exch\.b64\s)")))
+			exch++;
+		else if (std::regex_search(l, std::regex(R"(^\s*ld\.global\.u64\s)")))
+			weak_loads++;
+		else if (std::regex_search(l, std::regex(R"(^\s*st\.global\.u64\s)")))
+			weak_stores++;
+		else
+			FAIL("another access");
+	}
+	CHECK(exch >= 1);
+	CHECK(weak_loads == 1); // the payload word the scan copies
+	CHECK(weak_stores >= 1); // staging only
+	CHECK(occurrences(ptx, ".visible .entry bpftime_rec_switch(") == 1);
+	CHECK(occurrences(ptx, ".visible .entry bpftime_rec_scan(") == 1);
+	CHECK(occurrences(ptx, ".maxntid 96, 1, 1") == 1);
+	CHECK(occurrences(ptx, ".maxntid 256, 1, 1") == 1);
+	// ptxas takes the whole module for the Orin (sm_87)
+	const char *ptxas = "/usr/local/cuda/bin/ptxas";
+	if (access(ptxas, X_OK) != 0)
+		SKIP("no ptxas");
+	char path[] = "/tmp/bpftime-recstream-reader-XXXXXX";
+	const int fd = mkstemp(path);
+	REQUIRE(fd >= 0);
+	REQUIRE(write(fd, ptx.data(), ptx.size()) == (ssize_t)ptx.size());
 	close(fd);
 	const std::string cmd = std::string(ptxas) +
 				" -arch=sm_87 -o /dev/null " + path +

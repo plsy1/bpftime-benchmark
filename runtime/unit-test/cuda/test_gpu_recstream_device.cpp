@@ -1,9 +1,11 @@
 // GPU tests of the record stream's functions (1534, stage one; results
-// gpu/rec-design-20261129, STAGE1.md, build step B2): the writer
+// gpu/rec-design-20261129, STAGE1.md). Build step B2: the writer
 // (attach/nv_attach_impl/recstream/recstream.cu, the test modules of
 // recstream_test_ptx.h) against a zeroed block in a standalone kernel, with
 // no reader: every attempt counted once, every reservation below CAP one
-// committed, whole, unique record, nothing written anywhere else.
+// committed, whole, unique record, nothing written anywhere else. Build step
+// B3: the reader kernels (recstream_reader.cu) driven by a CPU pass loop
+// while writer kernels run, the agent's delivery in miniature.
 //
 // Every configuration runs in its own process (this binary, exec'd with a
 // hidden tag) under a total deadline, as the device hash map's GPU tests do:
@@ -13,6 +15,7 @@
 // one). Skipped without a GPU.
 #include "catch2/catch_test_macros.hpp"
 #include "cuda.h"
+#include "recstream_ptx.h"
 #include "recstream_test_ptx.h"
 #include "trampoline/gpu_recstream_layout.h"
 #include <chrono>
@@ -109,16 +112,18 @@ void launch(CUfunction f, u32 grid, u32 block, void **args)
 
 // as recstream_harness.cu
 struct wparams {
-	u64 block, geom, hctl, outcomes;
-	u32 n_threads, per_thread;
+	u64 block, geom, hctl, outcomes, first;
+	u32 n_threads, per_thread, sleep_ns, pad;
 };
 enum : u32 { OC_NONE = 0, OC_OK = 1, OC_ENOSPC = 2, OC_EAGAIN = 3, OC_OTHER = 4 };
 enum : u32 { H_OK = 0, H_ENOSPC, H_EAGAIN, H_OTHER, H_N };
-u64 record_word(u32 t, u32 k, u32 j)
+enum : u32 { H_THREADS = H_N, H_WORDS };
+u64 record_word(u64 a, u32 j)
 {
-	return ((u64)t << 32 | k) * 0x9e3779b97f4a7c15ull +
-	       j * 0x632be59bd9b4e019ull + 1;
+	return a * 0x9e3779b97f4a7c15ull + j * 0x632be59bd9b4e019ull + 1;
 }
+// the slot whose first writer the STALL build holds before W4
+constexpr u64 STALL_SLOT = 7;
 
 struct wconfig {
 	const char *name;
@@ -190,9 +195,16 @@ int run_writers(const wconfig &c)
 	dev_mem block(device_bytes(c.cap, c.s));
 	CK(cuMemcpyHtoD(block.p + WORD_OFF, &c.preset, 8));
 	const u64 attempts = (u64)c.threads * c.per_thread;
-	dev_mem hctl(8 * H_N), outcomes(attempts);
-	wparams p{ (u64)block.p, make_geom(c.cap, c.s / 8, c.rec_words),
-		   (u64)hctl.p, (u64)outcomes.p, c.threads, c.per_thread };
+	dev_mem hctl(8 * H_WORDS), outcomes(attempts);
+	wparams p{ (u64)block.p,
+		   make_geom(c.cap, c.s / 8, c.rec_words),
+		   (u64)hctl.p,
+		   (u64)outcomes.p,
+		   0,
+		   c.threads,
+		   c.per_thread,
+		   0,
+		   0 };
 	void *args[] = { &p };
 	launch(f, (c.threads + 255) / 256, 256, args);
 
@@ -213,6 +225,7 @@ int run_writers(const wconfig &c)
 	v.add("an attempt without an outcome", n[OC_NONE]);
 	for (u32 i = 0; i < H_N; i++)
 		v.add("outcome counts differ", h[i] != n[i + 1]);
+	v.add("threads that did not finish", h[H_THREADS] != c.threads);
 	const u64 ok = n[OC_OK], nospc = n[OC_ENOSPC], again = n[OC_EAGAIN];
 	v.add("other returns", n[OC_OTHER]);
 	// every attempt performed exactly one count
@@ -252,18 +265,17 @@ int run_writers(const wconfig &c)
 			v.add("a commit word is not this lap's for this slot");
 			continue;
 		}
-		const u64 t = s[1] >> 32, k = s[1] & 0xffffffffull;
-		if (t >= c.threads || k >= c.per_thread) {
+		const u64 a = s[1];
+		if (a >= attempts) {
 			v.add("a record of no attempt");
 			continue;
 		}
-		const u64 a = t * c.per_thread + k;
 		if (oc[a] != OC_OK)
 			v.add("a record whose attempt was not OK");
 		if (seen[a]++)
 			v.add("a record delivered twice");
 		for (u32 j = 1; j < c.rec_words; j++)
-			if (s[1 + j] != record_word((u32)t, (u32)k, j)) {
+			if (s[1 + j] != record_word(a, j)) {
 				v.add("a torn record");
 				break;
 			}
@@ -388,6 +400,455 @@ int run_misc()
 	return v.total == 0 ? 0 : 1;
 }
 
+// ------------------------------------------------- the reader (step B3)
+// A CPU pass loop standing in for the agent's delivery (step B5): one pass
+// in flight on its own non-blocking stream (the highest priority), waits by
+// stream query, the room rule of STAGE1 section 5 (QE = 2 CAP entries, a
+// consumer that takes every entry after each pass, or none), late_ok
+// whenever a buffer is pending, the exit passes. Checked after every pass
+// from the staging header: the pass number, the take count against the
+// agent's own (UNACCOUNTED), reserved = records copied + pending (ID3), no
+// fault, no entry without room outside exit; at the end: every attempt in
+// exactly one term (ID1), every OK attempt's record delivered once and
+// whole, or pending at exit.
+//
+// The writers run in rounds: one short kernel per round and lane, thread t
+// making one attempt round_ns * t / threads into it; a lane's next round
+// starts when its last one is done, on the next of POOL streams. The driver
+// maps streams onto a few hardware queues, and a kernel queued behind
+// another in one queue waits for its end: with one long writer kernel the
+// first pass waited for all of it in most runs (50-100 ms, every attempt
+// made before the first seal), with a high-priority reader stream in 1 of
+// 6. With rounds a pass waits at most for one round, and the rounds on other
+// streams run beside it. A run counts the passes that ran beside a writer
+// round (a round launched before the pass still running after it); with
+// fewer than MIN_OVERLAPS it is inconclusive (exit 95; the parent runs it
+// again).
+//
+// The STALL build's first writer of slot 7 leaves out W4;
+// recstream_k_late_commit performs it when the test releases the writer
+// (a writer stalled between W3 and W4; a kernel that never ends would hold
+// every kernel queued behind it).
+
+struct rconfig {
+	const char *name;
+	const char *reader_ptx; // the reader module (shipped or a control)
+	const char *writer_ptx; // the writers' module (shipped, NOHINT, STALL)
+	u64 cap, s;
+	u32 rec_words, threads, rounds, round_ns;
+	u32 lanes; // writer rounds at once, each lane on its own streams
+	bool consumer; // present: takes every entry after each pass
+	int stall; // 0 none; 1 slot 7's W4 left out, done later; 2 never done
+	u32 exit_after; // the exit after this many passes while rounds remain
+			// (0: once every round is done); the rest then find the
+			// word closed
+	bool control;
+};
+
+constexpr u32 POOL = 4; // streams per writer lane
+constexpr u64 MIN_OVERLAPS = 10;
+
+// Rounds of 0.5-1 ms: a hundred or more passes, every buffer's LAP (4 bits)
+// wraps in the free-running configurations.
+const rconfig RCONFIGS[] = {
+	{ "r-base", RECSTREAM_READER_PTX, RECSTREAM_TEST_PTX_BASE, 1024, 16, 2,
+	  1024, 96, 1000000, 1, true, 0, 0, false },
+	// two lanes: more than CAP per pass, overshoot
+	{ "r-two", RECSTREAM_READER_PTX, RECSTREAM_TEST_PTX_BASE, 1024, 16, 2,
+	  1024, 96, 500000, 2, true, 0, 0, false },
+	{ "r-wide", RECSTREAM_READER_PTX, RECSTREAM_TEST_PTX_BASE, 512, 1024,
+	  128, 256, 64, 500000, 1, true, 0, 0, false },
+	// no consumer: the queue fills, the shard is held (row H)
+	{ "r-absent", RECSTREAM_READER_PTX, RECSTREAM_TEST_PTX_BASE, 1024, 16,
+	  2, 1024, 96, 500000, 1, false, 0, 0, false },
+	// ... and writers without the hint: the word overshoots while held,
+	// the CLAMP races their adds
+	{ "r-absent-nohint", RECSTREAM_READER_PTX, RECSTREAM_TEST_PTX_NOHINT,
+	  1024, 16, 2, 1024, 96, 500000, 2, false, 0, 0, false },
+	// the exit while rounds remain: refused at the hint (CLOSED row), or
+	// without it counted by the closed word and harvested (row C)
+	{ "r-exit-early", RECSTREAM_READER_PTX, RECSTREAM_TEST_PTX_BASE, 1024,
+	  16, 2, 1024, 96, 500000, 1, true, 0, 40, false },
+	{ "r-exit-nohint", RECSTREAM_READER_PTX, RECSTREAM_TEST_PTX_NOHINT,
+	  1024, 16, 2, 1024, 96, 500000, 1, true, 0, 40, false },
+	// slot 7's writer stalled between W3 and W4, released later
+	{ "r-stall", RECSTREAM_READER_PTX, RECSTREAM_TEST_PTX_STALL, 1024, 16,
+	  2, 1024, 96, 500000, 1, true, 1, 0, false },
+	// ... never released
+	{ "r-never", RECSTREAM_READER_PTX, RECSTREAM_TEST_PTX_STALL, 1024, 16,
+	  2, 1024, 96, 500000, 1, true, 2, 0, false },
+	// controls: no quiet test (a buffer offered again under a stalled
+	// writer); the word's exchanges as a load and a store; the CLAMP as a
+	// store
+	{ "c-noquiet", RECSTREAM_READER_TEST_PTX_FAULT1,
+	  RECSTREAM_TEST_PTX_STALL, 1024, 16, 2, 1024, 96, 500000, 1, true, 1, 0,
+	  true },
+	{ "c-plain-seal", RECSTREAM_READER_TEST_PTX_FAULT2,
+	  RECSTREAM_TEST_PTX_BASE, 1024, 16, 2, 1024, 96, 500000, 2, true, 0, 0,
+	  true },
+	{ "c-plain-clamp", RECSTREAM_READER_TEST_PTX_FAULT3,
+	  RECSTREAM_TEST_PTX_NOHINT, 1024, 16, 2, 1024, 96, 500000, 2, false, 0,
+	  0, true },
+};
+
+const rconfig *find_rconfig(const std::string &name)
+{
+	for (const auto &c : RCONFIGS)
+		if (name == c.name)
+			return &c;
+	return nullptr;
+}
+
+int run_reader(const rconfig &c)
+{
+	if (!primary_context()) {
+		printf("no GPU\n");
+		return 92;
+	}
+	CUmodule mr = load_module(c.reader_ptx), mw = load_module(c.writer_ptx);
+	CUfunction f_switch, f_scan, f_writers, f_late;
+	CK(cuModuleGetFunction(&f_switch, mr, "bpftime_rec_switch"));
+	CK(cuModuleGetFunction(&f_scan, mr, "bpftime_rec_scan"));
+	CK(cuModuleGetFunction(&f_writers, mw, "recstream_k_writers"));
+	CK(cuModuleGetFunction(&f_late, mw, "recstream_k_late_commit"));
+	const u64 cap = c.cap, s = c.s, qe = queue_entries(cap);
+	dev_mem block(device_bytes(cap, s));
+	// pinned staging; its device pointer must be its host pointer (C2)
+	void *stg_host = nullptr;
+	CK(cuMemAllocHost(&stg_host, staging_bytes(cap, s)));
+	memset(stg_host, 0, staging_bytes(cap, s));
+	CUdeviceptr stg_dev = 0;
+	CK(cuMemHostGetDevicePointer(&stg_dev, stg_host, 0));
+	if ((u64)stg_dev != (u64)(uintptr_t)stg_host) {
+		printf("staging pointers differ\n");
+		return 93;
+	}
+	const volatile u64 *stg = (const volatile u64 *)stg_host;
+	auto H = [&](u32 w) { return stg[staging_header_offset(w) / 8]; };
+	CUstream rstream;
+	int least = 0, greatest = 0;
+	CK(cuCtxGetStreamPriorityRange(&least, &greatest));
+	CK(cuStreamCreateWithPriority(&rstream, CU_STREAM_NON_BLOCKING,
+				      greatest));
+	std::vector<CUstream> wstreams((size_t)c.lanes * POOL);
+	for (auto &ws : wstreams)
+		CK(cuStreamCreate(&ws, CU_STREAM_NON_BLOCKING));
+	const u64 attempts = (u64)c.threads * c.rounds * c.lanes;
+	dev_mem hctl(8 * H_WORDS), outcomes(attempts);
+	// the stall (STALL writers): the first writer of slot 7, in any lap
+	if (c.stall) {
+		const u64 key = STALL_SLOT + 1;
+		CK(cuMemcpyHtoD(block.p + header_offset(HDR_TEST_STALL), &key, 8));
+	}
+	auto late_commit = [&]() {
+		u64 bp = block.p;
+		void *a[] = { &bp };
+		CK(cuLaunchKernel(f_late, 1, 1, 1, 1, 1, 1, 0, wstreams[0], a,
+				  nullptr));
+		CK(cuStreamSynchronize(wstreams[0]));
+	};
+	// the writer rounds
+	std::vector<u32> next_round(c.lanes, 0);
+	std::vector<CUstream> last(c.lanes, nullptr);
+	auto lane_idle = [&](u32 k) {
+		if (last[k] == nullptr)
+			return true;
+		const CUresult q = cuStreamQuery(last[k]);
+		if (q == CUDA_ERROR_NOT_READY)
+			return false;
+		CK(q);
+		return true;
+	};
+	auto launch_round = [&](u32 k) {
+		const u32 r = next_round[k]++;
+		CUstream ws = wstreams[(size_t)k * POOL + r % POOL];
+		wparams p{ (u64)block.p,
+			   make_geom(cap, s / 8, c.rec_words),
+			   (u64)hctl.p,
+			   (u64)outcomes.p,
+			   ((u64)k * c.rounds + r) * c.threads,
+			   c.threads,
+			   1,
+			   c.round_ns,
+			   0 };
+		void *args[] = { &p };
+		CK(cuLaunchKernel(f_writers, (c.threads + 255) / 256, 1, 1, 256,
+				  1, 1, 0, ws, args, nullptr));
+		last[k] = ws;
+	};
+	auto rounds_left = [&]() {
+		for (u32 k = 0; k < c.lanes; k++)
+			if (next_round[k] < c.rounds)
+				return true;
+		return false;
+	};
+	auto writers_busy = [&]() {
+		for (u32 k = 0; k < c.lanes; k++)
+			if (!lane_idle(k))
+				return true;
+		return false;
+	};
+	auto threads_done = [&]() { return hctl.read<u64>()[H_THREADS]; };
+
+	violations v;
+	u64 pass = 0, prod = 0, cons = 0, copied = 0, drop_exit = 0,
+	    reserve = 0, late = 0, overlaps = 0;
+	u64 rows_seen[ROW_C + 1] = {}, clamps = 0;
+	std::vector<char> delivered(attempts, 0);
+	const bool debug = getenv("RECSTREAM_DEBUG") != nullptr;
+	// one pass: the switch kernel, the scan kernel when the flags ask for
+	// one, a query until done, then the consume step; returns the records
+	// taken. exit_keep: entries kept for the older pending buffer (row X)
+	auto one_pass = [&](u32 flags, bool exiting, u64 exit_keep) -> u64 {
+		pass++;
+		u64 bp = block.p, sp = stg_dev, pa = pass, cp = cap, ss = s;
+		u32 fl = flags;
+		void *sa[] = { &bp, &sp, &pa, &fl, &cp, &ss };
+		CK(cuLaunchKernel(f_switch, 1, 1, 1, 96, 1, 1, 0, rstream, sa,
+				  nullptr));
+		const bool scan = flags & (SW_GRANT | SW_LATE_OK | SW_FINAL);
+		if (scan) {
+			void *ca[] = { &bp, &sp, &pa, &cp, &ss };
+			CK(cuLaunchKernel(f_scan, (u32)((cap + 255) / 256), 1, 1,
+					  256, 1, 1, 0, rstream, ca, nullptr));
+		}
+		CUresult q;
+		while ((q = cuStreamQuery(rstream)) == CUDA_ERROR_NOT_READY)
+			usleep(20);
+		CK(q);
+		const u64 info = H(SH_INFO);
+		if (debug)
+			printf("pass %llu row %u peek-count %llu flags %u\n",
+			       (unsigned long long)pass, info_row(info),
+			       (unsigned long long)count_of(H(SH_PEEK)), flags);
+		v.add("a staging header of another pass", H(SH_PASS) != pass);
+		const u32 row = info_row(info), kind = info_job_kind(info),
+			  jb = info_job_buf(info);
+		if (row <= ROW_C)
+			rows_seen[row]++;
+		else
+			v.add("no row");
+		clamps += (info & INFO_CLAMP_OK) != 0;
+		// the hand-over's self-check (UNACCOUNTED_MAX)
+		v.add("takes of earlier passes != records copied",
+		      H(SH_TAKEN) != copied);
+		u64 took = 0;
+		if (scan && kind != JOB_NONE) {
+			const u64 nj = H(jb ? SH_N1 : SH_N0);
+			const u64 L = H(SH_JOB_LAP) & W_LAP_MASK;
+			for (u64 i = 0; i < nj; i++) {
+				const u64 tag = stg[staging_tag_offset(s, i) / 8];
+				if (tag == 0)
+					continue;
+				took++;
+				v.add("a tag of another lap or slot",
+				      tag != make_commit(L, c.rec_words, i));
+				const volatile u64 *pay =
+					&stg[staging_payload_offset(s, i) / 8];
+				const u64 a = pay[0];
+				if (a >= attempts) {
+					v.add("a record of no attempt");
+					continue;
+				}
+				for (u32 j = 1; j < c.rec_words; j++)
+					if (pay[j] != record_word(a, j)) {
+						v.add("a torn record");
+						break;
+					}
+				if (delivered[a]++)
+					v.add("a record taken twice");
+				// late takes before the exit (rows E, B)
+				if (kind == JOB_RESCAN && !exiting)
+					late++;
+				const u64 used = prod - cons;
+				const u64 room =
+					qe > used + exit_keep ? qe - used - exit_keep : 0;
+				if (room == 0) {
+					if (exiting)
+						drop_exit++;
+					else
+						v.add("DROP_NO_ROOM");
+				} else {
+					prod++;
+				}
+			}
+		}
+		copied += took;
+		u64 done_after[2] = { H(SH_DONE0), H(SH_DONE1) };
+		if (scan && kind != JOB_NONE)
+			done_after[jb & 1] += took;
+		const u64 n_[2] = { H(SH_N0), H(SH_N1) };
+		reserve = 0;
+		for (u32 b = 0; b < 2; b++)
+			if (info_state(info, b) == BS_RETIRED)
+				reserve += n_[b] - done_after[b];
+		v.add("reserved != copied + pending",
+		      H(SH_RESERVED) != copied + reserve);
+		for (u32 k = 0; k < 3; k++)
+			v.add("a fault count", stg[staging_fault_offset(k) / 8]);
+		if (c.consumer)
+			cons = prod;
+		return took;
+	};
+	// both reader kernels run once before the writers start: the stream
+	// is empty (row E)
+	one_pass(SW_GRANT, false, 0);
+	v.add("the warm-up pass was not row E", rows_seen[ROW_E] != 1);
+	const auto t0 = std::chrono::steady_clock::now();
+	auto elapsed_s = [&]() {
+		return std::chrono::duration<double>(
+			       std::chrono::steady_clock::now() - t0)
+			.count();
+	};
+	bool released = c.stall != 1;
+	int after = 0;
+	for (;;) {
+		// stall 1: released once the shard was held for a while (row
+		// B), or after 200 passes (a control without row B)
+		if (!released && (rows_seen[ROW_B] >= 20 || pass >= 200)) {
+			late_commit();
+			released = true;
+		}
+		if (c.exit_after && pass >= c.exit_after)
+			break;
+		if (!rounds_left() && !writers_busy() && released && ++after > 3)
+			break;
+		for (u32 k = 0; k < c.lanes; k++)
+			if (next_round[k] < c.rounds && lane_idle(k))
+				launch_round(k);
+		u32 flags = 0;
+		if (qe - (prod - cons) >= reserve + cap)
+			flags |= SW_GRANT;
+		if (reserve > 0)
+			flags |= SW_LATE_OK;
+		one_pass(flags, false, 0);
+		if (writers_busy())
+			overlaps++;
+		usleep(300);
+		if (elapsed_s() > 40) {
+			printf("timed out in the run: pass %llu B rows %llu\n",
+			       (unsigned long long)pass,
+			       (unsigned long long)rows_seen[ROW_B]);
+			fflush(stdout);
+			_exit(94);
+		}
+	}
+	// exit (STAGE1 section 6): row X, whose records keep room for the
+	// older pending buffer's; rescans until a round of them takes nothing
+	// (two passes: with both buffers pending they alternate); the
+	// counting pass (switch kernel only)
+	const u64 rows_before_exit_x = rows_seen[ROW_X];
+	one_pass(SW_FINAL | SW_LATE_OK, true, reserve);
+	v.add("row X did not close at exit",
+	      rows_seen[ROW_X] != rows_before_exit_x + 1);
+	for (int k = 0, idle = 0; k < 50 && reserve > 0 && idle < 2; k++)
+		idle = one_pass(SW_LATE_OK, true, 0) == 0 ? idle + 1 : 0;
+	one_pass(0, true, 0);
+	const u64 lost = reserve;
+	v.add("the word is open after the exit", !info_closed(H(SH_INFO)));
+	// the rounds the exit cut short find the word closed; one more
+	// counting pass sees them
+	for (u32 k = 0; k < c.lanes; k++)
+		while (next_round[k] < c.rounds) {
+			if (last[k] != nullptr)
+				CK(cuStreamSynchronize(last[k]));
+			launch_round(k);
+		}
+	for (auto &ws : wstreams)
+		CK(cuStreamSynchronize(ws));
+	one_pass(0, true, 0);
+	v.add("a record taken after the exit", reserve != lost);
+	v.add("attempts that did not finish", threads_done() != attempts);
+	// every attempt in exactly one term (ID1)
+	u64 rows[NUM_CTR_ROWS] = {};
+	for (u32 r = 0; r < NUM_CTR_ROWS; r++)
+		for (u32 g = 0; g < CTR_SM_GROUPS; g++)
+			rows[r] += stg[staging_counter_offset(r, g) / 8];
+	for (u32 r = CTR_SIZE; r < NUM_CTR_ROWS; r++)
+		v.add("a refusal row the writer never counts", rows[r]);
+	const u64 reserved = H(SH_RESERVED), over = H(SH_OVER),
+		  closed_cur = H(SH_CLOSED_CUR);
+	v.add("ID1: attempts != reserved + over + closed + FULL + CLOSED",
+	      attempts != reserved + over + closed_cur + rows[CTR_FULL] +
+				  rows[CTR_CLOSED]);
+	v.add("ID3 at exit: reserved != enqueued + exit drops + pending",
+	      reserved != prod + drop_exit + lost);
+	const auto oc = outcomes.read<unsigned char>();
+	u64 ok = 0, ok_lost = 0;
+	for (u64 a = 0; a < attempts; a++) {
+		if (oc[a] == OC_OK) {
+			ok++;
+			if (!delivered[a])
+				ok_lost++;
+		} else if (delivered[a]) {
+			v.add("a record whose attempt was not OK");
+		}
+		if (oc[a] == OC_NONE || oc[a] == OC_OTHER)
+			v.add("an attempt without an outcome or another return");
+	}
+	v.add("OK returns != reserved", ok != reserved);
+	v.add("OK records not taken != pending at exit", ok_lost != lost);
+	const bool nohint = c.writer_ptx == RECSTREAM_TEST_PTX_NOHINT;
+	if (nohint)
+		v.add("a hint row counted without a hint",
+		      rows[CTR_FULL] + rows[CTR_CLOSED]);
+	if (!c.control) {
+		// a free-running stream seals each buffer 20 times or more:
+		// LAP (4 bits) wraps
+		if (c.consumer && !c.stall && !c.exit_after)
+			v.add("fewer than 40 seals", H(SH_SEALS) < 40);
+		v.add("no row S", rows_seen[ROW_S] == 0);
+		v.add("no row C", rows_seen[ROW_C] == 0);
+		if (c.exit_after && nohint)
+			v.add("nothing harvested from the closed word",
+			      closed_cur == 0);
+		if (c.exit_after && !nohint)
+			v.add("no CLOSED row after an early exit",
+			      rows[CTR_CLOSED] == 0);
+		if (!c.consumer)
+			v.add("no row H without a consumer", rows_seen[ROW_H] == 0);
+		if (!c.consumer && nohint)
+			v.add("no CLAMP", clamps == 0);
+		if (c.stall) {
+			v.add("no row B with a stalled writer", rows_seen[ROW_B] == 0);
+			v.add("pending at exit", lost != (c.stall == 2 ? 1u : 0u));
+		}
+		if (c.stall == 1)
+			v.add("the stalled record was not taken late before the "
+			      "exit",
+			      late == 0);
+	}
+	printf("%s: attempts %llu reserved %llu over %llu closed %llu FULL %llu "
+	       "CLOSED %llu passes %llu (beside writers %llu) rows X%llu S%llu "
+	       "E%llu H%llu B%llu C%llu clamps %llu late %llu enqueued %llu "
+	       "exit-drops %llu pending %llu violations %llu (%.2f s)\n",
+	       c.name, (unsigned long long)attempts,
+	       (unsigned long long)reserved, (unsigned long long)over,
+	       (unsigned long long)closed_cur,
+	       (unsigned long long)rows[CTR_FULL],
+	       (unsigned long long)rows[CTR_CLOSED], (unsigned long long)pass,
+	       (unsigned long long)overlaps,
+	       (unsigned long long)rows_seen[ROW_X],
+	       (unsigned long long)rows_seen[ROW_S],
+	       (unsigned long long)rows_seen[ROW_E],
+	       (unsigned long long)rows_seen[ROW_H],
+	       (unsigned long long)rows_seen[ROW_B],
+	       (unsigned long long)rows_seen[ROW_C],
+	       (unsigned long long)clamps, (unsigned long long)late,
+	       (unsigned long long)prod, (unsigned long long)drop_exit,
+	       (unsigned long long)lost, (unsigned long long)v.total,
+	       elapsed_s());
+	cuMemFreeHost(stg_host);
+	if (overlaps < MIN_OVERLAPS) {
+		printf("inconclusive: %llu passes beside a writer round\n",
+		       (unsigned long long)overlaps);
+		return 95;
+	}
+	if (c.control)
+		return v.total > 0 ? 0 : 1;
+	return v.total == 0 ? 0 : 1;
+}
+
 // ------------------------------------------------- children
 const char *CHILD_ENV = "BPFTIME_RECSTREAM_GPU_CHILD";
 
@@ -456,9 +917,13 @@ bool have_gpu()
 	       cuDeviceGetCount(&count) == CUDA_SUCCESS && count > 0;
 }
 
+// A child that exits 95 was inconclusive (its passes did not run beside the
+// writers often enough): it runs again, up to five times.
 void check_child(const char *what, std::chrono::seconds deadline)
 {
-	const child_result r = run_child(what, deadline);
+	child_result r = run_child(what, deadline);
+	for (int k = 1; k < 5 && r.status == 95; k++)
+		r = run_child(what, deadline);
 	INFO("child " << what << " status " << r.status << "\n" << r.output);
 	CHECK(r.status == 0);
 }
@@ -476,6 +941,8 @@ TEST_CASE("Record stream GPU child", "[.recstream-gpu-child]")
 		rc = run_misc();
 	else if (const wconfig *c = find_wconfig(w))
 		rc = run_writers(*c);
+	else if (const rconfig *rc_ = find_rconfig(w))
+		rc = run_reader(*rc_);
 	else {
 		printf("unknown configuration %s\n", what);
 		rc = 99;
@@ -519,4 +986,33 @@ TEST_CASE("Record stream count, defensive returns and fingerprint on the GPU",
 	if (!have_gpu())
 		SKIP("no GPU");
 	check_child("misc", std::chrono::seconds(60));
+}
+
+TEST_CASE("Record stream reader on the GPU: every attempt counted once, every "
+	  "OK record delivered once or pending",
+	  "[gpu-recstream-device]")
+{
+	if (!have_gpu())
+		SKIP("no GPU");
+	for (const char *what :
+	     { "r-base", "r-two", "r-wide", "r-absent", "r-absent-nohint",
+	       "r-exit-early", "r-exit-nohint", "r-stall", "r-never" }) {
+		SECTION(what)
+		{
+			check_child(what, std::chrono::seconds(60));
+		}
+	}
+}
+
+TEST_CASE("Record stream reader on the GPU: the controls fail their checks",
+	  "[gpu-recstream-device]")
+{
+	if (!have_gpu())
+		SKIP("no GPU");
+	for (const char *what : { "c-noquiet", "c-plain-seal", "c-plain-clamp" }) {
+		SECTION(what)
+		{
+			check_child(what, std::chrono::seconds(60));
+		}
+	}
 }

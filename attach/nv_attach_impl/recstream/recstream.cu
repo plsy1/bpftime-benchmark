@@ -32,7 +32,12 @@
 // and a later relaxed store (reservations lost and slots handed out twice);
 // 2 F1 returns without counting. BPFTIME_RECSTREAM_TEST_NO_HINT (tests
 // only): no W1, every attempt reaches W2, as a hint read before the word
-// filled or closed (C3's stale hint).
+// filled or closed (C3's stale hint). BPFTIME_RECSTREAM_TEST_STALL (tests
+// only): the first writer of a chosen slot (HDR_TEST_STALL) returns after
+// W3 without W4 and leaves its slot and commit word in HDR_TEST_SLOT and
+// HDR_TEST_COMMIT; the test commits it later from another kernel, as a writer
+// stalled between W3 and W4 would (a kernel that never ends would hold the
+// stream of every kernel queued behind it).
 #include <__clang_cuda_builtin_vars.h>
 #include <cstdint>
 #define __device__ __attribute__((device))
@@ -76,7 +81,18 @@ static __device__ __forceinline__ u64 atom_add_acq_rel(u64 a, u64 v)
 		     : "memory");
 	return o;
 }
-#if BPFTIME_RECSTREAM_FAULT == 1
+#ifdef BPFTIME_RECSTREAM_TEST_STALL
+static __device__ __forceinline__ u64 cas_relaxed(u64 a, u64 cmp, u64 nv)
+{
+	u64 o;
+	asm volatile("atom.relaxed.gpu.global.cas.b64 %0, [%1], %2, %3;"
+		     : "=l"(o)
+		     : "l"(a), "l"(cmp), "l"(nv)
+		     : "memory");
+	return o;
+}
+#endif
+#if BPFTIME_RECSTREAM_FAULT == 1 || defined(BPFTIME_RECSTREAM_TEST_STALL)
 static __device__ __forceinline__ void st_relaxed(u64 a, u64 v)
 {
 	asm volatile("st.relaxed.gpu.global.b64 [%0], %1;" ::"l"(a), "l"(v)
@@ -167,6 +183,20 @@ extern "C" __device__ __noinline__ u64 __bpftime_recstream_emit(u64 base,
 		g + slot_offset(cap, geom_s_words(geom) * 8, (u32)buf_of(o), i);
 	for (u64 k = 0; k < words; k++)
 		st_weak(slot + 8 + 8 * k, ld_generic(ptr + 8 * k));
+#ifdef BPFTIME_RECSTREAM_TEST_STALL
+	// tests only: the first writer of slot HDR_TEST_STALL - 1 (any lap)
+	// stops here, between W3 and W4; its W4 is left to a later kernel
+	{
+		const u64 sa = g + header_offset(HDR_TEST_STALL);
+		if (ld_relaxed(sa) == i + 1 &&
+		    cas_relaxed(sa, i + 1, 0) == i + 1) {
+			st_relaxed(g + header_offset(HDR_TEST_SLOT), slot);
+			st_relaxed(g + header_offset(HDR_TEST_COMMIT),
+				   make_commit(lap_of(o), words, i));
+			return (u64)RET_OK;
+		}
+	}
+#endif
 	// W4: the commit
 	st_release(slot, make_commit(lap_of(o), words, i));
 	return (u64)RET_OK;

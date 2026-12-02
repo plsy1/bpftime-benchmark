@@ -222,6 +222,12 @@ enum : uint32_t {
 	HDR_CHAIN_FAULT = 4, // scan kernel (red), must stay 0
 	HDR_TAG_MISMATCH = 5, // scan kernel (red), must stay 0
 	HDR_LAYOUT_FP = 6, // RECSTREAM_LAYOUT_FP of the writing host
+	// tests only (the STALL build of recstream.cu): the first writer of
+	// slot HDR_TEST_STALL - 1 leaves W4 out and stores the slot's address
+	// and its commit word here, for a later kernel to commit
+	HDR_TEST_STALL = 8,
+	HDR_TEST_SLOT = 9,
+	HDR_TEST_COMMIT = 10,
 	HDR_WORDS = 16
 };
 constexpr uint64_t MAGIC = 0x34333531636572ull; // "rec1534"
@@ -619,6 +625,7 @@ constexpr uint64_t layout_fingerprint()
 		HDR_MAGIC,	 HDR_GEOMETRY,	  HDR_COUNTERS_ONLY,
 		HDR_TAKE_FAULT,	 HDR_CHAIN_FAULT, HDR_TAG_MISMATCH,
 		HDR_LAYOUT_FP,	 MAGIC,		  RS_OPEN,	 RS_CLOSED,
+		HDR_TEST_STALL,	 HDR_TEST_SLOT,	  HDR_TEST_COMMIT,
 		RS_STATE0,	 RS_LAP0,	  RS_N0,	 RS_EPOCH,
 		RS_EP0,		 RS_JOB_PASS,	  RS_JOB_KIND,	 RS_JOB_BUF,
 		RS_RESERVED,	 RS_OVER,	  RS_CLOSED_CUR, RS_SEALS,
