@@ -1,0 +1,34 @@
+# Stage one build: progress (PLAN.md steps)
+
+bpftime branch proto/map-model-70f7bc1f (worktree bpftime-proto-70f7), local commits:
+
+| step | commit | what |
+|---|---|---|
+| B1 | 4bd00c593 | one layout header for the record stream, with its tests |
+| B2 | 5ec53f315 | the writer's device functions; GPU writer tests; 7 mutations caught |
+| B3 | 8c97d3a50 | the reader's switch and scan kernels; GPU reader tests; 11 mutations caught |
+
+B3 evidence (`b3/`): `reader-configs-8runs.log` (9 configurations pass and 3 controls
+fail in 8 of 8 runs each), `mutations.log` (11 mutations, each failing a test; the
+commit message lists which test caught each), the scripts that ran them.
+
+Deviations from PLAN in B3 (details in the B3 commit message):
+- The reader kernels are a module of their own (`recstream_reader.cu`,
+  `RECSTREAM_READER_PTX`), not part of `recstream.cu`.
+- Controls: no quiet test, plain seal (exchange as load + store), plain CLAMP. PLAN's
+  "plain take" and "relaxed commit with a relaxed scan load" cannot fail a run on this
+  GPU (nothing races a take with one pass in flight; no observable reordering); the
+  PTX text test checks those orders instead.
+- The stalled writer leaves W4 out and a later kernel commits it, instead of a writer
+  spinning until released.
+
+Finding for B5 (the agent's delivery): on this Orin, CUDA streams can share a hardware
+queue, and a kernel queued behind a long-running kernel in the same queue waits for its
+end. With one long writer kernel, the reader's first pass waited for the whole kernel in
+most test processes (random per process; always with CUDA_DEVICE_MAX_CONNECTIONS=1);
+with the reader on a stream of the greatest priority it still waited in 1 of 6. The
+tests therefore run writers in short rounds (0.5-1 ms) and count passes that ran beside
+a writer round (63-194 per run). The delivery's passes may likewise queue behind an
+application's long kernels; B5 should use a high-priority stream and measure it.
+
+Next: one independent review of the protocol code (B1-B3), findings applied, then B4.
