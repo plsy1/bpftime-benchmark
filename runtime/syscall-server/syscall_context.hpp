@@ -206,6 +206,11 @@ class syscall_context {
 	int poll_gpu_ringbuf_map(int mapfd, void *ctx,
 
 				 void (*)(const void *, uint64_t, void *));
+	int poll_gpu_stream(int mapfd, void *ctx,
+			    int (*)(void *,
+				    const struct bpftime_gpu_stream_batch *),
+			    uint64_t max_records, int timeout_ms);
+	int close_gpu_stream(int mapfd);
 #endif
 };
 

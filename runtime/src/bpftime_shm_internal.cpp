@@ -1781,6 +1781,19 @@ int bpftime_shm::poll_gpu_ringbuf_map(
 	}
 	auto &map_handler =
 		std::get<bpf_map_handler>(manager->get_handler(mapfd));
+	// a record stream: its per-record shim (STAGE1 section 8)
+	if (auto rs = map_handler.try_get_record_stream_map_impl(); rs) {
+		struct call {
+			const std::function<void(const void *, uint64_t)> *fn;
+		} c{ &fn };
+		const int64_t n = (*rs)->poll_records(
+			(uint64_t)getpid(),
+			[](const void *rec, uint64_t bytes, void *p) {
+				(*((call *)p)->fn)(rec, bytes);
+			},
+			&c);
+		return n < 0 ? -1 : (int)n;
+	}
 
 	auto impl_opt = map_handler.try_get_nv_gpu_ringbuf_map_impl();
 	if (!impl_opt) {
@@ -1791,6 +1804,83 @@ int bpftime_shm::poll_gpu_ringbuf_map(
 	}
 	auto &impl = *impl_opt;
 	return impl->drain_data(fn);
+}
+
+int bpftime_shm::poll_gpu_stream(
+	int mapfd, void *ctx,
+	int (*fn)(void *, const struct bpftime_gpu_stream_batch *),
+	uint64_t max_records, int timeout_ms)
+{
+	if (!is_map_fd(mapfd)) {
+		errno = EINVAL;
+		return -1;
+	}
+	auto &h = std::get<bpf_map_handler>(manager->get_handler(mapfd));
+	auto rs = h.try_get_record_stream_map_impl();
+	if (!rs || fn == nullptr) {
+		errno = EINVAL;
+		return -1;
+	}
+	auto *impl = *rs;
+	const uint64_t pid = (uint64_t)getpid();
+	const auto deadline = std::chrono::steady_clock::now() +
+			      std::chrono::milliseconds(timeout_ms);
+	for (;;) {
+		const int64_t n =
+			impl->poll_batches(pid, fn, ctx, max_records);
+		if (n != 0 || timeout_ms <= 0)
+			return n < 0 ? -1 : (int)std::min<int64_t>(n, INT_MAX);
+		const auto left =
+			std::chrono::duration_cast<std::chrono::nanoseconds>(
+				deadline - std::chrono::steady_clock::now())
+				.count();
+		if (left <= 0)
+			return 0;
+		const timespec ts{ (time_t)(left / 1000000000),
+				   (long)(left % 1000000000) };
+#if __linux__
+		if (perf_wakeup_state != nullptr) {
+			// registered as bpftime_epoll_wait's waiters: register,
+			// fence, re-check, sleep; a producer publishes, fences
+			// and loads `waiters` (notify_perf_event_consumers)
+			auto *w = perf_wakeup_state;
+			const uint32_t seq =
+				__atomic_load_n(&w->sequence, __ATOMIC_ACQUIRE);
+			__atomic_add_fetch(&w->waiters, 1, __ATOMIC_SEQ_CST);
+			__atomic_thread_fence(__ATOMIC_SEQ_CST);
+			long ret = 0;
+			if (!impl->has_entries())
+				ret = syscall(SYS_futex, &w->sequence,
+					      FUTEX_WAIT, seq, &ts, nullptr, 0);
+			const int saved = errno;
+			__atomic_sub_fetch(&w->waiters, 1, __ATOMIC_RELEASE);
+			if (ret == -1 && saved == EINTR) {
+				errno = EINTR;
+				return -1;
+			}
+			continue;
+		}
+#endif
+		// no wake-up object (an older segment): poll every ms
+		const timespec ms{ 0, std::min<long>(left, 1000000) };
+		nanosleep(&ms, nullptr);
+	}
+}
+
+int bpftime_shm::close_gpu_stream(int mapfd)
+{
+	if (!is_map_fd(mapfd)) {
+		errno = EINVAL;
+		return -1;
+	}
+	auto &h = std::get<bpf_map_handler>(manager->get_handler(mapfd));
+	auto rs = h.try_get_record_stream_map_impl();
+	if (!rs) {
+		errno = EINVAL;
+		return -1;
+	}
+	(*rs)->release_consumer((uint64_t)getpid());
+	return 0;
 }
 #endif
 int bpftime_shm::add_memfd_handler(const char *name, int flags)

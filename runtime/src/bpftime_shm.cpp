@@ -848,6 +848,21 @@ int bpftime_poll_gpu_ringbuf_map(int mapfd, void *ctx,
 						fn(buf, size, ctx);
 					});
 }
+
+int bpftime_poll_gpu_stream(int mapfd, void *ctx,
+			    int (*fn)(void *ctx,
+				      const struct bpftime_gpu_stream_batch *),
+			    uint64_t max_records, int timeout_ms)
+{
+	auto &shm = shm_holder.global_shared_memory;
+	return shm.poll_gpu_stream(mapfd, ctx, fn, max_records, timeout_ms);
+}
+
+int bpftime_close_gpu_stream(int mapfd)
+{
+	auto &shm = shm_holder.global_shared_memory;
+	return shm.close_gpu_stream(mapfd);
+}
 #endif
 
 int bpftime_add_memfd_handler(const char *name, int flags)

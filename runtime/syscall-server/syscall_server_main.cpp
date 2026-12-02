@@ -756,4 +756,42 @@ extern "C" int bpftime_syscall_server__poll_gpu_ringbuf_map(
 			return -1;
 		});
 }
+
+// The record stream's batch poll (1534; bpftime_shm.hpp,
+// bpftime_poll_gpu_stream): records handed over, or -1 with errno EBUSY
+// (another live consumer), EINVAL (not a record stream map) or EINTR.
+extern "C" int bpftime_syscall_server__poll_gpu_stream(
+	int mapfd, void *ctx,
+	int (*fn)(void *ctx, const struct bpftime_gpu_stream_batch *b),
+	uint64_t max_records, int timeout_ms)
+{
+	if (!initialize_ctx()) {
+		errno = ENOSYS;
+		return -1;
+	}
+	return handle_exceptions(
+		[&]() {
+			return context->poll_gpu_stream(mapfd, ctx, fn,
+							max_records, timeout_ms);
+		},
+		[&]() {
+			errno = EIO;
+			return -1;
+		});
+}
+
+// Gives the calling process's consumer claim of a record stream map back.
+extern "C" int bpftime_syscall_server__close_gpu_stream(int mapfd)
+{
+	if (!initialize_ctx()) {
+		errno = ENOSYS;
+		return -1;
+	}
+	return handle_exceptions(
+		[&]() { return context->close_gpu_stream(mapfd); },
+		[&]() {
+			errno = EIO;
+			return -1;
+		});
+}
 #endif

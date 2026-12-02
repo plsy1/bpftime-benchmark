@@ -154,6 +154,14 @@ enum class bpf_map_type {
 	// agent's delivered mirror (bpf_map/gpu/nv_gpu_device_hash_map.hpp).
 	BPF_MAP_TYPE_GPU_DEVICE_HASH_MAP =
 		GPU_MAP_OFFSET + BPF_MAP_TYPE_ARRAY + 31,
+	// 1534: records of bpf_perf_event_output, written by GPU programs
+	// into device buffers without host calls; the agent of the one
+	// process that owns the map moves them into a queue in the shared
+	// segment, which one consumer reads with
+	// bpftime_syscall_server__poll_gpu_stream; status words through
+	// lookups (bpf_map/gpu/nv_gpu_record_stream_map.hpp).
+	BPF_MAP_TYPE_GPU_RECORD_STREAM_MAP =
+		GPU_MAP_OFFSET + BPF_MAP_TYPE_ARRAY + 32,
 
 	BPF_MAP_TYPE_MAX = 2048,
 };
@@ -509,11 +517,40 @@ int bpftime_add_ureplace_or_override(int fd, int pid, const char *name,
 int bpftime_get_current_thread_cookie(uint64_t *out);
 
 int bpftime_add_custom_perf_event(int type, const char *attach_argument);
+// A batch of the record stream (1534): count records of one epoch, one size
+// and one LATE flag, consecutive in the queue; data points to the first
+// entry, the entries SLOT = 8 + value_size bytes apart, each its header word
+// (epoch << 33 | LATE << 32 | (words - 1) << 24 | slot index) and then the
+// record. Valid until the callback returns.
+#define BPFTIME_GPU_STREAM_LATE 1u
+struct bpftime_gpu_stream_batch {
+	uint64_t epoch; // the lap's epoch (the low 31 bits, as the entries)
+	uint32_t first_idx; // slot index of the first record
+	uint32_t count;
+	uint32_t rec_bytes; // 8 * words
+	uint32_t flags; // BPFTIME_GPU_STREAM_LATE
+	const void *data;
+};
 #ifdef BPFTIME_ENABLE_CUDA_ATTACH
 // Passes every record the GPU published in the GPU ringbuf map to the
-// callback; returns the number of records, or -1 if mapfd is not one.
+// callback; returns the number of records, or -1 if mapfd is not one. A
+// record stream map (1534): once per record, the record's own bytes.
 int bpftime_poll_gpu_ringbuf_map(int mapfd, void *ctx,
 				 void (*)(const void *, uint64_t, void *));
+// The record stream's batch poll: the calling process takes the map's
+// consumer claim, then hands over batches (at most max_records records; 0:
+// no limit), releasing them after each callback (a callback that returns
+// non-zero ends the call after its batch); with nothing to read and
+// timeout_ms > 0 it waits for the producer's wake-up up to timeout_ms.
+// Returns the records handed over, or -1 with errno EBUSY (another live
+// consumer) or EINVAL (not a record stream map).
+int bpftime_poll_gpu_stream(int mapfd, void *ctx,
+			    int (*fn)(void *ctx,
+				      const struct bpftime_gpu_stream_batch *),
+			    uint64_t max_records, int timeout_ms);
+// Gives the calling process's consumer claim of the map back: 0, or -1 with
+// errno EINVAL (not a record stream map).
+int bpftime_close_gpu_stream(int mapfd);
 #endif
 int bpftime_add_memfd_handler(const char *name, int flags);
 int bpftime_translate_shared_map_type_to_kernel_map_type(int ty);

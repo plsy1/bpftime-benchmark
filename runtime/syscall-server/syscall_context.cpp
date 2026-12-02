@@ -1756,4 +1756,18 @@ int syscall_context::poll_gpu_ringbuf_map(int mapfd, void *ctx,
 {
 	return bpftime_poll_gpu_ringbuf_map(mapfd, ctx, fn);
 }
+
+int syscall_context::poll_gpu_stream(
+	int mapfd, void *ctx,
+	int (*fn)(void *, const struct bpftime_gpu_stream_batch *),
+	uint64_t max_records, int timeout_ms)
+{
+	return bpftime_poll_gpu_stream(mapfd, ctx, fn, max_records,
+				       timeout_ms);
+}
+
+int syscall_context::close_gpu_stream(int mapfd)
+{
+	return bpftime_close_gpu_stream(mapfd);
+}
 #endif

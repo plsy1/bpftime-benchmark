@@ -415,6 +415,14 @@ public:
 	}
 	int poll_gpu_ringbuf_map(
 		int mapfd, const std::function<void(const void *, uint64_t)> &);
+	// The record stream's batch poll and claim release (1534; see
+	// bpftime_poll_gpu_stream). A producer wakes a waiting consumer with
+	// notify_perf_event_consumers() after publishing entries.
+	int poll_gpu_stream(int mapfd, void *ctx,
+			    int (*fn)(void *,
+				      const struct bpftime_gpu_stream_batch *),
+			    uint64_t max_records, int timeout_ms);
+	int close_gpu_stream(int mapfd);
 #endif
 	~bpftime_shm();
 };

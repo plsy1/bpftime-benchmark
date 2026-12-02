@@ -28,6 +28,7 @@
 #if defined(BPFTIME_ENABLE_CUDA_ATTACH)
 #include "bpf_map/gpu/nv_gpu_ringbuf_map.hpp"
 #include "bpf_map/gpu/nv_gpu_device_hash_map.hpp"
+#include "bpf_map/gpu/nv_gpu_record_stream_map.hpp"
 #endif
 
 #if __APPLE__
@@ -372,6 +373,10 @@ class bpf_map_handler {
 	// the device hash map's object (1533), for the agent and tests
 	std::optional<nv_gpu_device_hash_map_impl *>
 	try_get_device_hash_map_impl() const;
+	// the record stream's object (1534), for the agent, the polls and
+	// tests
+	std::optional<nv_gpu_record_stream_map_impl *>
+	try_get_record_stream_map_impl() const;
 #endif
     private:
 	int id = 0;
