@@ -9,12 +9,15 @@
 //   (header, word, reader state, counters, two buffers of E slots), zeroed,
 //   its epoch seeded from the last clean exit, and pinned staging whose
 //   host pointer must equal its device pointer (C2; otherwise the map is
-//   refused here and the claim given back);
+//   refused here);
 // - any other process gets a counters-only block (the word closed): its
 //   routed calls count NORING, and its passes add its counter rows to the
 //   map-level words;
 // - a block that cannot be made: PRODUCERS_REFUSED, and find_block returns
-//   0 (the routing pass then refuses the map's modules).
+//   0 (the routing pass then refuses the map's modules). What refuses a map
+//   (a context other than the delivery's, no reader module, staging
+//   pointers that differ) is settled before the claim; a claim followed by
+//   a failed allocation is given back.
 //
 // Delivery: one thread of its own (not the 1531/1533 drain thread: its
 // passes keep a 5 ms period that the drain loop's 20 ms cadence would not;
@@ -43,6 +46,13 @@
 
 namespace bpftime::recstream_agent
 {
+// The room rule (STAGE1 section 5): a seal is granted only if the queue
+// keeps room for a whole buffer beside the entries in it (used) and the
+// records the device still holds (reserve).
+inline bool grants(uint64_t qe, uint64_t used, uint64_t reserve, uint64_t e)
+{
+	return used <= qe && reserve <= qe - used && qe - used - reserve >= e;
+}
 // This process's block of map (0: none, or refused); *packed (may be
 // null) = pack_map_info(E, S, has_buffers), 0 without a block.
 CUdeviceptr find_block(const nv_gpu_record_stream_map_impl *map,
@@ -56,6 +66,12 @@ void exit_now_for_test();
 uint64_t passes_for_test();
 // Tests: the next block's staging refused (pointers taken as unequal).
 void refuse_staging_for_test(bool refuse);
+// Tests: the next successful pass query taken as a failed one.
+void fail_next_query_for_test();
+// Tests: the next consumed staging header taken as another pass's.
+void fail_next_header_for_test();
+// Tests: passes launched by this process (all maps).
+uint64_t launches_for_test();
 } // namespace bpftime::recstream_agent
 
 #endif

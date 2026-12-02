@@ -60,6 +60,8 @@ struct reg {
 	uint64_t prev_rows[NUM_CTR_ROWS] = {};
 	uint64_t prev_faults = 0;
 	uint64_t last_epoch = 0;
+	uint64_t last_left = 0; // the COUNT the last pass left open
+	bool last_changed = false; // the last pass saw a count change
 	// the schedule
 	uint64_t last_pass_ns = 0, last_moved_ns = 0, last_change_ns = 0;
 	uint64_t work_ns = 0;
@@ -98,6 +100,9 @@ state_t &state()
 }
 
 std::atomic<bool> refuse_staging{ false };
+std::atomic<bool> fail_next_query{ false };
+std::atomic<bool> fail_next_header{ false };
+std::atomic<uint64_t> launches{ 0 };
 
 bool owned_here()
 {
@@ -175,15 +180,21 @@ void on_sync()
 	}
 }
 
+// READER_STATE is the owner's: a process with a counters-only block keeps
+// its failure to itself (its counts stop reaching the map-level words)
 void fail(reg &r, uint64_t why)
 {
 	r.failed = true;
 	r.in_flight = false;
-	r.map->status_store(SW_READER_STATE, why);
-	r.map->publish_status();
+	if (r.has_buffers) {
+		r.map->status_store(SW_READER_STATE, why);
+		r.map->publish_status();
+	}
 	SPDLOG_ERROR(
-		"GPU record stream: the reader failed ({}); no further pass, writers keep counting",
-		why == RD_FAILED_LAUNCH ? "launch" : "query");
+		"GPU record stream: the reader failed ({}); no further pass{}",
+		why == RD_FAILED_LAUNCH ? "launch" : "query",
+		r.has_buffers ? ", writers keep counting" :
+				" (a counters-only block)");
 }
 
 uint64_t used(reg &r)
@@ -198,8 +209,7 @@ uint32_t flags_for(reg &r, uint64_t now)
 	if (!r.has_buffers)
 		return 0;
 	uint32_t f = 0;
-	const uint64_t u = used(r);
-	if (r.qe >= u + r.reserve + r.e)
+	if (grants(r.qe, used(r), r.reserve, r.e))
 		f |= SW_GRANT;
 	if (r.reserve > 0 && now >= r.next_rescan_ns)
 		f |= SW_LATE_OK;
@@ -209,6 +219,8 @@ uint32_t flags_for(reg &r, uint64_t now)
 // Enqueues a pass (with the run mutex held and the context current).
 bool launch(state_t &s, reg &r, uint32_t flags)
 {
+	if (r.failed)
+		return false; // no further pass (STAGE1 section 4)
 	const uint64_t t0 = now_ns();
 	r.syncs_before = attach::launch_activity().app_sync_count();
 	r.pass++;
@@ -229,6 +241,7 @@ bool launch(state_t &s, reg &r, uint32_t flags)
 		return false;
 	}
 	r.in_flight = true;
+	launches.fetch_add(1, std::memory_order_relaxed);
 	r.launched_ns = now_ns();
 	r.work_ns = r.launched_ns - t0;
 	return true;
@@ -243,7 +256,9 @@ uint64_t consume(reg &r, bool exiting, uint64_t exit_keep)
 	const uint64_t t0 = now_ns();
 	auto *m = r.map;
 	r.in_flight = false;
-	if (H(r, SH_PASS) != r.pass) {
+	// the staging the kernels wrote, after the query that found them done
+	std::atomic_thread_fence(std::memory_order_acquire);
+	if (H(r, SH_PASS) != r.pass || fail_next_header.exchange(false)) {
 		fail(r, RD_FAILED_QUERY);
 		return 0;
 	}
@@ -323,7 +338,9 @@ uint64_t consume(reg &r, bool exiting, uint64_t exit_keep)
 		       d_over = over - r.prev_over,
 		       d_closed = closed - r.prev_closed,
 		       d_faults = faults - r.prev_faults;
-	changed |= d_res || d_over || d_closed || H(r, SH_LEFT) != 0;
+	const uint64_t left = H(r, SH_LEFT);
+	changed |= d_res || d_over || d_closed || left != r.last_left;
+	r.last_left = left;
 	r.prev_reserved = reserved;
 	r.prev_over = over;
 	r.prev_closed = closed;
@@ -367,7 +384,9 @@ uint64_t consume(reg &r, bool exiting, uint64_t exit_keep)
 		m->status_add(SW_NORING_UNROUTED, d_rows[CTR_UNROUTED]);
 		r.covered_syncs = r.syncs_before;
 	}
-	m->publish_status();
+	// DELIVERIES is the owner's count of passes
+	if (r.has_buffers)
+		m->publish_status();
 	if (enq)
 		shm_holder.global_shared_memory.notify_perf_event_consumers();
 	// the schedule
@@ -377,6 +396,7 @@ uint64_t consume(reg &r, bool exiting, uint64_t exit_keep)
 		r.last_moved_ns = now;
 	if (changed)
 		r.last_change_ns = now;
+	r.last_changed = changed;
 	if (kind == JOB_RESCAN) {
 		r.rescan_gap_ns = took ? 2 * MS :
 					 std::min<uint64_t>(2 * r.rescan_gap_ns,
@@ -397,20 +417,36 @@ uint64_t consume(reg &r, bool exiting, uint64_t exit_keep)
 uint64_t due_ns(state_t &s, reg &r, uint64_t syncs)
 {
 	const uint64_t guard = r.last_pass_ns + 4 * r.work_ns;
-	uint64_t due = r.last_pass_ns +
-		       (now_ns() - r.last_change_ns < s.busy_ns ? s.busy_ns :
-								 s.idle_ns);
-	if (r.has_buffers) {
-		const bool room = r.qe >= used(r) + r.reserve + r.e;
-		if (room && (r.last_moved_ns + s.busy_ns > r.last_pass_ns ||
-			     r.last_change_ns + s.busy_ns > r.last_pass_ns))
-			due = std::min(due, r.last_pass_ns + s.period_ns);
-		if (r.reserve > 0)
-			due = std::min(due, r.next_rescan_ns);
-	}
-	if (syncs != r.covered_syncs)
+	// 20 ms after a pass that saw the counts change, 200 ms after one
+	// that did not (decided by the pass, not by the time since: at the
+	// due time that is always 20 ms or more)
+	uint64_t due =
+		r.last_pass_ns + (r.last_changed ? s.busy_ns : s.idle_ns);
+	// the record timer: records waiting in the open word, or moved in
+	// the last 20 ms, while the queue has room for a seal (a pass that
+	// cannot seal keeps the 20 / 200 ms cadence)
+	const bool room =
+		r.has_buffers && grants(r.qe, used(r), r.reserve, r.e);
+	if (room && (r.last_left > 0 ||
+		     r.last_moved_ns + s.busy_ns > r.last_pass_ns))
+		due = std::min(due, r.last_pass_ns + s.period_ns);
+	if (r.has_buffers && r.reserve > 0)
+		due = std::min(due, r.next_rescan_ns);
+	// a synchronize no pass was launched after, once a period (a held
+	// shard cannot complete a pass: waiting for one to cover it would
+	// keep the period for good)
+	if (syncs > r.syncs_before)
 		due = std::min(due, r.last_pass_ns + s.period_ns);
 	return std::max(due, guard);
+}
+
+// The pass's stream query (tests: a failure injected once).
+CUresult query(reg &r)
+{
+	const CUresult q = cuStreamQuery(r.stream);
+	if (q == CUDA_SUCCESS && fail_next_query.exchange(false))
+		return CUDA_ERROR_UNKNOWN;
+	return q;
 }
 
 // Waits for r's pass in flight (with the run mutex held); false at the
@@ -418,7 +454,7 @@ uint64_t due_ns(state_t &s, reg &r, uint64_t syncs)
 bool wait_pass(reg &r, uint64_t deadline_ns)
 {
 	for (;;) {
-		const CUresult q = cuStreamQuery(r.stream);
+		const CUresult q = query(r);
 		if (q == CUDA_SUCCESS)
 			return true;
 		if (q != CUDA_ERROR_NOT_READY) {
@@ -436,7 +472,8 @@ void drain_loop()
 {
 	auto &s = state();
 	s.running.store(true, std::memory_order_release);
-	{
+	// nothing may leave the thread: an exception would end the host
+	try {
 		context_scope scope(s.ctx);
 		while (!s.stop.load(std::memory_order_acquire)) {
 			uint64_t next = now_ns() + s.idle_ns;
@@ -461,8 +498,7 @@ void drain_loop()
 						continue;
 					const uint64_t now = now_ns();
 					if (r->in_flight) {
-						const CUresult q =
-							cuStreamQuery(r->stream);
+						const CUresult q = query(*r);
 						if (q == CUDA_ERROR_NOT_READY) {
 							next = std::min(
 								next,
@@ -475,6 +511,8 @@ void drain_loop()
 							continue;
 						}
 						consume(*r, false, 0);
+						if (r->failed)
+							continue;
 					}
 					const uint64_t due =
 						due_ns(s, *r, syncs);
@@ -502,6 +540,11 @@ void drain_loop()
 					});
 			}
 		}
+	} catch (const std::exception &e) {
+		SPDLOG_ERROR("GPU record stream: the delivery stopped ({})",
+			     e.what());
+	} catch (...) {
+		SPDLOG_ERROR("GPU record stream: the delivery stopped");
 	}
 	s.running.store(false, std::memory_order_release);
 	std::lock_guard<std::mutex> lk(s.wake_mutex);
@@ -517,6 +560,8 @@ void exit_passes(state_t &s, reg &r, uint64_t deadline_ns)
 		if (!wait_pass(r, deadline_ns))
 			return;
 		consume(r, false, 0);
+		if (r.failed)
+			return;
 	}
 	if (!r.has_buffers) {
 		// the counter rows' last sums
@@ -529,7 +574,7 @@ void exit_passes(state_t &s, reg &r, uint64_t deadline_ns)
 	if (!launch(s, r, SW_FINAL | SW_LATE_OK) || !wait_pass(r, deadline_ns))
 		return;
 	consume(r, true, r.reserve);
-	for (int idle = 0; r.reserve > 0 && idle < 2 &&
+	for (int idle = 0; !r.failed && r.reserve > 0 && idle < 2 &&
 			   now_ns() + 200 * MS < deadline_ns;) {
 		if (!launch(s, r, SW_LATE_OK) || !wait_pass(r, deadline_ns))
 			return;
@@ -539,6 +584,8 @@ void exit_passes(state_t &s, reg &r, uint64_t deadline_ns)
 	if (!launch(s, r, 0) || !wait_pass(r, deadline_ns))
 		return;
 	consume(r, true, 0);
+	if (r.failed)
+		return;
 	r.map->status_add(SW_LOST_PENDING_AT_EXIT, r.reserve);
 	r.map->status_store(SW_PENDING, 0);
 	r.map->status_store(SW_EXIT_DELIVERY, 1);
@@ -652,35 +699,77 @@ CUdeviceptr make_block(nv_gpu_record_stream_map_impl *map)
 			if (r->map == map && r->generation == map->generation())
 				return r->block;
 	}
-	auto *r = new reg();
-	r->map = map;
-	r->generation = map->generation();
-	r->e = map->entries();
-	r->s = map->record_size();
-	r->qe = map->queue_entries();
 	const uint64_t pid = (uint64_t)getpid();
-	uint64_t seed = 0;
-	bool claimed = false;
 	CUstreamCaptureMode mode = CU_STREAM_CAPTURE_MODE_RELAXED;
 	cuThreadExchangeStreamCaptureMode(&mode);
-	auto refuse = [&](const char *why) {
+	reg *r = nullptr;
+	uint64_t seed = 0;
+	bool claimed = false;
+	// refused: no block, the map's PRODUCERS_REFUSED (a map-level word),
+	// the claim given back if it was taken; cached, so the map is not
+	// tried again in this process
+	auto refuse = [&](const char *why) -> CUdeviceptr {
 		SPDLOG_ERROR("GPU record stream: map refused in this process ({})",
 			     why);
-		if (r->block)
-			cuMemFree(r->block);
-		if (r->staging)
-			cuMemFreeHost(r->staging);
-		if (r->stream)
-			cuStreamDestroy(r->stream);
-		r->block = 0;
-		r->staging = nullptr;
-		r->stream = nullptr;
+		if (r != nullptr) {
+			if (r->block)
+				cuMemFree(r->block);
+			if (r->staging)
+				cuMemFreeHost(r->staging);
+			if (r->stream)
+				cuStreamDestroy(r->stream);
+			r->block = 0;
+			r->staging = nullptr;
+			r->stream = nullptr;
+			r->has_buffers = false;
+		}
 		if (claimed)
 			map->release_producer(pid, seed - 1);
 		map->status_add(SW_PRODUCERS_REFUSED, 1);
-		map->publish_status();
+		cuThreadExchangeStreamCaptureMode(&mode);
+		if (r != nullptr) {
+			std::lock_guard<std::mutex> g(s.reg_mutex);
+			s.regs.push_back(r);
+		}
+		return 0;
 	};
 	try {
+		r = new reg();
+		r->map = map;
+		r->generation = map->generation();
+		r->e = map->entries();
+		r->s = map->record_size();
+		r->qe = map->queue_entries();
+		// what can refuse the map is settled before the claim, so a
+		// refused process never touches the owner's words: the
+		// delivery's context (one per process: the reader module and
+		// the streams live in it), the reader module, staging whose
+		// host pointer is its device pointer (STAGE1 section 5)
+		CUcontext cur = nullptr;
+		if (cuCtxGetCurrent(&cur) != CUDA_SUCCESS || cur == nullptr)
+			return refuse("no current context");
+		{
+			std::unique_lock<std::timed_mutex> run(s.run_mutex);
+			if (s.ctx != nullptr && cur != s.ctx)
+				return refuse("a context other than the delivery's");
+			if (!load_module(s))
+				return refuse("no reader module");
+		}
+		{
+			uint8_t *probe = nullptr;
+			CUdeviceptr dev = 0;
+			const bool ok =
+				cuMemAllocHost((void **)&probe, 4096) ==
+					CUDA_SUCCESS &&
+				cuMemHostGetDevicePointer(&dev, probe, 0) ==
+					CUDA_SUCCESS &&
+				dev == (CUdeviceptr)(uintptr_t)probe &&
+				!refuse_staging.load();
+			if (probe)
+				cuMemFreeHost(probe);
+			if (!ok)
+				return refuse("staging pointers differ");
+		}
 		claimed = map->claim_producer(pid, &seed);
 		r->has_buffers = claimed;
 		int least = 0, greatest = 0;
@@ -711,15 +800,8 @@ CUdeviceptr make_block(nv_gpu_record_stream_map_impl *map)
 		}
 		if (rc == CUDA_SUCCESS)
 			rc = make_device(&r->block, bytes, r->stream, words);
-		if (rc != CUDA_SUCCESS) {
-			refuse("no device block");
-			cuThreadExchangeStreamCaptureMode(&mode);
-			std::lock_guard<std::mutex> g(s.reg_mutex);
-			s.regs.push_back(r);
-			return 0;
-		}
-		// pinned staging, read by the CPU and written by the kernels at
-		// the same address (STAGE1 section 5)
+		if (rc != CUDA_SUCCESS)
+			return refuse("no device block");
 		CUdeviceptr dev = 0;
 		rc = cuMemAllocHost((void **)&r->staging, stg_bytes);
 		if (rc == CUDA_SUCCESS) {
@@ -727,26 +809,12 @@ CUdeviceptr make_block(nv_gpu_record_stream_map_impl *map)
 			rc = cuMemHostGetDevicePointer(&dev, r->staging, 0);
 		}
 		if (rc != CUDA_SUCCESS ||
-		    dev != (CUdeviceptr)(uintptr_t)r->staging ||
-		    refuse_staging.load()) {
-			refuse(rc != CUDA_SUCCESS ? "no staging" :
-						    "staging pointers differ");
-			cuThreadExchangeStreamCaptureMode(&mode);
-			std::lock_guard<std::mutex> g(s.reg_mutex);
-			s.regs.push_back(r);
-			return 0;
-		}
+		    dev != (CUdeviceptr)(uintptr_t)r->staging)
+			return refuse(rc != CUDA_SUCCESS ? "no staging" :
+							   "staging pointers differ");
 		bool first = false;
 		{
 			std::unique_lock<std::timed_mutex> run(s.run_mutex);
-			if (!load_module(s)) {
-				run.unlock();
-				refuse("no reader module");
-				cuThreadExchangeStreamCaptureMode(&mode);
-				std::lock_guard<std::mutex> g(s.reg_mutex);
-				s.regs.push_back(r);
-				return 0;
-			}
 			r->prod = map->producer_position();
 			r->last_epoch = seed;
 			r->last_pass_ns = r->last_change_ns = now_ns();
@@ -754,17 +822,16 @@ CUdeviceptr make_block(nv_gpu_record_stream_map_impl *map)
 			first = s.owner == 0;
 			if (first) {
 				s.owner = getpid();
-				if (cuCtxGetCurrent(&s.ctx) != CUDA_SUCCESS)
-					s.ctx = nullptr;
+				s.ctx = cur;
 			}
 			s.regs.push_back(r);
 		}
-		if (first && s.ctx)
+		if (first)
 			start_delivery(s);
 	} catch (const std::exception &e) {
-		refuse(e.what());
-		cuThreadExchangeStreamCaptureMode(&mode);
-		return 0;
+		return refuse(e.what());
+	} catch (...) {
+		return refuse("an exception");
 	}
 	cuThreadExchangeStreamCaptureMode(&mode);
 	SPDLOG_INFO(
@@ -789,5 +856,20 @@ uint64_t passes_for_test()
 void refuse_staging_for_test(bool refuse)
 {
 	refuse_staging.store(refuse);
+}
+
+void fail_next_query_for_test()
+{
+	fail_next_query.store(true);
+}
+
+void fail_next_header_for_test()
+{
+	fail_next_header.store(true);
+}
+
+uint64_t launches_for_test()
+{
+	return launches.load(std::memory_order_relaxed);
 }
 } // namespace bpftime::recstream_agent

@@ -949,10 +949,10 @@ const char *HOLD_ENV = "BPFTIME_RECSTREAM_HOLD"; // wait for this file
 // it, and no synchronize is covered
 const char *ABSENT_ENV = "BPFTIME_RECSTREAM_ABSENT";
 
-bpftime::nv_gpu_record_stream_map_impl *stream_impl()
+bpftime::nv_gpu_record_stream_map_impl *stream_impl(int fd = STREAM_FD)
 {
 	auto &h = std::get<bpftime::bpf_map_handler>(
-		bpftime::shm_holder.global_shared_memory.get_handler(STREAM_FD));
+		bpftime::shm_holder.global_shared_memory.get_handler(fd));
 	auto rs = h.try_get_record_stream_map_impl();
 	return rs ? *rs : nullptr;
 }
@@ -965,7 +965,7 @@ bpftime::nv_gpu_record_stream_map_impl *stream_impl()
 // W4 (the STALL writers), released after the writers ended, taken late
 // before the quiet point; never: never released (pending at exit).
 int run_agent_owner(u32 threads, u32 rounds, u32 round_ns, bool stall,
-		    bool real_exit, bool never = false)
+		    bool real_exit, bool never = false, bool fail_mid = false)
 {
 	bpftime_initialize_global_shm(bpftime::shm_open_type::SHM_OPEN_ONLY);
 	if (!primary_context()) {
@@ -988,6 +988,8 @@ int run_agent_owner(u32 threads, u32 rounds, u32 round_ns, bool stall,
 	const u32 rec_words = (u32)(s / 8);
 	// the status words add up over owners
 	const u64 base_attempts = rs->status_load(SW_ATTEMPTS);
+	// DELIVERIES counts this owner's consumed passes (after its claim's)
+	const u64 base_deliveries = rs->status_load(SW_DELIVERIES);
 	const bool absent = getenv(ABSENT_ENV) != nullptr;
 	CUmodule mw = load_module(stall ? RECSTREAM_TEST_PTX_STALL :
 					  RECSTREAM_TEST_PTX_BASE);
@@ -1026,6 +1028,10 @@ int run_agent_owner(u32 threads, u32 rounds, u32 round_ns, bool stall,
 		// sealed and took every slot covers it
 		if (r > 0)
 			bpftime::attach::launch_activity().note_app_sync();
+		// fail_mid: the reader fails halfway (a staging header of
+		// another pass, found by the consume step)
+		if (fail_mid && r == rounds / 2)
+			bpftime::recstream_agent::fail_next_header_for_test();
 	}
 	// covered while the writers ran (records flowing, the queue drained)
 	const u64 mid_covered = rs->status_load(SW_SYNCS_COVERED);
@@ -1047,6 +1053,24 @@ int run_agent_owner(u32 threads, u32 rounds, u32 round_ns, bool stall,
 		       std::chrono::steady_clock::now() < end)
 			usleep(1000);
 	};
+	if (fail_mid) {
+		// no pass after the failure; READER_STATE says why
+		usleep(100000);
+		const u64 p0 = bpftime::recstream_agent::passes_for_test(),
+			  l0 = bpftime::recstream_agent::launches_for_test();
+		usleep(300000);
+		const u64 p1 = bpftime::recstream_agent::passes_for_test(),
+			  l1 = bpftime::recstream_agent::launches_for_test();
+		// the pass that failed was the last one launched
+		printf("failed reader: READER_STATE %llu, passes %llu then %llu, "
+		       "launched %llu then %llu\n",
+		       (unsigned long long)rs->status_load(SW_READER_STATE),
+		       (unsigned long long)p0, (unsigned long long)p1,
+		       (unsigned long long)l0, (unsigned long long)l1);
+		if (rs->status_load(SW_READER_STATE) != RD_FAILED_QUERY ||
+		    p1 != p0 || l1 != l0 || l0 != p0 + 1)
+			bad++;
+	}
 	if (stall) {
 		// the shard held by the pending buffer meanwhile (row B)
 		wait_passes(3);
@@ -1075,7 +1099,8 @@ int run_agent_owner(u32 threads, u32 rounds, u32 round_ns, bool stall,
 		       std::chrono::steady_clock::now() < end)
 			usleep(1000);
 	}
-	wait_passes(3);
+	if (!fail_mid)
+		wait_passes(3);
 	const u64 at = rs->status_load(SW_ATTEMPTS) - base_attempts;
 	printf("writers %.3f s, passes %llu, ATTEMPTS at the quiet point %llu "
 	       "of %llu, PENDING %llu, SYNCS_COVERED %llu of %llu (%llu while "
@@ -1086,15 +1111,28 @@ int run_agent_owner(u32 threads, u32 rounds, u32 round_ns, bool stall,
 	       (unsigned long long)rs->status_load(SW_PENDING),
 	       (unsigned long long)rs->status_load(SW_SYNCS_COVERED),
 	       (unsigned long long)syncs, (unsigned long long)mid_covered);
-	if (!absent && !stall && mid_covered == 0)
-		bad++;
-	// held by a full queue or a slot never committed: no pass after it
-	// is complete, so the last synchronize is not covered
-	const u64 covered = rs->status_load(SW_SYNCS_COVERED);
-	if (at != attempts ||
-	    rs->status_load(SW_PENDING) != (never ? 1u : 0u) ||
-	    (absent || never ? covered >= syncs : covered != syncs))
-		bad++;
+	if (!fail_mid) {
+		if (!absent && !stall && mid_covered == 0)
+			bad++;
+		// held by a full queue or a slot never committed: no pass
+		// after it is complete, so the last synchronize is not
+		// covered
+		const u64 covered = rs->status_load(SW_SYNCS_COVERED);
+		if (at != attempts ||
+		    rs->status_load(SW_PENDING) != (never ? 1u : 0u) ||
+		    (absent || never ? covered >= syncs : covered != syncs))
+			bad++;
+	}
+	if (!fail_mid && !stall) {
+		// the application idle (and, absent, the shard held): passes
+		// at the idle cadence, 200 ms, not the record timer's 5 ms
+		const u64 p0 = bpftime::recstream_agent::passes_for_test();
+		usleep(1000000);
+		const u64 dp = bpftime::recstream_agent::passes_for_test() - p0;
+		printf("idle: %llu passes in 1 s\n", (unsigned long long)dp);
+		if (dp > 15)
+			bad++;
+	}
 	// a second process may want the claim held meanwhile
 	if (const char *hold = getenv(HOLD_ENV)) {
 		const auto e2 = std::chrono::steady_clock::now() +
@@ -1115,13 +1153,26 @@ int run_agent_owner(u32 threads, u32 rounds, u32 round_ns, bool stall,
 	if (real_exit)
 		exit(bad ? 1 : 0); // the exit handler's passes
 	bpftime::recstream_agent::exit_now_for_test();
+	{
+		// only this process moved DELIVERIES (other processes'
+		// counters-only passes do not): one count per consumed pass,
+		// then two more, the exit's (or a failure's) and the release's
+		const u64 p = bpftime::recstream_agent::passes_for_test();
+		const u64 d = rs->status_load(SW_DELIVERIES) - base_deliveries;
+		printf("DELIVERIES %llu for %llu passes\n",
+		       (unsigned long long)d, (unsigned long long)p);
+		if (d != p + 2)
+			bad++;
+	}
+	fflush(stdout);
 	return bad ? 1 : 0;
 }
 
 // A second process: a counters-only block; its routed calls would count
-// NORING (and a refused size SIZE): n and n / 16 calls of the count
-// function, then its exit passes.
-int run_agent_noring(u32 n)
+// NORING (and refusals: n / 16 SIZE, n / 8 ALIGN, n / 32 UNROUTED), then
+// its exit passes. fail: its reader fails at its first pass (its counts
+// then never reach the map, and nothing of the owner's changes).
+int run_agent_noring(u32 n, bool fail = false)
 {
 	bpftime_initialize_global_shm(bpftime::shm_open_type::SHM_OPEN_ONLY);
 	if (!primary_context())
@@ -1138,23 +1189,25 @@ int run_agent_noring(u32 n)
 		       (unsigned long long)block, (unsigned long long)packed);
 		return 3;
 	}
+	if (fail)
+		bpftime::recstream_agent::fail_next_query_for_test();
 	CUmodule mw = load_module(RECSTREAM_TEST_PTX_BASE);
 	CUfunction f_count;
 	CK(cuModuleGetFunction(&f_count, mw, "recstream_k_count"));
 	dev_mem out(8 * (size_t)n);
-	for (u64 row : { (u64)CTR_NORING, (u64)CTR_SIZE }) {
+	for (u64 row : { (u64)CTR_NORING, (u64)CTR_SIZE, (u64)CTR_ALIGN,
+			 (u64)CTR_UNROUTED }) {
 		u64 bp = block, rw = row, op = out.p;
-		u32 nt = row == CTR_NORING ? n : n / 16;
+		u32 nt = row == CTR_NORING ? n :
+			 row == CTR_SIZE   ? n / 16 :
+			 row == CTR_ALIGN  ? n / 8 :
+					     n / 32;
 		void *a[] = { &bp, &rw, &nt, &op };
 		launch(f_count, (nt + 255) / 256, 256, a);
 	}
 	bpftime::recstream_agent::exit_now_for_test();
-	if (const char *hold = getenv(HOLD_ENV)) {
-		FILE *f = fopen(hold, "w");
-		if (f)
-			fclose(f);
-	}
-	printf("counted %u NORING, %u SIZE\n", n, n / 16);
+	printf("counted %u NORING, %u SIZE, %u ALIGN, %u UNROUTED%s\n", n,
+	       n / 16, n / 8, n / 32, fail ? " (the reader failed)" : "");
 	fflush(stdout);
 	return 0;
 }
@@ -1179,6 +1232,161 @@ int run_agent_refused()
 	return block == 0 && found == 0 && packed == 0 ? 0 : 1;
 }
 
+// One process owning two maps (fd 100 and 101): rounds alternate between
+// them (attempt ids shared), a quiet point (each map's ATTEMPTS exact),
+// the exit passes of both.
+int run_agent_two_maps(u32 threads, u32 rounds, u32 round_ns)
+{
+	bpftime_initialize_global_shm(bpftime::shm_open_type::SHM_OPEN_ONLY);
+	if (!primary_context())
+		return 92;
+	auto *ra = stream_impl(STREAM_FD), *rb = stream_impl(STREAM_FD + 1);
+	if (ra == nullptr || rb == nullptr)
+		return 93;
+	const CUdeviceptr ba = bpftime::recstream_agent::make_block(ra),
+			  bb = bpftime::recstream_agent::make_block(rb);
+	u64 pa = 0, pb = 0;
+	bpftime::recstream_agent::find_block(ra, &pa);
+	bpftime::recstream_agent::find_block(rb, &pb);
+	if (!ba || !bb || !info_has_buffers(pa) || !info_has_buffers(pb)) {
+		printf("no full blocks\n");
+		return 3;
+	}
+	CUmodule mw = load_module(RECSTREAM_TEST_PTX_BASE);
+	CUfunction f_writers;
+	CK(cuModuleGetFunction(&f_writers, mw, "recstream_k_writers"));
+	dev_mem hctl(8 * H_WORDS), outcomes((u64)threads * rounds);
+	CUstream ws[4];
+	for (auto &w : ws)
+		CK(cuStreamCreate(&w, CU_STREAM_NON_BLOCKING));
+	for (u32 r = 0; r < rounds; r++) {
+		if (r > 0)
+			CK(cuStreamSynchronize(ws[(r - 1) % 4]));
+		const u64 b = r % 2 ? bb : ba, packed = r % 2 ? pb : pa;
+		wparams p{ (u64)b,
+			   make_geom(info_entries(packed),
+				     info_value_size(packed) / 8,
+				     info_value_size(packed) / 8),
+			   (u64)hctl.p,
+			   (u64)outcomes.p,
+			   (u64)r * threads,
+			   threads,
+			   1,
+			   round_ns,
+			   0 };
+		void *args[] = { &p };
+		CK(cuLaunchKernel(f_writers, (threads + 255) / 256, 1, 1, 256,
+				  1, 1, 0, ws[r % 4], args, nullptr));
+	}
+	for (auto &w : ws)
+		CK(cuStreamSynchronize(w));
+	const u64 p0 = bpftime::recstream_agent::passes_for_test();
+	const auto end =
+		std::chrono::steady_clock::now() + std::chrono::seconds(5);
+	while (bpftime::recstream_agent::passes_for_test() < p0 + 6 &&
+	       std::chrono::steady_clock::now() < end)
+		usleep(1000);
+	const u64 half = (u64)threads * rounds / 2;
+	printf("two maps: ATTEMPTS %llu and %llu of %llu each\n",
+	       (unsigned long long)ra->status_load(SW_ATTEMPTS),
+	       (unsigned long long)rb->status_load(SW_ATTEMPTS),
+	       (unsigned long long)half);
+	fflush(stdout);
+	const bool ok = ra->status_load(SW_ATTEMPTS) == half &&
+			rb->status_load(SW_ATTEMPTS) == half;
+	bpftime::recstream_agent::exit_now_for_test();
+	return ok ? 0 : 1;
+}
+
+// A second map registered while another context than the delivery's is
+// current: refused before its claim.
+int run_agent_other_ctx()
+{
+	bpftime_initialize_global_shm(bpftime::shm_open_type::SHM_OPEN_ONLY);
+	if (!primary_context())
+		return 92;
+	auto *ra = stream_impl(STREAM_FD), *rb = stream_impl(STREAM_FD + 1);
+	if (ra == nullptr || rb == nullptr)
+		return 93;
+	const CUdeviceptr ba = bpftime::recstream_agent::make_block(ra);
+	CUcontext primary = nullptr, other = nullptr;
+	CUdevice dev = 0;
+	CK(cuCtxGetCurrent(&primary));
+	CK(cuCtxGetDevice(&dev));
+	CK(cuCtxCreate(&other, nullptr, 0, dev));
+	const CUdeviceptr bb = bpftime::recstream_agent::make_block(rb);
+	CK(cuCtxSetCurrent(primary));
+	CK(cuCtxDestroy(other));
+	printf("blocks %llx and %llx\n", (unsigned long long)ba,
+	       (unsigned long long)bb);
+	fflush(stdout);
+	bpftime::recstream_agent::exit_now_for_test();
+	return ba != 0 && bb == 0 ? 0 : 1;
+}
+
+// The cadence while the shard is held (no consumer): a second of counts
+// changing (the count function's UNROUTED row, 32 calls every 2 ms) keeps
+// passes at 20 ms (BPFTIME_GPU_DELIVERY_BUSY_MS); a quiet second after it
+// falls to 200 ms.
+int run_agent_busy()
+{
+	bpftime_initialize_global_shm(bpftime::shm_open_type::SHM_OPEN_ONLY);
+	if (!primary_context())
+		return 92;
+	auto *rs = stream_impl();
+	if (rs == nullptr)
+		return 93;
+	const CUdeviceptr block = bpftime::recstream_agent::make_block(rs);
+	u64 packed = 0;
+	bpftime::recstream_agent::find_block(rs, &packed);
+	if (block == 0 || !info_has_buffers(packed))
+		return 3;
+	const u64 cap = info_entries(packed), s = info_value_size(packed);
+	CUmodule mw = load_module(RECSTREAM_TEST_PTX_BASE);
+	CUfunction f_writers, f_count;
+	CK(cuModuleGetFunction(&f_writers, mw, "recstream_k_writers"));
+	CK(cuModuleGetFunction(&f_count, mw, "recstream_k_count"));
+	// fill the queue and the open buffer: the shard held (row H)
+	const u32 threads = 1024, rounds = 20;
+	dev_mem hctl(8 * H_WORDS), outcomes((u64)threads * rounds);
+	for (u32 r = 0; r < rounds; r++) {
+		wparams p{ (u64)block,
+			   make_geom(cap, s / 8, (u32)(s / 8)),
+			   (u64)hctl.p,
+			   (u64)outcomes.p,
+			   (u64)r * threads,
+			   threads,
+			   1,
+			   500000,
+			   0 };
+		void *args[] = { &p };
+		launch(f_writers, (threads + 255) / 256, 256, args);
+	}
+	usleep(300000);
+	dev_mem out(8 * 32);
+	const u64 p0 = bpftime::recstream_agent::passes_for_test();
+	const auto t0 = std::chrono::steady_clock::now();
+	while (std::chrono::steady_clock::now() - t0 < std::chrono::seconds(1)) {
+		u64 bp = block, rw = CTR_UNROUTED, op = out.p;
+		u32 nt = 32;
+		void *a[] = { &bp, &rw, &nt, &op };
+		launch(f_count, 1, 32, a);
+		usleep(2000);
+	}
+	const u64 busy = bpftime::recstream_agent::passes_for_test() - p0;
+	usleep(300000);
+	const u64 p1 = bpftime::recstream_agent::passes_for_test();
+	usleep(1000000);
+	const u64 idle = bpftime::recstream_agent::passes_for_test() - p1;
+	printf("held: %llu passes in a second of changing counts, %llu in a "
+	       "quiet one, HELD_PASSES %llu\n",
+	       (unsigned long long)busy, (unsigned long long)idle,
+	       (unsigned long long)rs->status_load(SW_HELD_PASSES));
+	fflush(stdout);
+	bpftime::recstream_agent::exit_now_for_test();
+	return busy >= 25 && busy <= 80 && idle <= 15 ? 0 : 1;
+}
+
 int run_agent(const std::string &w)
 {
 	if (w == "a-owner")
@@ -1189,8 +1397,19 @@ int run_agent(const std::string &w)
 		return run_agent_owner(1024, 200, 500000, true, false);
 	if (w == "a-owner-never")
 		return run_agent_owner(1024, 200, 500000, true, false, true);
+	if (w == "a-owner-fail")
+		return run_agent_owner(1024, 200, 500000, false, false, false,
+				       true);
 	if (w == "a-noring")
 		return run_agent_noring(4096);
+	if (w == "a-noring-fail")
+		return run_agent_noring(4096, true);
+	if (w == "a-busy")
+		return run_agent_busy();
+	if (w == "a-two-maps")
+		return run_agent_two_maps(1024, 200, 500000);
+	if (w == "a-other-ctx")
+		return run_agent_other_ctx();
 	if (w == "a-refused")
 		return run_agent_refused();
 	printf("unknown agent configuration %s\n", w.c_str());
@@ -1598,7 +1817,7 @@ namespace
 struct stream_segment {
 	std::string name, prev_name, prev_floor;
 	bool had_name = false, had_floor = false;
-	stream_segment(const char *what)
+	stream_segment(const char *what, bool two = false)
 		: name(std::string("bpftime-recstream-agent-") + what + "-" +
 		       std::to_string(getpid()))
 	{
@@ -1621,6 +1840,14 @@ struct stream_segment {
 			  .value_size = 16,
 			  .max_ents = 16 });
 		REQUIRE(fd == STREAM_FD);
+		if (two)
+			REQUIRE(bpftime_maps_create(
+					STREAM_FD + 1, "stream2",
+					{ .type = (int)bpftime::bpf_map_type::
+						  BPF_MAP_TYPE_GPU_RECORD_STREAM_MAP,
+					  .key_size = 4,
+					  .value_size = 16,
+					  .max_ents = 16 }) == STREAM_FD + 1);
 	}
 	~stream_segment()
 	{
@@ -1751,10 +1978,11 @@ struct consumer {
 	}
 };
 
-u64 sw(bpftime::nv_gpu_record_stream_map_impl *rs, u32 w)
+u64 sw(bpftime::nv_gpu_record_stream_map_impl *rs, u32 w,
+       int fd = STREAM_FD)
 {
 	const u32 key = STATUS_KEY_BASE + w;
-	const void *p = bpftime_map_lookup_elem(STREAM_FD, &key);
+	const void *p = bpftime_map_lookup_elem(fd, &key);
 	REQUIRE(p != nullptr);
 	u64 v;
 	memcpy(&v, p, 8);
@@ -1786,6 +2014,7 @@ void owner_run(const char *what, const char *child, bool consumer_present)
 	spawned c = spawn(child, env);
 	const bool stall = std::string(child) == "a-owner-stall";
 	const bool never = std::string(child) == "a-owner-never";
+	const bool failing = std::string(child) == "a-owner-fail";
 	consumer con;
 	con.slot = rs->slot_bytes();
 	const u64 attempts = 1024ull * 200;
@@ -1842,6 +2071,23 @@ void owner_run(const char *what, const char *child, bool consumer_present)
 			 << sw(rs, SW_DELIVERIES) << " records " << con.records
 			 << " (during the run " << during << ", late "
 			 << con.late << ")");
+	if (failing) {
+		// the reader failed halfway: no further pass, no exit passes
+		// (what the device held is declared, not counted); every record
+		// that came is one OK attempt's, once and whole
+		CHECK(sw(rs, SW_READER_STATE) == RD_FAILED_QUERY);
+		CHECK(sw(rs, SW_EXIT_DELIVERY) == 0);
+		CHECK(sw(rs, SW_STATE) == ST_EXITED);
+		CHECK(sw(rs, SW_OWNER_PID) == 0);
+		CHECK(con.records == enq);
+		CHECK(sw(rs, SW_CONSUMED) == enq);
+		CHECK(enq > 0);
+		CHECK(twice == 0);
+		CHECK(delivered_not_ok == 0);
+		CHECK(con.torn == 0);
+		CHECK(con.unknown == 0);
+		return;
+	}
 	// every attempt in exactly one term (ID1)
 	CHECK(sw(rs, SW_ATTEMPTS) == attempts);
 	CHECK(sw(rs, SW_OPEN) == 0);
@@ -1865,6 +2111,10 @@ void owner_run(const char *what, const char *child, bool consumer_present)
 	CHECK(lost == (never ? 1u : 0u));
 	// a stalled writer's record, taken by a rescan: LATE
 	CHECK(con.late == (stall ? 1u : 0u));
+	// a pending buffer holds the shard in row B, not H (the queue has
+	// room): no held pass
+	if (stall || never)
+		CHECK(sw(rs, SW_HELD_PASSES) == 0);
 	// the hand-over and the reader
 	CHECK(sw(rs, SW_FAULTS) == 0);
 	CHECK(sw(rs, SW_UNACCOUNTED_MAX) == 0);
@@ -1931,26 +2181,51 @@ TEST_CASE("Record stream delivery on the GPU: a second process counts into "
 		step(a);
 	}
 	REQUIRE(sw(rs, SW_OWNER_PID) == (u64)a.pid);
-	spawned b = spawn("a-noring", { { HOLD_ENV, hold } });
 	consumer con;
 	con.slot = rs->slot_bytes();
 	con.times.assign(1024ull * 200, 0);
-	while ((!a.done || !b.done) && std::chrono::steady_clock::now() < end) {
+	// a second process, then a third whose reader fails, while the owner
+	// holds the claim
+	spawned b = spawn("a-noring", {});
+	while (!b.done && std::chrono::steady_clock::now() < end) {
 		con.poll_once(50);
 		step(a);
 		step(b);
 	}
+	spawned c = spawn("a-noring-fail", {});
+	while (!c.done && std::chrono::steady_clock::now() < end) {
+		con.poll_once(50);
+		step(a);
+		step(c);
+	}
+	{
+		FILE *f = fopen(hold.c_str(), "w");
+		if (f)
+			fclose(f);
+	}
+	while (!a.done && std::chrono::steady_clock::now() < end) {
+		con.poll_once(50);
+		step(a);
+	}
 	kill_child(a);
 	kill_child(b);
+	kill_child(c);
 	unlink(out.c_str());
 	unlink(hold.c_str());
-	INFO("owner: " << a.output << "second: " << b.output);
+	INFO("owner: " << a.output << "second: " << b.output
+		       << "third: " << c.output);
 	CHECK(a.status == 0);
 	CHECK(b.status == 0);
+	CHECK(c.status == 0);
+	// the second process's counts, each in its own map-level word; the
+	// third's never arrived (its reader failed)
 	CHECK(sw(rs, SW_DROP_NORING) == 4096);
 	CHECK(sw(rs, SW_NORING_SIZE) == 4096 / 16);
-	CHECK(sw(rs, SW_NORING_ALIGN) == 0);
-	CHECK(sw(rs, SW_NORING_UNROUTED) == 0);
+	CHECK(sw(rs, SW_NORING_ALIGN) == 4096 / 8);
+	CHECK(sw(rs, SW_NORING_UNROUTED) == 4096 / 32);
+	// the third's failure is its own: the owner's reader kept running
+	CHECK(sw(rs, SW_READER_STATE) == RD_RUNNING);
+	CHECK(sw(rs, SW_EXIT_DELIVERY) == 1);
 	// the owner's words are its own
 	CHECK(sw(rs, SW_DROP_SIZE) == 0);
 	CHECK(sw(rs, SW_ATTEMPTS) == 1024ull * 200);
@@ -1958,8 +2233,8 @@ TEST_CASE("Record stream delivery on the GPU: a second process counts into "
 	CHECK(sw(rs, SW_STATE) == ST_EXITED);
 }
 
-TEST_CASE("Record stream delivery on the GPU: a refused staging gives the "
-	  "claim back",
+TEST_CASE("Record stream delivery on the GPU: a refused staging leaves the "
+	  "claim free",
 	  "[gpu-recstream-device]")
 {
 	if (!have_gpu())
@@ -1978,8 +2253,10 @@ TEST_CASE("Record stream delivery on the GPU: a refused staging gives the "
 	INFO(c.output);
 	CHECK(c.status == 0);
 	CHECK(sw(rs, SW_PRODUCERS_REFUSED) == 1);
+	// refused before its claim: the owner's words untouched
 	CHECK(sw(rs, SW_OWNER_PID) == 0);
-	CHECK(sw(rs, SW_STATE) == ST_EXITED);
+	CHECK(sw(rs, SW_STATE) == ST_NONE);
+	CHECK(sw(rs, SW_DELIVERIES) == 0);
 	// the next process may claim it
 	u64 seed = 0;
 	CHECK(rs->claim_producer((u64)getpid(), &seed));
@@ -2031,4 +2308,119 @@ TEST_CASE("Record stream output calls routed by the pass run on the GPU",
 	if (!have_gpu())
 		SKIP("no GPU");
 	check_child("routed", std::chrono::seconds(60));
+}
+
+TEST_CASE("Record stream delivery on the GPU: a failed reader stops its "
+	  "passes",
+	  "[gpu-recstream-device]")
+{
+	if (!have_gpu())
+		SKIP("no GPU");
+	owner_run("fail", "a-owner-fail", true);
+}
+
+TEST_CASE("Record stream delivery on the GPU: one process owning two maps",
+	  "[gpu-recstream-device]")
+{
+	if (!have_gpu())
+		SKIP("no GPU");
+	stream_segment seg("twomaps", true);
+	auto *ra = stream_impl(STREAM_FD), *rb = stream_impl(STREAM_FD + 1);
+	REQUIRE(ra != nullptr);
+	REQUIRE(rb != nullptr);
+	spawned c = spawn("a-two-maps", {});
+	consumer ca, cb;
+	ca.slot = ra->slot_bytes();
+	cb.slot = rb->slot_bytes();
+	const u64 attempts = 1024ull * 200;
+	ca.times.assign(attempts, 0);
+	cb.times.assign(attempts, 0);
+	auto poll_both = [&](int timeout_ms) {
+		REQUIRE(bpftime_poll_gpu_stream(STREAM_FD, &ca, consumer::cb, 0,
+						timeout_ms) >= 0);
+		REQUIRE(bpftime_poll_gpu_stream(STREAM_FD + 1, &cb, consumer::cb,
+						0, timeout_ms) >= 0);
+	};
+	const auto end = std::chrono::steady_clock::now() +
+			 std::chrono::seconds(90);
+	while (!c.done && std::chrono::steady_clock::now() < end) {
+		poll_both(25);
+		step(c);
+	}
+	kill_child(c);
+	for (int k = 0; k < 4; k++)
+		poll_both(0);
+	INFO(c.output);
+	CHECK(c.status == 0);
+	u64 twice = 0, both = 0;
+	for (u64 a = 0; a < attempts; a++) {
+		twice += ca.times[a] > 1 || cb.times[a] > 1;
+		both += ca.times[a] && cb.times[a];
+	}
+	CHECK(twice == 0);
+	CHECK(both == 0); // an attempt's record in one map only
+	for (int fd : { STREAM_FD, STREAM_FD + 1 }) {
+		INFO("map " << fd);
+		auto &con = fd == STREAM_FD ? ca : cb;
+		auto *rs = fd == STREAM_FD ? ra : rb;
+		CHECK(sw(rs, SW_ATTEMPTS, fd) == attempts / 2);
+		CHECK(sw(rs, SW_ENQUEUED, fd) == con.records);
+		CHECK(sw(rs, SW_CONSUMED, fd) == con.records);
+		CHECK(sw(rs, SW_RESERVED, fd) ==
+		      con.records + sw(rs, SW_DROP_EXIT_QUEUE_FULL, fd) +
+			      sw(rs, SW_LOST_PENDING_AT_EXIT, fd));
+		CHECK(con.records > 0);
+		CHECK(con.torn == 0);
+		CHECK(con.unknown == 0);
+		CHECK(con.out_of_order == 0);
+		CHECK(sw(rs, SW_EXIT_DELIVERY, fd) == 1);
+		CHECK(sw(rs, SW_STATE, fd) == ST_EXITED);
+		CHECK(sw(rs, SW_READER_STATE, fd) == RD_RUNNING);
+	}
+}
+
+TEST_CASE("Record stream delivery on the GPU: a map registered in another "
+	  "context is refused",
+	  "[gpu-recstream-device]")
+{
+	if (!have_gpu())
+		SKIP("no GPU");
+	stream_segment seg("otherctx", true);
+	auto *ra = stream_impl(STREAM_FD), *rb = stream_impl(STREAM_FD + 1);
+	REQUIRE(ra != nullptr);
+	REQUIRE(rb != nullptr);
+	spawned c = spawn("a-other-ctx", {});
+	const auto end = std::chrono::steady_clock::now() +
+			 std::chrono::seconds(60);
+	while (!c.done && std::chrono::steady_clock::now() < end) {
+		usleep(10000);
+		step(c);
+	}
+	kill_child(c);
+	INFO(c.output);
+	CHECK(c.status == 0);
+	CHECK(sw(ra, SW_STATE, STREAM_FD) == ST_EXITED);
+	CHECK(sw(ra, SW_PRODUCERS_REFUSED, STREAM_FD) == 0);
+	CHECK(sw(rb, SW_PRODUCERS_REFUSED, STREAM_FD + 1) == 1);
+	CHECK(sw(rb, SW_OWNER_PID, STREAM_FD + 1) == 0);
+	CHECK(sw(rb, SW_STATE, STREAM_FD + 1) == ST_NONE);
+}
+
+TEST_CASE("Record stream delivery on the GPU: passes every 20 ms while the "
+	  "counts change on a held shard",
+	  "[gpu-recstream-device]")
+{
+	if (!have_gpu())
+		SKIP("no GPU");
+	stream_segment seg("busy");
+	spawned c = spawn("a-busy", { { ABSENT_ENV, "1" } });
+	const auto end = std::chrono::steady_clock::now() +
+			 std::chrono::seconds(60);
+	while (!c.done && std::chrono::steady_clock::now() < end) {
+		usleep(10000);
+		step(c);
+	}
+	kill_child(c);
+	INFO(c.output);
+	CHECK(c.status == 0);
 }

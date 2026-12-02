@@ -4,6 +4,7 @@
 #include <csignal>
 #include <cstdlib>
 #include <cstring>
+#include <mutex>
 #include <random>
 #include <stdexcept>
 #include <sys/types.h>
@@ -249,6 +250,11 @@ int64_t nv_gpu_record_stream_map_impl::poll_batches(uint64_t pid,
 		errno = err;
 		return -1;
 	}
+	// the claim is the process's: its threads take turns (two walks from
+	// the same cons_pos would hand the same entries over twice). A
+	// callback must not poll.
+	static std::mutex consumers;
+	std::lock_guard<std::mutex> one_at_a_time(consumers);
 	const uint64_t prod =
 		__atomic_load_n(word(PH_PROD_POS), __ATOMIC_ACQUIRE);
 	uint64_t cons = __atomic_load_n(word(PH_CONS_POS), __ATOMIC_ACQUIRE);

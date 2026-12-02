@@ -234,7 +234,8 @@ class nv_gpu_record_stream_map_impl {
 	// consecutive entries of one epoch, one size and one LATE flag, not
 	// wrapping the queue's end, up to max_records records (0: no limit);
 	// cons_pos is released and CONSUMED added after each callback. A
-	// callback that returns non-zero ends the walk after its batch.
+	// callback that returns non-zero ends the walk after its batch. The
+	// process's threads walk one at a time; a callback must not poll.
 	// Returns the records handed over, or -1 with errno EBUSY.
 	int64_t poll_batches(uint64_t pid, batch_fn fn, void *ctx,
 			     uint64_t max_records);

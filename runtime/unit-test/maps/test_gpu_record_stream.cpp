@@ -8,12 +8,14 @@
 #if defined(BPFTIME_ENABLE_CUDA_ATTACH)
 #include <boost/interprocess/managed_shared_memory.hpp>
 #include <bpf_map/gpu/nv_gpu_record_stream_map.hpp>
+#include <bpf_map/gpu/nv_gpu_record_stream_agent.hpp>
 #include <bpftime_shm.hpp>
 #include <bpftime_shm_internal.hpp>
 #include <handler/map_handler.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <cuda.h>
 #include <algorithm>
+#include <atomic>
 #include <cerrno>
 #include <chrono>
 #include <cstdint>
@@ -826,3 +828,78 @@ TEST_CASE("Record stream records reach a consuming child process",
 	CHECK(rs->consumer_pid() == (uint64_t)getpid());
 }
 #endif
+
+TEST_CASE("Record stream room rule", "[gpu-recstream-cpu]")
+{
+	using bpftime::recstream_agent::grants;
+	// QE = 8, CAP = 4: a seal needs a whole buffer of room beside the
+	// entries queued and the records the device still holds
+	CHECK(grants(8, 0, 0, 4));
+	CHECK(grants(8, 4, 0, 4));
+	CHECK_FALSE(grants(8, 5, 0, 4));
+	CHECK(grants(8, 2, 2, 4));
+	CHECK_FALSE(grants(8, 2, 3, 4));
+	CHECK_FALSE(grants(8, 0, 5, 4));
+	CHECK_FALSE(grants(8, 9, 0, 4)); // never with more used than QE
+	CHECK_FALSE(grants(8, 4, 5, 4));
+}
+
+TEST_CASE("Record stream consumer threads of one process take turns",
+	  "[gpu-recstream-cpu]")
+{
+	global_segment seg("threads");
+	scoped_env floor("BPFTIME_GPU_REC_MIN_ENTRIES", "64");
+	REQUIRE(create_stream(STREAM_FD, 16, 16) == STREAM_FD);
+	auto *rs = impl_of(STREAM_FD);
+	REQUIRE(rs->claim_producer((uint64_t)getpid(), nullptr));
+	constexpr uint64_t N = 200000;
+	std::vector<std::atomic<uint32_t>> times(N);
+	std::atomic<bool> done{ false };
+	struct ctx_t {
+		std::vector<std::atomic<uint32_t>> *times;
+		uint64_t slot;
+	} cx{ &times, rs->slot_bytes() };
+	auto cb = [](void *p, const bpftime_gpu_stream_batch *b) -> int {
+		auto *c = (ctx_t *)p;
+		for (uint32_t i = 0; i < b->count; i++) {
+			const uint64_t *e = (const uint64_t *)((const uint8_t *)
+								       b->data +
+							       i * c->slot);
+			const uint64_t idx = e[1];
+			if (idx < c->times->size())
+				(*c->times)[idx]++;
+		}
+		return 0;
+	};
+	auto consumer = [&] {
+		while (!done.load() || rs->has_entries())
+			bpftime_poll_gpu_stream(STREAM_FD, &cx, cb, 7, 1);
+	};
+	std::thread c1(consumer), c2(consumer);
+	producer p(rs);
+	for (uint64_t i = 0; i < N; i++) {
+		// the record's first word is its number
+		const auto end = clk::now() + std::chrono::seconds(20);
+		while (p.pos - rs->consumer_position() >= rs->queue_entries() &&
+		       clk::now() < end)
+			std::this_thread::yield();
+		rs->write_entry(p.pos, make_entry_header(1, false, 1, i % 64),
+				&i, 1);
+		p.pos++;
+		if (i % 16 == 15)
+			p.publish();
+	}
+	p.publish();
+	done.store(true);
+	c1.join();
+	c2.join();
+	uint64_t missing = 0, twice = 0;
+	for (auto &t : times) {
+		missing += t.load() == 0;
+		twice += t.load() > 1;
+	}
+	CHECK(missing == 0);
+	CHECK(twice == 0);
+	CHECK(rs->consumer_position() == N);
+	CHECK(word_of(lookup_status(STREAM_FD, SW_CONSUMED, 16)) == N);
+}
