@@ -1,5 +1,9 @@
 # Bounded record streams for GPU probes (map type 1534): design (2026-11-29 to 12-01)
 
+> **12-02: the stage one to build is `STAGE1.md`** (reduced from the specification: one shard, one producer
+> process, a six-row switch table, a fixed-entry queue, about thirty status words; GPU side unchanged;
+> record timer 5 ms by check C4's rule). This file stays the reviewed design behind it.
+
 User 11-29 ("开始设计"): design the record-stream part of the GPU map model, after `gpu/rec-current-20261128` (today's path, map type 1527: one fixed ring per launch-linear thread index in registered host memory, drained by a poll that walks every ring header).
 
 This file is the short version. The specification is `designs/DESIGN-v2.md` ("SPEC" below; "SPEC 4.3" means its section 4.3). Paths: `R` = `/home/jetson/src/results/gpu`, `W` = `/home/jetson/src/bpftime-gpu-work`; files without a prefix are in `W/proto/recdesign/`.
