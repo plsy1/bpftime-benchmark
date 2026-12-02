@@ -185,8 +185,62 @@ Probes `pt_mo.bpf.c`, driver `run_mo.sh`, loader `../tools/pt_loader` (1533 pref
   8.9-9.0%. Why 1531 is dearer here than in the 11-18 add-path measurement (0.010-0.015 ns) was
   not examined; every thread adds to one key, so each (SM, lane) shard word takes the adds of
   up to 48 warps.
-- 1532 is the dearest by far (0.20 ns per thread on tg, about 2 ns on pp); its cause was not
-  examined (its lookup path and its 5.8 MB device array are candidates).
+- 1532 is the dearest by far (0.20 ns per thread on tg, about 2 ns on pp); section 5b takes it
+  apart.
+
+## 5b. Why 1532 is dear (addendum 4; passes p1, p2; `analysis-1532.txt`)
+
+User 12-02 ("查1532 为什么最贵"). In the code a 1532 lookup is not inlined by the routing pass
+(it inlines 1530, 1531 and 1533): it is a call of the trampoline's helper 1, which runs the
+map-type dispatch, computes `getGlobalThreadId()` (`z * width * height + y * width + x`), checks
+both bounds and returns the thread's slot in a grid-sized array in device memory (5.5 MiB on tg,
+4 MiB on pp); the probe then loads and stores it. Helper 1 was replaced in the probe's patched
+PTX by hand-written bodies (`make_1532_ovr.py`), each removing one part; 40 timed runs, all rc 0;
+`faithful` and `warp-adjacent` counted every thread execution exactly.
+
+| item (tokens/s, p1 / p2) | tg `mul_mat_vec_q` | pp RoPE-K |
+|---|---|---|
+| empty probe | 66.21 / 66.20 | 2,504.0 / 2,500.4 |
+| 1532 as built | 49.77 / 49.74 | 2,255.2 / 2,257.0 |
+| helper without the type dispatch (`faithful`) | 52.72 / 52.60 | 2,262.4 / 2,260.1 |
+| the same, index masked to 32,767 slots (256 KiB, stays in cache) | 58.18 / 58.14 | 2,469.8 / 2,470.2 |
+| one of 256 (SM, lane) slots, no index | 61.78 / 61.55 | 2,496.0 / 2,499.2 |
+| helper returns at once, no access | 64.63 / 64.05 | 2,499.2 / 2,501.4 |
+| `faithful` with a warp-adjacent index | 52.77 / 52.67 | **2,485.9 / 2,484.0** |
+
+Parts, each item against the next one down (drop %, ns per thread execution [computed]):
+
+| part | tg | pp |
+|---|---:|---:|
+| 1532 as built against the empty probe | 24.84 / 24.87%; 0.204 ns | 9.94 / 9.73%; 1.91-1.96 ns |
+| the map-type dispatch in helper 1 | 5.61 / 5.43%; 0.045 ns | within resolution |
+| the array's footprint (pp: footprint and scatter together) | 9.37 / 9.53%; 0.073 ns | 8.40 / 8.51%; 1.65-1.67 ns |
+| index arithmetic, bounds, a slot per thread in cache | 5.84 / 5.54%; 0.039-0.041 ns | 1.05 / 1.16% |
+| the load and store alone | 4.41 / 3.90%; 0.026-0.029 ns | within |
+| the call alone | 2.39 / 3.26%; 0.015-0.021 ns | within |
+| current index against a warp-adjacent one | within (0.08 / 0.13%) | **8.99 / 9.01%; 1.76-1.77 ns** |
+
+(Resolution 0.07-0.90%; the parts are ratios of successive items, so they do not add exactly.)
+
+- **RoPE-K: the thread index scatters each warp.** Its blocks are 1 x 256 x 1 on grids of
+  2,048 or 16,384 blocks (census), so a warp's lanes differ in `threadIdx.y` and the formula
+  puts them 2,048 or 16,384 slots apart: one cache line per lane for the load and again for the
+  store. An index made of the block's linear number times the block size plus the thread's
+  linear number in its block (the order warps are formed in) keeps a warp's lanes adjacent for
+  any block shape: it takes pp from 9.7-9.9% to 0.66-0.72%, with the same footprint and every
+  thread's own slot.
+- **mul_mat_vec_q: a call that is not inlined, and the footprint.** Its blocks are 32 x 4, so
+  lanes are adjacent already (the warp-adjacent index changes nothing). Of 24.8%: the map-type
+  dispatch 5.4-5.6, the index arithmetic and bounds 5.5-5.8, the call 2.4-3.3, the load and store
+  3.9-4.4, and the footprint 9.4-9.5 (a 5.5 MiB array read and written once per thread, beside a
+  kernel that streams its weights through the same memory).
+- What would remove what [inferred, not built]: inlining the 1532 lookup in the routing pass
+  as for 1531 (constant fd: no dispatch, no call; the index computed inline) addresses about 8-9
+  points on tg; the warp-adjacent index about 9 points on pp; the footprint stays while storage
+  follows the grid (the map model's per-thread storage on hardware positions is the structural
+  answer, Tier 3 in RESEARCH_DIRECTIONS).
+- `tidmod`'s 64-bit remainder cost 11.2-11.3% on tg by itself (addendum 4a): it is not a footprint
+  control.
 
 ## 6. What it means (inferred)
 
@@ -214,7 +268,9 @@ Probes `pt_mo.bpf.c`, driver `run_mo.sh`, loader `../tools/pt_loader` (1533 pref
 - Scripts: `pt_rc.bpf.c`, `build_rc.sh`, `make_rc_ovr.py`, `rc_reader.c`, `rc_reader_k.cu`,
   `run_rc.sh`, `analyze_rc.py`, `summary_rc.py`.
 - Analyses: `analysis-c12.txt`, `analysis-c34.txt`, `analysis-c56.txt`, `summary.txt`,
-  `analysis-mo.txt`; for the four maps `pt_mo.bpf.c`, `build_mo.sh`, `run_mo.sh`, `analyze_mo.py`.
+  `analysis-mo.txt`, `analysis-1532.txt`; for the four maps `pt_mo.bpf.c`, `build_mo.sh`,
+  `run_mo.sh`, `analyze_mo.py`; for 1532's parts `make_1532_ovr.py`, `analyze_1532.py`,
+  `forms-1532.txt`.
 - `out/` (driver logs per pass), `runs/` (every run's client and server logs, meta, the shim's
   JSON). The dumped and overridden PTX (about 180 MB) stays on the Jetson under
   `W/proto/rcost/dump` and `W/proto/rcost/ovr`; its sha256 names are in `forms.txt`.

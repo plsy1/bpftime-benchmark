@@ -158,3 +158,39 @@ the routing pass and the delivery thread included), not as overrides.
   CPU view and is taken as valid if the run is). The delivery threads of 1531, 1532 and 1533 run
   as by default: their cost is part of the map's.
 - Pre-check: every new item once, untimed (`-r 1`), with the dump check.
+
+## Addendum 4 (2026-12-02, written before passes p1, p2): why 1532 is dear
+
+User 12-02 ("查1532 为什么最贵"). What the code says: a 1532 lookup is not inlined by the
+routing pass (it inlines 1530, 1531 and 1533; for 1532 it only rewrites adds); it is a call of
+the trampoline's helper 1, which goes through the map-type dispatch, computes
+`getGlobalThreadId()` (`z * width * height + y * width + x`) and returns
+`base + key * threads * value_size + tid * value_size`; the probe then loads and stores its
+slot. The array is grid-sized in device memory (5.5 MiB for tg's 720,896 threads, 4 MiB for pp's
+524,288). Launch shapes (llama.cpp census): `mul_mat_vec_q` blocks are 32 x 4 x 1, so a warp's 32
+lanes take 32 adjacent slots; RoPE-K blocks are 1 x 256 x 1 on grids of 2,048 or 16,384 blocks,
+so neighbouring lanes differ in `threadIdx.y` and their slots lie 2,048 or 16,384 apart (16 or 128
+KiB): every lane of a warp touches its own cache line [inferred from the formula; checked below].
+
+Hypotheses: H1 the call and its dispatch; H2 the footprint (an array larger than the cache, read
+and written once per thread); H3 the scatter (lanes of a warp not adjacent: RoPE-K).
+
+Items (helper 1 replaced in `mo1532`'s patched PTX, `make_1532_ovr.py`, each body valid only for
+this probe): `mo1532` as built; `o-null` (returns 0: the call alone, no access); `o-faithful`
+(the 1532 path without the type dispatch); `o-tidmod` (the same index modulo 32,749: same
+lane pattern, 256 KiB footprint); `o-lane` (one of 256 (SM, lane) slots: neither index nor
+footprint); `o-warpmajor` (index = block's linear number x block size + thread's linear number
+in its block: a warp's lanes adjacent for any block shape; same bounds and footprint). With
+`empty`, `empty-aa` and `mo1531` (a reference), on tg and pp: 18 items, two passes p1, p2.
+
+Read (each against `empty` unless named): dispatch = mo1532 - faithful; H2 = faithful - tidmod;
+H3 + index = tidmod - lane; access alone = lane - null; call = null - empty; and warpmajor
+against faithful (what the fix would save). Validity: rc 0, the override applied once;
+`faithful` and `warpmajor` must count every thread execution in the map dump (sum = thread
+executions, nonzero words = threads); `tidmod` and `lane` share slots between threads and lose
+increments (not a defect of the form). Pre-check (`-r 1`) of every override item first.
+
+Addendum 4a (before p1, p2): `o-tidmod`'s 64-bit remainder is itself dear (pre-check on tg:
+slower than `o-faithful`), so it cannot isolate the footprint. Added `o-tidmask` (the index
+ANDed with 32,767: one instruction, 256 KiB): H2 on tg is read as faithful - tidmask. On
+RoPE-K the mask keeps 16 distinct slots per warp, still scattered. Items: 20 per pass.

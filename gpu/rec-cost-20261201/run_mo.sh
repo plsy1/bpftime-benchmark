@@ -50,6 +50,8 @@ for item in $ORDER; do
     empty|empty-aa) OBJ=empty_$K ;;
     empty2) OBJ=empty2_$K ;;
     mo153[0-3]) OBJ=${var}_$K; [ $var = mo1533 ] && PF=PT_PREFILL=m:1 ;;
+    dump1532) OBJ=mo1532_$K; mkdir -p $D/dump/mo1532_$K; VX="BPFTIME_CUDA_PTX_DUMP_DIR=$D/dump/mo1532_$K" ;;
+    o-*) OBJ=mo1532_$K; VX="BPFTIME_CUDA_PTX_OVERRIDE_DIR=$D/ovr/mo1532_$K/${var#o-}" ;;
     *) echo "unknown item $item"; continue ;;
   esac
   N=rcmo-$PASS-$STAMP-${item//:/-}
