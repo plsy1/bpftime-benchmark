@@ -113,8 +113,12 @@ store, SPEC 5.2).
    same word with COUNT = CAP; success books `c` - CAP, failure leaves it for the next pass (SPEC
    4.3). The word is closed only at exit (row X) and never reopened.
 3. Publish: `job_pass` = this pass, `job_kind` and `job_buf` as the row says; the staging header
-   (pass, row, job, the job buffer's `lap` and `ep`, `n` and `done` of both buffers as read in
-   the quiet test, `left` = the COUNT the row left in an open word, the cumulative counts).
+   (pass, row, job, the job buffer's `lap` and `ep`, `n` and `done` of both buffers after the
+   row: a buffer sealed in this pass shows its new `n` and `done` 0, the other one the values
+   read in the quiet test, which the room rule's `reserve` needs; `left` = the COUNT the row
+   left in an open word; the cumulative counts). The fault counts copied into staging are those
+   of earlier passes' scans (this pass's scan runs after the switch kernel); the exit's last
+   counting pass reads them all.
 
 **Scan kernel**: SPEC 4.4 unchanged (acquire the commit word; this lap's and this slot's: copy
 the record words, take with `atom.relaxed.gpu.global.cas.b64` to 0, `red` on `done[b]` and
