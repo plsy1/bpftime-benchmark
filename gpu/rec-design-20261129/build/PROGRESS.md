@@ -8,6 +8,7 @@ bpftime branch proto/map-model-70f7bc1f (worktree bpftime-proto-70f7), local com
 | B2 | 5ec53f315 | the writer's device functions; GPU writer tests; 7 mutations caught |
 | B3 | 8c97d3a50 | the reader's switch and scan kernels; GPU reader tests; 11 mutations caught |
 | B3 review | 51bb82858 | review findings applied (REVIEW-B3.md): scan strides, reader fingerprint, tests pin orders and reader state, r-exit-pending; 13 mutations caught |
+| B4 | 0233ebfea | the map object in the shared segment, status lookups, claims, queue, batch poll, old-symbol shim, exported symbols; 8 CPU tests incl. a consuming child; 20 of 21 mutations caught (`b4/`) |
 
 Review of B1-B3: `REVIEW-B3.md` (no correctness bug; nine findings, all applied), evidence
 in `b3-review/` (ten configurations pass and three controls fail in 8 of 8 runs; 13
@@ -36,4 +37,9 @@ tests therefore run writers in short rounds (0.5-1 ms) and count passes that ran
 a writer round (63-194 per run). The delivery's passes may likewise queue behind an
 application's long kernels; B5 should use a high-priority stream and measure it.
 
-Next: B4 (the map object and the CPU side).
+B4 deviations: status words are 8-byte words copied into a per-thread buffer of value_size
+bytes on lookup (SPEC 7.2), not S-byte slots as PLAN decision 7 said (they do not fit the
+8 KiB of headers STAGE1 counts). Not caught by a test: the batch poll's re-check after
+registering as a waiter (a lost wake-up only within a few instructions).
+
+Next: B5 (the agent: device block, staging, delivery passes, exit).
