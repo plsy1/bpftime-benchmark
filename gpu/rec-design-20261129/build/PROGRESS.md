@@ -10,6 +10,7 @@ bpftime branch proto/map-model-70f7bc1f (worktree bpftime-proto-70f7), local com
 | B3 review | 51bb82858 | review findings applied (REVIEW-B3.md): scan strides, reader fingerprint, tests pin orders and reader state, r-exit-pending; 13 mutations caught |
 | B4 | 0233ebfea | the map object in the shared segment, status lookups, claims, queue, batch poll, old-symbol shim, exported symbols; 8 CPU tests incl. a consuming child; 20 of 21 mutations caught (`b4/`) |
 | B5 | f16e91bba | the agent: per-process blocks (full / counters-only / refused), its own delivery thread and high-priority streams, consume step and status words, timers, exit passes; 7 GPU cases (consumer present / absent, stall released / never, two processes, refused staging, two owners); 17 of 17 mutations caught (`b5/`) |
+| B6 | dbd4ed154 | routing pass for helper 25 on 1534 (emit / SIZE / ALIGN / NORING counts, refused-map throw), trampoline UNROUTED count (no host print), driver; routing text tests + a routed module on the GPU; 18 of 18 mutations caught (`b6/`) |
 
 Review of B1-B3: `REVIEW-B3.md` (no correctness bug; nine findings, all applied), evidence
 in `b3-review/` (ten configurations pass and three controls fail in 8 of 8 runs; 13
@@ -49,4 +50,8 @@ stream would hold the 5 ms passes). Not covered by a test: DROP_CLOSED from writ
 attempt between row X and the counting pass, row X's room kept for the older buffer, the
 listener's wake-up latency, FAULTS mapping.
 
-Next: B6 (routing pass and trampoline for helper 25 on 1534), then the second review.
+B6 notes: [ptx-failure] in bpftime_nv_attach_tests fails at B5 and B6 alike (a broken PTX
+module loads without the expected exception); not part of this work, not looked into.
+
+Next: the second independent review (B4-B6, the integration), then B7 (pt_rec on llama.cpp
+end to end, then the five-map cost round).
