@@ -1,0 +1,137 @@
+[2026-12-03 10:24:29][info][1482012] Setting BPFTIME_SHM_MEMORY_MB to: 512
+[2026-12-03 10:24:29][info][1482012] Registered shared memory with CUDA: addr=0xffff255d8000 size=536870912
+[2026-12-03 10:24:29][info][1482012] Global shm constructed. shm_open_type 1 for bpftime_gpu_mb-s2-20261203-083437-fivf-empty2-2
+[2026-12-03 10:24:29][info][1482012] Global shm initialized
+[2026-12-03 10:24:29][info][1482012] bpf_attach_ctx constructed
+[2026-12-03 10:24:29][info][1482012] Initializing CUDA shared memory
+[2026-12-03 10:24:29][info][1482012] CommSharedMem host 0xffff256d4ab8 mapped to device 0x1022c0ab8
+[2026-12-03 10:24:29][info][1482012] CUDA context created
+[2026-12-03 10:24:29][info][1482012] Register attach-impl defined helper bpf_get_func_arg, index 183
+[2026-12-03 10:24:29][info][1482012] Register attach-impl defined helper bpf_get_func_ret_id, index 184
+[2026-12-03 10:24:29][info][1482012] Register attach-impl defined helper bpf_get_retval, index 186
+[2026-12-03 10:24:29][info][1482012] Starting nv_attach_impl
+[2026-12-03 10:24:29][info][1482012] nv_attach_impl: patching fatbins as cudart loads them
+[2026-12-03 10:24:29][info][1482012] Parsing bundled libraries: /home/jetson/src/bpftime-proto-70f7/build-cuda/attach/nv_attach_impl/pass/ptxpass_kprobe_entry/libptxpass_kprobe_entry.so:/home/jetson/src/bpftime-proto-70f7/build-cuda/attach/nv_attach_impl/pass/ptxpass_kretprobe/libptxpass_kretprobe.so:/home/jetson/src/bpftime-proto-70f7/build-cuda/attach/nv_attach_impl/pass/ptxpass_kprobe_memcapture/libptxpass_kprobe_memcapture.so
+[2026-12-03 10:24:29][info][1482012] Found path: /home/jetson/src/bpftime-proto-70f7/build-cuda/attach/nv_attach_impl/pass/ptxpass_kprobe_entry/libptxpass_kprobe_entry.so, executing..
+[2026-12-03 10:24:29][info][1482012] Retrived config of /home/jetson/src/bpftime-proto-70f7/build-cuda/attach/nv_attach_impl/pass/ptxpass_kprobe_entry/libptxpass_kprobe_entry.so
+[2026-12-03 10:24:29][info][1482012] Found path: /home/jetson/src/bpftime-proto-70f7/build-cuda/attach/nv_attach_impl/pass/ptxpass_kretprobe/libptxpass_kretprobe.so, executing..
+[2026-12-03 10:24:29][info][1482012] Retrived config of /home/jetson/src/bpftime-proto-70f7/build-cuda/attach/nv_attach_impl/pass/ptxpass_kretprobe/libptxpass_kretprobe.so
+[2026-12-03 10:24:29][info][1482012] Found path: /home/jetson/src/bpftime-proto-70f7/build-cuda/attach/nv_attach_impl/pass/ptxpass_kprobe_memcapture/libptxpass_kprobe_memcapture.so, executing..
+[2026-12-03 10:24:29][info][1482012] Retrived config of /home/jetson/src/bpftime-proto-70f7/build-cuda/attach/nv_attach_impl/pass/ptxpass_kprobe_memcapture/libptxpass_kprobe_memcapture.so
+[2026-12-03 10:24:29][info][1482012] Initializing agent..
+[2026-12-03 10:24:29][info][1482012] bpftime: shm epoch_seq = 2
+[2026-12-03 10:24:29][info][1482012] Instantiating bpf link 16 and the corresponding program cuda__in_kx is cuda program
+[2026-12-03 10:24:29][info][1482012] Skipping nv attach handler 16 since we are not handling nv handles
+[2026-12-03 10:24:29][info][1482012] Instantiating bpf link 18 and the corresponding program cuda__out_kx is cuda program
+[2026-12-03 10:24:29][info][1482012] Skipping nv attach handler 18 since we are not handling nv handles
+[2026-12-03 10:24:29][info][1482012] Instantiating bpf link 16 and the corresponding program cuda__in_kx is cuda program
+[2026-12-03 10:24:29][info][1482012] Handling link to CUDA program: 16, recording it..
+[2026-12-03 10:24:29][info][1482012] Loaded 2 instructions (original) for cuda ebpf program
+[2026-12-03 10:24:29][info][1482012] Cached shared_mem_ptr at 1022c0ab8
+[2026-12-03 10:24:29][info][1482012] Recorded pass /home/jetson/src/bpftime-proto-70f7/build-cuda/attach/nv_attach_impl/pass/ptxpass_kprobe_entry/libptxpass_kprobe_entry.so for func _ZN5faiss3gpu18ivfInterleavedScanINS0_10CodecFloatENS0_10L2DistanceELi64ELi32ELi2EEEvNS0_6TensorIfLi2ELb1ElNS0_6traits16DefaultPtrTraitsEEENS4_IfLi3ELb1ElS6_EENS4_IlLi2ELb1ElS6_EEPPvSB_NS0_14IndicesOptionsEPlT_T0_iS8_NS4_IlLi3ELb1ElS6_EEbb
+[2026-12-03 10:24:29][info][1482012] nv_attach_impl: _ZN5faiss3gpu18ivfInterleavedScanINS0_10CodecFloatENS0_10L2DistanceELi64ELi32ELi2EEEvNS0_6TensorIfLi2ELb1ElNS0_6traits16DefaultPtrTraitsEEENS4_IfLi3ELb1ElS6_EENS4_IlLi2ELb1ElS6_EEPPvSB_NS0_14IndicesOptionsEPlT_T0_iS8_NS4_IlLi3ELb1ElS6_EEbb will be patched when cudart loads its module
+[2026-12-03 10:24:29][info][1482012] Instantiating bpf link 18 and the corresponding program cuda__out_kx is cuda program
+[2026-12-03 10:24:29][info][1482012] Handling link to CUDA program: 18, recording it..
+[2026-12-03 10:24:29][info][1482012] Loaded 2 instructions (original) for cuda ebpf program
+[2026-12-03 10:24:29][info][1482012] Recorded pass /home/jetson/src/bpftime-proto-70f7/build-cuda/attach/nv_attach_impl/pass/ptxpass_kretprobe/libptxpass_kretprobe.so for func _ZN5faiss3gpu18ivfInterleavedScanINS0_10CodecFloatENS0_10L2DistanceELi64ELi32ELi2EEEvNS0_6TensorIfLi2ELb1ElNS0_6traits16DefaultPtrTraitsEEENS4_IfLi3ELb1ElS6_EENS4_IlLi2ELb1ElS6_EEPPvSB_NS0_14IndicesOptionsEPlT_T0_iS8_NS4_IlLi3ELb1ElS6_EEbb
+[2026-12-03 10:24:29][info][1482012] nv_attach_impl: _ZN5faiss3gpu18ivfInterleavedScanINS0_10CodecFloatENS0_10L2DistanceELi64ELi32ELi2EEEvNS0_6TensorIfLi2ELb1ElNS0_6traits16DefaultPtrTraitsEEENS4_IfLi3ELb1ElS6_EENS4_IlLi2ELb1ElS6_EEPPvSB_NS0_14IndicesOptionsEPlT_T0_iS8_NS4_IlLi3ELb1ElS6_EEbb will be patched when cudart loads its module
+[2026-12-03 10:24:29][info][1482012] agent ipc: listening (abstract) for pid 1482012
+[2026-12-03 10:24:29][info][1482012] Attach successfully
+[2026-12-03 10:24:29][info][1482012] Temporary fatbin written to /tmp/bpftime-fatbin-work.xpNZyd/temp.fatbin
+[2026-12-03 10:24:29][info][1482012] Extracting PTX in the fatbin...
+[2026-12-03 10:24:29][info][1482012] Calling cuobjdump: /usr/local/cuda-13.2/bin/cuobjdump --extract-ptx all /tmp/bpftime-fatbin-work.xpNZyd/temp.fatbin
+Extracting PTX file and ptxas options    1: temp.1.sm_120.ptx -arch=sm_120 
+[2026-12-03 10:24:29][info][1482012] Got 1 PTX files
+[2026-12-03 10:24:29][info][1482026] Patching PTX: temp.1.sm_120.ptx
+[2026-12-03 10:24:29][info][1482026] Patching request e3af3771db62a469f9a84f62444c2fe988411c2245b4beebd6eba52d71de2ffa not found in cache, patching..
+[2026-12-03 10:24:29][info][1482026] Patching request e3af3771db62a469f9a84f62444c2fe988411c2245b4beebd6eba52d71de2ffa found in cache
+[2026-12-03 10:24:29][info][1482012] Temporary fatbin written to /tmp/bpftime-fatbin-work.sGMCMw/temp.fatbin
+[2026-12-03 10:24:29][info][1482012] Extracting PTX in the fatbin...
+[2026-12-03 10:24:29][info][1482012] Calling cuobjdump: /usr/local/cuda-13.2/bin/cuobjdump --extract-ptx all /tmp/bpftime-fatbin-work.sGMCMw/temp.fatbin
+Extracting PTX file and ptxas options    1: temp.1.sm_87.ptx -arch=sm_87 
+[2026-12-03 10:24:29][info][1482012] Got 1 PTX files
+[2026-12-03 10:24:29][info][1482031] Patching PTX: temp.1.sm_87.ptx
+[2026-12-03 10:24:29][info][1482031] Patching request 142c6ace38363d18ab5fce9d7a59f1616bb5bfa438d1b96d1641acb2d7240b07 not found in cache, patching..
+[2026-12-03 10:24:29][info][1482031] Patching request 142c6ace38363d18ab5fce9d7a59f1616bb5bfa438d1b96d1641acb2d7240b07 found in cache
+[2026-12-03 10:24:30][info][1482012] Temporary fatbin written to /tmp/bpftime-fatbin-work.erQDov/temp.fatbin
+[2026-12-03 10:24:30][info][1482012] Extracting PTX in the fatbin...
+[2026-12-03 10:24:30][info][1482012] Calling cuobjdump: /usr/local/cuda-13.2/bin/cuobjdump --extract-ptx all /tmp/bpftime-fatbin-work.erQDov/temp.fatbin
+cuobjdump info    : No PTX file found to extract from '/tmp/bpftime-fatbin-work.erQDov/temp.fatbin'. You may try with -all option.
+[2026-12-03 10:24:30][info][1482012] Got 0 PTX files
+[2026-12-03 10:24:30][warning][1482012] nv_attach_impl: the fatbin at 0xffff57e6d800 holds no PTX; its kernels cannot be patched
+[2026-12-03 10:24:30][info][1482012] Temporary fatbin written to /tmp/bpftime-fatbin-work.PaLM42/temp.fatbin
+[2026-12-03 10:24:30][info][1482012] Extracting PTX in the fatbin...
+[2026-12-03 10:24:30][info][1482012] Calling cuobjdump: /usr/local/cuda-13.2/bin/cuobjdump --extract-ptx all /tmp/bpftime-fatbin-work.PaLM42/temp.fatbin
+Extracting PTX file and ptxas options    1: temp.1.sm_87.ptx -arch=sm_87 
+[2026-12-03 10:24:30][info][1482012] Got 1 PTX files
+[2026-12-03 10:24:30][info][1482041] Patching PTX: temp.1.sm_87.ptx
+[2026-12-03 10:24:30][info][1482041] Patching request 8f052dc9076992c2da4d0feb0c5359320b0addf28639a48257009bcc62bb7eb3 not found in cache, patching..
+[2026-12-03 10:24:32][info][1482041] Patching request 8f052dc9076992c2da4d0feb0c5359320b0addf28639a48257009bcc62bb7eb3 found in cache
+[2026-12-03 10:24:32][info][1482012] Temporary fatbin written to /tmp/bpftime-fatbin-work.1V06Af/temp.fatbin
+[2026-12-03 10:24:32][info][1482012] Extracting PTX in the fatbin...
+[2026-12-03 10:24:32][info][1482012] Calling cuobjdump: /usr/local/cuda-13.2/bin/cuobjdump --extract-ptx all /tmp/bpftime-fatbin-work.1V06Af/temp.fatbin
+Extracting PTX file and ptxas options    1: temp.1.sm_87.ptx -arch=sm_87 
+[2026-12-03 10:24:32][info][1482012] Got 1 PTX files
+[2026-12-03 10:24:32][info][1482058] Patching PTX: temp.1.sm_87.ptx
+[2026-12-03 10:24:32][info][1482058] Patching request 072154786dc88d016ae9b7a4991779504ba493aeb15f8def1cda85c4a8508cca not found in cache, patching..
+[2026-12-03 10:24:32][info][1482058] Patching request 072154786dc88d016ae9b7a4991779504ba493aeb15f8def1cda85c4a8508cca found in cache
+[2026-12-03 10:24:32][info][1482012] Temporary fatbin written to /tmp/bpftime-fatbin-work.SWoi6K/temp.fatbin
+[2026-12-03 10:24:32][info][1482012] Extracting PTX in the fatbin...
+[2026-12-03 10:24:32][info][1482012] Calling cuobjdump: /usr/local/cuda-13.2/bin/cuobjdump --extract-ptx all /tmp/bpftime-fatbin-work.SWoi6K/temp.fatbin
+Extracting PTX file and ptxas options    1: temp.1.sm_87.ptx -arch=sm_87 
+[2026-12-03 10:24:32][info][1482012] Got 1 PTX files
+[2026-12-03 10:24:32][info][1482076] Patching PTX: temp.1.sm_87.ptx
+[2026-12-03 10:24:32][info][1482076] Patching request 4e308b3b02ba4e2600101de3da438ac5503f014f7055e47f4fb7d45003dc0c41 not found in cache, patching..
+[2026-12-03 10:24:32][info][1482076] Patching request 4e308b3b02ba4e2600101de3da438ac5503f014f7055e47f4fb7d45003dc0c41 found in cache
+[2026-12-03 10:24:32][info][1482012] Temporary fatbin written to /tmp/bpftime-fatbin-work.cCWAXq/temp.fatbin
+[2026-12-03 10:24:32][info][1482012] Extracting PTX in the fatbin...
+[2026-12-03 10:24:32][info][1482012] Calling cuobjdump: /usr/local/cuda-13.2/bin/cuobjdump --extract-ptx all /tmp/bpftime-fatbin-work.cCWAXq/temp.fatbin
+Extracting PTX file and ptxas options    1: temp.1.sm_87.ptx -arch=sm_87 
+[2026-12-03 10:24:32][info][1482012] Got 1 PTX files
+[2026-12-03 10:24:32][info][1482079] Patching PTX: temp.1.sm_87.ptx
+[2026-12-03 10:24:32][info][1482079] Patching request 6eacf77e0bca797fa9b7f8165154bbc73cc2d0583eb9555a7337c407c7d64d82 not found in cache, patching..
+[2026-12-03 10:24:32][info][1482079] Patching request 6eacf77e0bca797fa9b7f8165154bbc73cc2d0583eb9555a7337c407c7d64d82 found in cache
+[2026-12-03 10:24:32][info][1482012] Temporary fatbin written to /tmp/bpftime-fatbin-work.uZTXaK/temp.fatbin
+[2026-12-03 10:24:32][info][1482012] Extracting PTX in the fatbin...
+[2026-12-03 10:24:32][info][1482012] Calling cuobjdump: /usr/local/cuda-13.2/bin/cuobjdump --extract-ptx all /tmp/bpftime-fatbin-work.uZTXaK/temp.fatbin
+Extracting PTX file and ptxas options    1: temp.1.sm_87.ptx -arch=sm_87 
+Extracting PTX file and ptxas options    2: temp.2.sm_87.ptx -arch=sm_87 
+[2026-12-03 10:24:32][info][1482012] Got 2 PTX files
+[2026-12-03 10:24:32][info][1482087] Patching PTX: temp.1.sm_87.ptx
+[2026-12-03 10:24:32][info][1482088] Patching PTX: temp.2.sm_87.ptx
+[2026-12-03 10:24:32][info][1482088] Patching request 6eacf77e0bca797fa9b7f8165154bbc73cc2d0583eb9555a7337c407c7d64d82 found in cache
+[2026-12-03 10:24:32][info][1482088] Patching request 6eacf77e0bca797fa9b7f8165154bbc73cc2d0583eb9555a7337c407c7d64d82 found in cache
+[2026-12-03 10:24:32][info][1482087] Patching request e76bf20b58066a41ac0675c67051728d0cd5fb4079fb5fd1b38ff82e84b4bcd5 not found in cache, patching..
+[2026-12-03 10:24:32][info][1482087] Patching request e76bf20b58066a41ac0675c67051728d0cd5fb4079fb5fd1b38ff82e84b4bcd5 found in cache
+[2026-12-03 10:24:32][info][1482012] Temporary fatbin written to /tmp/bpftime-fatbin-work.Wqsgq8/temp.fatbin
+[2026-12-03 10:24:32][info][1482012] Extracting PTX in the fatbin...
+[2026-12-03 10:24:32][info][1482012] Calling cuobjdump: /usr/local/cuda-13.2/bin/cuobjdump --extract-ptx all /tmp/bpftime-fatbin-work.Wqsgq8/temp.fatbin
+Extracting PTX file and ptxas options    1: temp.1.sm_87.ptx -arch=sm_87 
+[2026-12-03 10:24:32][info][1482012] Got 1 PTX files
+[2026-12-03 10:24:32][info][1482095] Patching PTX: temp.1.sm_87.ptx
+[2026-12-03 10:24:32][info][1482095] Patching request ad2173ae5100863f67d4bc0ef304380654c9677d9b99cb3f2dba482512284d0c not found in cache, patching..
+[2026-12-03 10:24:32.613] [info] [core.cpp:351] [ptxpass] kprobe_entry: matched=1, in=140828, out=141825
+[2026-12-03 10:24:32][info][1482095] Patching request 19c39a1f9505dad9ad642ac8361decac254e4d3549f3790faf5f0be07b283960 not found in cache, patching..
+[2026-12-03 10:24:32.721] [info] [core.cpp:351] [ptxpass] kretprobe: matched=1, in=141825, out=142828
+[2026-12-03 10:24:32][info][1482012] Compiling PTXs with sm_arch sm_87
+[2026-12-03 10:24:32][info][1482012] Compiler version: 13.2
+[2026-12-03 10:24:32][info][1482101] Start compiling patched.temp.1.sm_87.ptx, not found in cache
+[2026-12-03 10:24:33][info][1482101] Compile of patched.temp.1.sm_87.ptx done
+[2026-12-03 10:24:33][info][1482012] nv_attach_impl: loaded the patched image of the fatbin at 0xffff7d55cc00 (150936 bytes; probes on _ZN5faiss3gpu18ivfInterleavedScanINS0_10CodecFloatENS0_10L2DistanceELi64ELi32ELi2EEEvNS0_6TensorIfLi2ELb1ElNS0_6traits16DefaultPtrTraitsEEENS4_IfLi3ELb1ElS6_EENS4_IlLi2ELb1ElS6_EEPPvSB_NS0_14IndicesOptionsEPlT_T0_iS8_NS4_IlLi3ELb1ElS6_EEbb, _ZN5faiss3gpu18ivfInterleavedScanINS0_10CodecFloatENS0_10L2DistanceELi64ELi32ELi2EEEvNS0_6TensorIfLi2ELb1ElNS0_6traits16DefaultPtrTraitsEEENS4_IfLi3ELb1ElS6_EENS4_IlLi2ELb1ElS6_EEPPvSB_NS0_14IndicesOptionsEPlT_T0_iS8_NS4_IlLi3ELb1ElS6_EEbb)
+[2026-12-03 10:24:33][info][1482012] Temporary fatbin written to /tmp/bpftime-fatbin-work.XJTfGP/temp.fatbin
+[2026-12-03 10:24:33][info][1482012] Extracting PTX in the fatbin...
+[2026-12-03 10:24:33][info][1482012] Calling cuobjdump: /usr/local/cuda-13.2/bin/cuobjdump --extract-ptx all /tmp/bpftime-fatbin-work.XJTfGP/temp.fatbin
+Extracting PTX file and ptxas options    1: temp.1.sm_87.ptx -arch=sm_87 
+[2026-12-03 10:24:33][info][1482012] Got 1 PTX files
+[2026-12-03 10:24:33][info][1482111] Patching PTX: temp.1.sm_87.ptx
+[2026-12-03 10:24:33][info][1482111] Patching request 528b8c3486171cda9e5586776f1ade4da31dce16cbee76f410733e4ba6352dfe not found in cache, patching..
+[2026-12-03 10:24:34][info][1482111] Patching request 528b8c3486171cda9e5586776f1ade4da31dce16cbee76f410733e4ba6352dfe found in cache
+MB-PHASE warm-up done
+MB-PHASE region done
+MB-METRIC ms=1038.522949 qps=24650.394119
+checksum 235348.297881
+[2026-12-03 10:24:35][info][1482012] Detaching..
+[2026-12-03 10:24:35][info][1482012] nv_attach_impl: detached id 1
+[2026-12-03 10:24:35][info][1482012] nv_attach_impl: last entry detached; disabling CUDA launch replacement
+[2026-12-03 10:24:35][info][1482012] nv_attach_impl: probes switched off in 1 of 1 patched module(s)
+[2026-12-03 10:24:35][info][1482016] Exiting CUDA watcher thread

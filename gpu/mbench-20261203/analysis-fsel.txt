@@ -1,0 +1,47 @@
+passes ['s1', 's2']
+
+== invalid samples
+
+== cell fsel (probed kernel 31.8% of the region)
+  median ms (valid samples, min-max) per pass:
+    base               988.04 (5, 986.09-988.26) |     985.15 (5, 984.74-986.03)
+    empty              988.48 (5, 988.21-988.95) |     986.44 (5, 985.55-993.40)
+    empty-aa           987.51 (5, 986.58-988.39) |     986.05 (5, 983.89-994.39)
+    empty2             987.48 (5, 987.06-991.69) |     985.42 (5, 982.92-993.69)
+    mo1530             988.66 (5, 987.97-989.59) |     986.06 (5, 983.98-987.56)
+    mo1531             988.03 (5, 986.90-989.76) |     986.16 (5, 985.97-994.07)
+    mo1532            1023.64 (5, 1023.23-1024.12) |    1020.04 (5, 1017.93-1020.40)
+    mo1533             988.08 (5, 984.30-989.32) |     986.55 (5, 984.64-993.48)
+    mo1534             989.04 (5, 988.59-990.00) |     987.03 (5, 986.36-993.97)
+    mo1534-absent      989.10 (5, 988.71-989.51) |     987.95 (5, 984.53-992.94)
+  resolution per pass (max of A/A, empty max-min, pass shift 0.21%): 0.21% | 0.79%
+  drop in %% of the item's time (per pass), [divided by the kernel share]:
+    empty                              vs base            0.04% /   0.13%  [  0.14% /   0.41%]  within resolution
+    empty2                             vs base           -0.06% /   0.03%  [ -0.18% /   0.08%]  signs differ  within resolution
+    线程本地 map(1530)                     vs empty2          0.12% /   0.07%  [  0.38% /   0.21%]  within resolution
+    求和数组(1531)                         vs empty          -0.04% /  -0.03%  [ -0.14% /  -0.09%]  within resolution
+    每线程数组(1532)                        vs empty           3.44% /   3.29%  [ 10.80% /  10.36%]
+    设备哈希表(1533)                        vs empty          -0.04% /   0.01%  [ -0.13% /   0.04%]  signs differ  within resolution
+    记录流(1534), a consumer              vs empty           0.06% /   0.06%  [  0.18% /   0.19%]  within resolution
+    记录流(1534), no consumer             vs empty           0.06% /   0.15%  [  0.20% /   0.48%]  within resolution
+    1534 delivery (consumer vs none)   vs mo1534-absent  -0.01% /  -0.09%  [ -0.02% /  -0.29%]  within resolution
+    1534 mo1534 s1 #1: attempts 4456448 kept 262144 (5.8824%) records 262144 deliveries 365 held 0 syncs_covered 38 batches 8 t=989.730957
+    1534 mo1534 s1 #2: attempts 4456448 kept 294912 (6.6176%) records 294912 deliveries 367 held 0 syncs_covered 38 batches 9 t=989.996094
+    1534 mo1534 s1 #3: attempts 4456448 kept 262144 (5.8824%) records 262144 deliveries 365 held 0 syncs_covered 38 batches 8 t=989.039795
+    1534 mo1534 s1 #4: attempts 4456448 kept 294912 (6.6176%) records 294912 deliveries 366 held 0 syncs_covered 38 batches 9 t=988.587891
+    1534 mo1534 s1 #5: attempts 4456448 kept 294912 (6.6176%) records 294912 deliveries 365 held 0 syncs_covered 38 batches 9 t=988.798096
+    1534 mo1534 s2 #1: attempts 4456448 kept 262144 (5.8824%) records 262144 deliveries 364 held 0 syncs_covered 38 batches 8 t=993.974854
+    1534 mo1534 s2 #2: attempts 4456448 kept 262144 (5.8824%) records 262144 deliveries 363 held 0 syncs_covered 38 batches 8 t=986.363037
+    1534 mo1534 s2 #3: attempts 4456448 kept 262144 (5.8824%) records 262144 deliveries 363 held 0 syncs_covered 38 batches 8 t=987.027832
+    1534 mo1534 s2 #4: attempts 4456448 kept 262144 (5.8824%) records 262144 deliveries 363 held 0 syncs_covered 38 batches 8 t=991.314941
+    1534 mo1534 s2 #5: attempts 4456448 kept 262144 (5.8824%) records 262144 deliveries 365 held 0 syncs_covered 38 batches 8 t=986.454102
+    1534 mo1534-absent s1 #1: attempts 4456448 kept 98304 (2.2059%) records 65536 deliveries 363 held 6 syncs_covered 38 batches 2 t=989.098145
+    1534 mo1534-absent s1 #2: attempts 4456448 kept 98304 (2.2059%) records 65536 deliveries 363 held 6 syncs_covered 38 batches 2 t=988.844971
+    1534 mo1534-absent s1 #3: attempts 4456448 kept 98304 (2.2059%) records 65536 deliveries 365 held 7 syncs_covered 38 batches 2 t=989.118896
+    1534 mo1534-absent s1 #4: attempts 4456448 kept 98304 (2.2059%) records 65536 deliveries 362 held 6 syncs_covered 38 batches 2 t=988.712158
+    1534 mo1534-absent s1 #5: attempts 4456448 kept 98304 (2.2059%) records 65536 deliveries 365 held 6 syncs_covered 38 batches 2 t=989.508057
+    1534 mo1534-absent s2 #1: attempts 4456448 kept 78021 (1.7507%) records 65536 deliveries 362 held 12 syncs_covered 38 batches 3 t=984.525146
+    1534 mo1534-absent s2 #2: attempts 4456448 kept 98304 (2.2059%) records 65536 deliveries 363 held 6 syncs_covered 38 batches 2 t=992.937988
+    1534 mo1534-absent s2 #3: attempts 4456448 kept 98304 (2.2059%) records 65536 deliveries 367 held 10 syncs_covered 38 batches 2 t=987.952881
+    1534 mo1534-absent s2 #4: attempts 4456448 kept 98304 (2.2059%) records 65536 deliveries 363 held 6 syncs_covered 38 batches 2 t=986.305176
+    1534 mo1534-absent s2 #5: attempts 4456448 kept 98304 (2.2059%) records 65536 deliveries 367 held 9 syncs_covered 38 batches 2 t=989.461914

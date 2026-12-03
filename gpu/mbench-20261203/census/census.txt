@@ -1,0 +1,65 @@
+=== hot1024 (Region-ms: 1713.391113)
+  100.0%  total    1709.2 ms  n=   500  calculate_temp(int, float *, float *, float *, int, int, int, int, float, float, float, float, float, float)
+  api     68.0 ms n=     3 cudaMalloc
+  api      0.8 ms n=     3 cudaFree
+=== srad2048 (Region-ms: 1258.884033)
+   64.1%  total     480.0 ms  n=   100  srad_cuda_1(float *, float *, float *, float *, float *, float *, int, int, float)
+   35.9%  total     269.1 ms  n=   100  srad_cuda_2(float *, float *, float *, float *, float *, float *, int, int, float, float)
+  api     67.6 ms n=     6 cudaMalloc
+  api      3.2 ms n=     6 cudaFree
+=== lud2048 (Time consumed(ms): 54.906000)
+   84.9%  total      40.1 ms  n=   127  lud_internal(float *, int, int)
+    9.6%  total       4.6 ms  n=   127  lud_perimeter(float *, int, int)
+    5.5%  total       2.6 ms  n=   128  lud_diagonal(float *, int, int)
+  api     65.5 ms n=     1 cudaMalloc
+  api      0.7 ms n=     1 cudaFree
+=== fflat4 (MB-METRIC ms=978.833984 qps=16738.282754)
+   69.0%  total     750.5 ms  n=    68  ampere_sgemm_128x64_tn
+   30.4%  total     330.7 ms  n=    68  void faiss::gpu::l2SelectMinK<int, float, (int)32, (int)2, (int)128>(faiss::gpu::Tensor<T2, (int)2, (bool)1, l
+    0.3%  total       3.6 ms  n=    34  void faiss::gpu::blockSelectPair<float, long, (bool)0, (int)32, (int)2, (int)128>(faiss::gpu::Tensor<T1, (int)
+    0.1%  total       1.6 ms  n=    68  void faiss::gpu::sumAlongRows<float, (bool)1>(faiss::gpu::Tensor<T1, (int)1, (bool)1, long, faiss::gpu::traits
+    0.1%  total       1.4 ms  n=    18  void faiss::gpu::l2NormRowMajor<float, float4, (int)8, (bool)1>(faiss::gpu::Tensor<T2, (int)2, (bool)1, long, 
+  api    143.7 ms n=     7 cudaFree
+  api    143.5 ms n=     6 cudaMalloc
+=== fivf2 (MB-METRIC ms=1042.656982 qps=24552.657712)
+   71.6%  total    1040.8 ms  n=    26  void faiss::gpu::ivfInterleavedScan<faiss::gpu::CodecFloat, faiss::gpu::L2Distance, (int)64, (int)32, (int)2>(
+   16.9%  total     245.4 ms  n=  1723  ampere_sgemm_128x64_tn
+    6.5%  total      94.2 ms  n=  1671  void faiss::gpu::l2SelectMin1<float, (int)8, (int)256>(faiss::gpu::Tensor<T1, (int)2, (bool)1, long, faiss::gp
+    1.8%  total      25.9 ms  n=  1723  void faiss::gpu::sumAlongRows<float, (bool)1>(faiss::gpu::Tensor<T1, (int)1, (bool)1, long, faiss::gpu::traits
+    1.1%  total      15.8 ms  n=    52  void faiss::gpu::l2SelectMinK<int, float, (int)32, (int)2, (int)128>(faiss::gpu::Tensor<T2, (int)2, (bool)1, l
+  api     39.7 ms n=  2077 cudaMalloc
+  api     31.5 ms n=  2078 cudaFree
+=== csg (MB-METRIC ms=1049.343018 tflops=1.473482)
+   99.6%  total    1060.7 ms  n=    91  void cutlass::Kernel<cutlass::gemm::kernel::Gemm<cutlass::gemm::threadblock::MmaPipelined<cutlass::gemm::GemmS
+    0.3%  total       2.9 ms  n=     2  void cutlass::reference::device::kernel::TensorForEach<cutlass::reference::device::detail::TensorFillRandomUni
+    0.1%  total       1.3 ms  n=     1  void cutlass::reference::device::kernel::TensorForEach<cutlass::reference::device::detail::TensorFillDiagonalF
+  api     62.5 ms n=     3 cudaMalloc
+  api      1.6 ms n=     3 cudaFree
+=== chg (MB-METRIC ms=997.033936 tflops=11.027826)
+   98.5%  total    1008.9 ms  n=    81  void cutlass::Kernel<cutlass::gemm::kernel::Gemm<cutlass::gemm::threadblock::MmaMultistage<cutlass::gemm::Gemm
+    1.0%  total      10.5 ms  n=     2  void cutlass::reference::device::kernel::TensorForEach<cutlass::reference::device::detail::TensorFillRandomUni
+    0.5%  total       5.1 ms  n=     1  void cutlass::reference::device::kernel::TensorForEach<cutlass::reference::device::detail::TensorFillDiagonalF
+  api     65.5 ms n=     3 cudaMalloc
+  api      2.9 ms n=     3 cudaFree
+=== chc (MB-METRIC ms=956.582031 tflops=13.922229)
+   99.4%  total     955.6 ms  n=   901  void cutlass::Kernel<cutlass::conv::kernel::ImplicitGemmConvolution<cutlass::conv::threadblock::ImplicitGemmMu
+    0.4%  total       3.5 ms  n=     2  void cutlass::reference::device::kernel::TensorForEach<cutlass::reference::device::detail::TensorFillRandomUni
+    0.2%  total       2.1 ms  n=     1  void cutlass::reference::device::kernel::TensorForEach<cutlass::reference::device::detail::TensorFillDiagonalF
+  api     62.4 ms n=     3 cudaMalloc
+  api      1.0 ms n=     3 cudaFree
+=== fflat2 (MB-METRIC ms=959.421875 qps=6403.856489)
+   68.7%  total     313.4 ms  n=    28  ampere_sgemm_128x64_tn
+   30.5%  total     139.2 ms  n=    28  void faiss::gpu::l2SelectMinK<int, float, (int)32, (int)2, (int)128>(faiss::gpu::Tensor<T2, (int)2, (bool)1, l
+    0.3%  total       1.5 ms  n=    14  void faiss::gpu::blockSelectPair<float, long, (bool)0, (int)32, (int)2, (int)128>(faiss::gpu::Tensor<T1, (int)
+    0.3%  total       1.2 ms  n=     8  void faiss::gpu::l2NormRowMajor<float, float4, (int)8, (bool)1>(faiss::gpu::Tensor<T2, (int)2, (bool)1, long, 
+    0.2%  total       0.7 ms  n=    28  void faiss::gpu::sumAlongRows<float, (bool)1>(faiss::gpu::Tensor<T1, (int)1, (bool)1, long, faiss::gpu::traits
+  api    797.5 ms n=    21 cudaFree
+  api    409.6 ms n=    20 cudaMalloc
+=== fflat3 (MB-METRIC ms=1703.901123 qps=3605.843037)
+   68.9%  total     315.8 ms  n=    28  ampere_sgemm_128x64_tn
+   30.3%  total     138.9 ms  n=    28  void faiss::gpu::l2SelectMinK<int, float, (int)32, (int)2, (int)128>(faiss::gpu::Tensor<T2, (int)2, (bool)1, l
+    0.3%  total       1.5 ms  n=    14  void faiss::gpu::blockSelectPair<float, long, (bool)0, (int)32, (int)2, (int)128>(faiss::gpu::Tensor<T1, (int)
+    0.3%  total       1.3 ms  n=     8  void faiss::gpu::l2NormRowMajor<float, float4, (int)8, (bool)1>(faiss::gpu::Tensor<T2, (int)2, (bool)1, long, 
+    0.1%  total       0.7 ms  n=    28  void faiss::gpu::sumAlongRows<float, (bool)1>(faiss::gpu::Tensor<T1, (int)1, (bool)1, long, faiss::gpu::traits
+  api   1310.2 ms n=    21 cudaFree
+  api    764.6 ms n=    20 cudaMalloc

@@ -1,0 +1,67 @@
+[2026-12-03 02:08:10][info][1157715] Setting BPFTIME_SHM_MEMORY_MB to: 1024
+[2026-12-03 02:08:11][info][1157715] Registered shared memory with CUDA: addr=0xffff3ce70000 size=1073741824
+[2026-12-03 02:08:11][info][1157715] Global shm constructed. shm_open_type 1 for bpftime_gpu_mb-s1-20261203-015618-hot-mo1532-2
+[2026-12-03 02:08:11][info][1157715] Global shm initialized
+[2026-12-03 02:08:11][info][1157715] bpf_attach_ctx constructed
+[2026-12-03 02:08:11][info][1157715] Initializing CUDA shared memory
+[2026-12-03 02:08:11][info][1157715] CommSharedMem host 0xffff3cf6cab8 mapped to device 0x1022c0ab8
+[2026-12-03 02:08:11][info][1157715] CUDA context created
+[2026-12-03 02:08:11][info][1157715] Register attach-impl defined helper bpf_get_func_arg, index 183
+[2026-12-03 02:08:11][info][1157715] Register attach-impl defined helper bpf_get_func_ret_id, index 184
+[2026-12-03 02:08:11][info][1157715] Register attach-impl defined helper bpf_get_retval, index 186
+[2026-12-03 02:08:11][info][1157715] Starting nv_attach_impl
+[2026-12-03 02:08:11][info][1157715] nv_attach_impl: patching fatbins as cudart loads them
+[2026-12-03 02:08:11][info][1157715] Parsing bundled libraries: /home/jetson/src/bpftime-proto-70f7/build-cuda/attach/nv_attach_impl/pass/ptxpass_kprobe_entry/libptxpass_kprobe_entry.so:/home/jetson/src/bpftime-proto-70f7/build-cuda/attach/nv_attach_impl/pass/ptxpass_kretprobe/libptxpass_kretprobe.so:/home/jetson/src/bpftime-proto-70f7/build-cuda/attach/nv_attach_impl/pass/ptxpass_kprobe_memcapture/libptxpass_kprobe_memcapture.so
+[2026-12-03 02:08:11][info][1157715] Found path: /home/jetson/src/bpftime-proto-70f7/build-cuda/attach/nv_attach_impl/pass/ptxpass_kprobe_entry/libptxpass_kprobe_entry.so, executing..
+[2026-12-03 02:08:11][info][1157715] Retrived config of /home/jetson/src/bpftime-proto-70f7/build-cuda/attach/nv_attach_impl/pass/ptxpass_kprobe_entry/libptxpass_kprobe_entry.so
+[2026-12-03 02:08:11][info][1157715] Found path: /home/jetson/src/bpftime-proto-70f7/build-cuda/attach/nv_attach_impl/pass/ptxpass_kretprobe/libptxpass_kretprobe.so, executing..
+[2026-12-03 02:08:11][info][1157715] Retrived config of /home/jetson/src/bpftime-proto-70f7/build-cuda/attach/nv_attach_impl/pass/ptxpass_kretprobe/libptxpass_kretprobe.so
+[2026-12-03 02:08:11][info][1157715] Found path: /home/jetson/src/bpftime-proto-70f7/build-cuda/attach/nv_attach_impl/pass/ptxpass_kprobe_memcapture/libptxpass_kprobe_memcapture.so, executing..
+[2026-12-03 02:08:11][info][1157715] Retrived config of /home/jetson/src/bpftime-proto-70f7/build-cuda/attach/nv_attach_impl/pass/ptxpass_kprobe_memcapture/libptxpass_kprobe_memcapture.so
+[2026-12-03 02:08:11][info][1157715] Initializing agent..
+[2026-12-03 02:08:11][info][1157715] bpftime: shm epoch_seq = 2
+[2026-12-03 02:08:11][info][1157715] Instantiating bpf link 16 and the corresponding program cuda__out_kx is cuda program
+[2026-12-03 02:08:11][info][1157715] Skipping nv attach handler 16 since we are not handling nv handles
+[2026-12-03 02:08:11][info][1157715] Instantiating bpf link 16 and the corresponding program cuda__out_kx is cuda program
+[2026-12-03 02:08:11][info][1157715] Handling link to CUDA program: 16, recording it..
+[2026-12-03 02:08:11][info][1157715] Loaded 13 instructions (original) for cuda ebpf program
+[2026-12-03 02:08:11][info][1157715] GPU device array map (1532): 15147008 bytes of device memory at 19f032000, 1 shards
+[2026-12-03 02:08:11][info][1157715] Copying map fd 4 to device, key size=4, value size=8, max ent=1, map_type = 1532, gpu_buffer = 19f032000
+[2026-12-03 02:08:11][info][1157715] Cached shared_mem_ptr at 1022c0ab8
+[2026-12-03 02:08:11][info][1157715] Recorded pass /home/jetson/src/bpftime-proto-70f7/build-cuda/attach/nv_attach_impl/pass/ptxpass_kretprobe/libptxpass_kretprobe.so for func _Z14calculate_tempiPfS_S_iiiiffffff
+[2026-12-03 02:08:11][info][1157715] nv_attach_impl: _Z14calculate_tempiPfS_S_iiiiffffff will be patched when cudart loads its module
+[2026-12-03 02:08:11][info][1157715] agent ipc: listening (abstract) for pid 1157715
+[2026-12-03 02:08:11][info][1157715] Attach successfully
+[2026-12-03 02:08:11][info][1157722] GPU map delivery 1: 0 us (launch 0, wait 0, copy 0), 0 application syncs covered
+[2026-12-03 02:08:12][info][1157715] Temporary fatbin written to /tmp/bpftime-fatbin-work.J5wr8m/temp.fatbin
+[2026-12-03 02:08:12][info][1157715] Extracting PTX in the fatbin...
+[2026-12-03 02:08:12][info][1157715] Calling cuobjdump: /usr/local/cuda-13.2/bin/cuobjdump --extract-ptx all /tmp/bpftime-fatbin-work.J5wr8m/temp.fatbin
+Extracting PTX file and ptxas options    1: temp.1.sm_87.ptx -arch=sm_87 
+[2026-12-03 02:08:12][info][1157715] Got 1 PTX files
+[2026-12-03 02:08:12][info][1157727] Patching PTX: temp.1.sm_87.ptx
+[2026-12-03 02:08:12][info][1157727] Patching request 6248a48d7d1d347fbea9c4693ba2963e4cf04dafd7d512e699ddb9d9ed1faf8e not found in cache, patching..
+[2026-12-03 02:08:12.357] [info] [core.cpp:351] [ptxpass] kretprobe: matched=1, in=6282, out=7780
+[2026-12-03 02:08:12][info][1157727] Thread-local maps in temp.1.sm_87.ptx: 0 bytes per thread, 0 kernels, 0 probe calls, 0 probe functions given the area's address (0 lookups made direct, 0 helper calls given the area), 1 other probe functions, by value among them (1 helper calls given 0), 0 generic atomics guarded; sum maps: 0 lookups inline, 0 atomics on their values made global; 0 lookup keys forwarded
+[2026-12-03 02:08:12][info][1157727] Thread-local area by value in temp.1.sm_87.ptx: 0 kernels (0 probe functions take it), 0 lookups made constant, 0 accesses made register moves; 0 kernels whose probes never reach it (0 probe functions, no area); 0 kernels kept the area in memory
+[2026-12-03 02:08:12][info][1157715] Compiling PTXs with sm_arch sm_87
+[2026-12-03 02:08:12][info][1157715] Compiler version: 13.2
+[2026-12-03 02:08:12][info][1157733] Start compiling patched.temp.1.sm_87.ptx, not found in cache
+[2026-12-03 02:08:12][info][1157733] Compile of patched.temp.1.sm_87.ptx done
+[2026-12-03 02:08:12][info][1157715] nv_attach_impl: loaded the patched image of the fatbin at 0xaaaadd4efe00 (63896 bytes; probes on _Z14calculate_tempiPfS_S_iiiiffffff)
+[2026-12-03 02:08:14][info][1157722] GPU map delivery 2: 1699416 us (launch 1690067, wait 1071, copy 8272), 0 application syncs covered
+[2026-12-03 02:08:14][info][1157715] Detaching..
+[2026-12-03 02:08:14][info][1157715] nv_attach_impl: last entry detached; disabling CUDA launch replacement
+[2026-12-03 02:08:14][info][1157715] nv_attach_impl: probes switched off in 1 of 1 patched module(s)
+[2026-12-03 02:08:14][info][1157715] GPU map delivery 3 (exit): 3446 us (launch 51, wait 738, copy 2653), 0 application syncs covered
+[2026-12-03 02:08:14][info][1157715] GPU map delivery: exit delivery of 1 maps; 3 deliveries in all, 1702863 us of snapshots, 905 us of set-up, 0 waits given up, 0 application syncs
+[2026-12-03 02:08:14][info][1157715] GPU map delivery: map (1893376 words, 1 shards): 2 deliveries, 1702858 us in all, longest 1699413 us, syncs covered 0
+[2026-12-03 02:08:14][info][1157721] Exiting CUDA watcher thread
+WG size of kernel = 16 X 16
+pyramidHeight: 2
+gridSize: [1024, 1024]
+border:[2, 2]
+blockGrid:[86, 86]
+targetBlock:[12, 12]
+Start computing the transient temperature
+Ending simulation
+Region-ms: 1740.205078

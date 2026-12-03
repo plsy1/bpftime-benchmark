@@ -1,0 +1,51 @@
+--- /home/jetson/src/workloads/gpu-rodinia/cuda/srad/srad_v2/srad.cu	2026-12-03 01:36:17.219356422 +0900
++++ /home/jetson/src/bpftime-gpu-work/proto/mbench/rodinia-timed/srad/srad.cu	2026-12-03 01:45:58.850152982 +0900
+@@ -3,6 +3,8 @@
+ #include <stdio.h>
+ #include <string.h>
+ #include <math.h>
++#include <sys/time.h>
++static double mb_now(){struct timeval t;gettimeofday(&t,0);return t.tv_sec*1e3+t.tv_usec/1e3;}
+ #include "srad.h"
+ 
+ // includes, project
+@@ -146,6 +148,7 @@
+      	J[k] = (float)exp(I[k]) ;
+     }
+ 	printf("Start the SRAD main loop\n");
++	double mb_t0 = mb_now();
+  for (iter=0; iter< niter; iter++){     
+ 		sum=0; sum2=0;
+         for (int i=r1; i<=r2; i++) {
+@@ -238,6 +241,7 @@
+ }
+ 
+     cudaThreadSynchronize();
++    printf("Region-ms: %f\n", mb_now() - mb_t0);
+ 
+ #ifdef OUTPUT
+     //Printing output	
+--- /home/jetson/src/workloads/gpu-rodinia/cuda/hotspot/hotspot.cu	2026-12-03 01:36:16.963351264 +0900
++++ /home/jetson/src/bpftime-gpu-work/proto/mbench/rodinia-timed/hotspot/hotspot.cu	2026-12-03 01:45:58.850152982 +0900
+@@ -2,6 +2,8 @@
+ #include <stdlib.h>
+ #include <time.h>
+ #include <assert.h>
++#include <sys/time.h>
++static double mb_now(){struct timeval t;gettimeofday(&t,0);return t.tv_sec*1e3+t.tv_usec/1e3;}
+ 
+ #ifdef RD_WG_SIZE_0_0                                                            
+         #define BLOCK_SIZE RD_WG_SIZE_0_0                                        
+@@ -325,10 +327,12 @@
+     cudaMalloc((void**)&MatrixPower, sizeof(float)*size);
+     cudaMemcpy(MatrixPower, FilesavingPower, sizeof(float)*size, cudaMemcpyHostToDevice);
+     printf("Start computing the transient temperature\n");
++    double mb_t0 = mb_now();
+     int ret = compute_tran_temp(MatrixPower,MatrixTemp,grid_cols,grid_rows, \
+ 	 total_iterations,pyramid_height, blockCols, blockRows, borderCols, borderRows);
+ 	printf("Ending simulation\n");
+     cudaMemcpy(MatrixOut, MatrixTemp[ret], sizeof(float)*size, cudaMemcpyDeviceToHost);
++    printf("Region-ms: %f\n", mb_now() - mb_t0);
+ 
+     writeoutput(MatrixOut,grid_rows, grid_cols, ofile);
+ 

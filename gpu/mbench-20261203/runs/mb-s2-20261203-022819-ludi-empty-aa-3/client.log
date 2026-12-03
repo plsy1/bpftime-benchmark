@@ -1,0 +1,60 @@
+[2026-12-03 02:32:02][info][1173909] Setting BPFTIME_SHM_MEMORY_MB to: 1024
+[2026-12-03 02:32:02][info][1173909] Registered shared memory with CUDA: addr=0xffff72300000 size=1073741824
+[2026-12-03 02:32:02][info][1173909] Global shm constructed. shm_open_type 1 for bpftime_gpu_mb-s2-20261203-022819-ludi-empty-aa-3
+[2026-12-03 02:32:02][info][1173909] Global shm initialized
+[2026-12-03 02:32:02][info][1173909] bpf_attach_ctx constructed
+[2026-12-03 02:32:02][info][1173909] Initializing CUDA shared memory
+[2026-12-03 02:32:02][info][1173909] CommSharedMem host 0xffff723fcab8 mapped to device 0x1022c0ab8
+[2026-12-03 02:32:02][info][1173909] CUDA context created
+[2026-12-03 02:32:02][info][1173909] Register attach-impl defined helper bpf_get_func_arg, index 183
+[2026-12-03 02:32:02][info][1173909] Register attach-impl defined helper bpf_get_func_ret_id, index 184
+[2026-12-03 02:32:02][info][1173909] Register attach-impl defined helper bpf_get_retval, index 186
+[2026-12-03 02:32:02][info][1173909] Starting nv_attach_impl
+[2026-12-03 02:32:02][info][1173909] nv_attach_impl: patching fatbins as cudart loads them
+[2026-12-03 02:32:02][info][1173909] Parsing bundled libraries: /home/jetson/src/bpftime-proto-70f7/build-cuda/attach/nv_attach_impl/pass/ptxpass_kprobe_entry/libptxpass_kprobe_entry.so:/home/jetson/src/bpftime-proto-70f7/build-cuda/attach/nv_attach_impl/pass/ptxpass_kretprobe/libptxpass_kretprobe.so:/home/jetson/src/bpftime-proto-70f7/build-cuda/attach/nv_attach_impl/pass/ptxpass_kprobe_memcapture/libptxpass_kprobe_memcapture.so
+[2026-12-03 02:32:02][info][1173909] Found path: /home/jetson/src/bpftime-proto-70f7/build-cuda/attach/nv_attach_impl/pass/ptxpass_kprobe_entry/libptxpass_kprobe_entry.so, executing..
+[2026-12-03 02:32:02][info][1173909] Retrived config of /home/jetson/src/bpftime-proto-70f7/build-cuda/attach/nv_attach_impl/pass/ptxpass_kprobe_entry/libptxpass_kprobe_entry.so
+[2026-12-03 02:32:02][info][1173909] Found path: /home/jetson/src/bpftime-proto-70f7/build-cuda/attach/nv_attach_impl/pass/ptxpass_kretprobe/libptxpass_kretprobe.so, executing..
+[2026-12-03 02:32:02][info][1173909] Retrived config of /home/jetson/src/bpftime-proto-70f7/build-cuda/attach/nv_attach_impl/pass/ptxpass_kretprobe/libptxpass_kretprobe.so
+[2026-12-03 02:32:02][info][1173909] Found path: /home/jetson/src/bpftime-proto-70f7/build-cuda/attach/nv_attach_impl/pass/ptxpass_kprobe_memcapture/libptxpass_kprobe_memcapture.so, executing..
+[2026-12-03 02:32:02][info][1173909] Retrived config of /home/jetson/src/bpftime-proto-70f7/build-cuda/attach/nv_attach_impl/pass/ptxpass_kprobe_memcapture/libptxpass_kprobe_memcapture.so
+[2026-12-03 02:32:02][info][1173909] Initializing agent..
+[2026-12-03 02:32:02][info][1173909] bpftime: shm epoch_seq = 2
+[2026-12-03 02:32:02][info][1173909] Instantiating bpf link 15 and the corresponding program cuda__out_kx is cuda program
+[2026-12-03 02:32:02][info][1173909] Skipping nv attach handler 15 since we are not handling nv handles
+[2026-12-03 02:32:02][info][1173909] Instantiating bpf link 15 and the corresponding program cuda__out_kx is cuda program
+[2026-12-03 02:32:02][info][1173909] Handling link to CUDA program: 15, recording it..
+[2026-12-03 02:32:02][info][1173909] Loaded 2 instructions (original) for cuda ebpf program
+[2026-12-03 02:32:02][info][1173909] Cached shared_mem_ptr at 1022c0ab8
+[2026-12-03 02:32:02][info][1173909] Recorded pass /home/jetson/src/bpftime-proto-70f7/build-cuda/attach/nv_attach_impl/pass/ptxpass_kretprobe/libptxpass_kretprobe.so for func _Z12lud_internalPfii
+[2026-12-03 02:32:02][info][1173909] nv_attach_impl: _Z12lud_internalPfii will be patched when cudart loads its module
+[2026-12-03 02:32:02][info][1173909] agent ipc: listening (abstract) for pid 1173909
+[2026-12-03 02:32:02][info][1173909] Attach successfully
+[2026-12-03 02:32:02][info][1173909] Temporary fatbin written to /tmp/bpftime-fatbin-work.5Qe9EM/temp.fatbin
+[2026-12-03 02:32:02][info][1173909] Extracting PTX in the fatbin...
+[2026-12-03 02:32:02][info][1173909] Calling cuobjdump: /usr/local/cuda-13.2/bin/cuobjdump --extract-ptx all /tmp/bpftime-fatbin-work.5Qe9EM/temp.fatbin
+Extracting PTX file and ptxas options    1: temp.1.sm_87.ptx -arch=sm_87 
+[2026-12-03 02:32:02][info][1173909] Got 1 PTX files
+[2026-12-03 02:32:02][info][1173926] Patching PTX: temp.1.sm_87.ptx
+[2026-12-03 02:32:02][info][1173926] Patching request ff530522bbc945c6aaefd386fba7ba2e505a7de57fdf832b20e178ef06ffe383 not found in cache, patching..
+[2026-12-03 02:32:02][info][1173909] Temporary fatbin written to /tmp/bpftime-fatbin-work.t8n7VI/temp.fatbin
+[2026-12-03 02:32:02][info][1173909] Extracting PTX in the fatbin...
+[2026-12-03 02:32:02][info][1173909] Calling cuobjdump: /usr/local/cuda-13.2/bin/cuobjdump --extract-ptx all /tmp/bpftime-fatbin-work.t8n7VI/temp.fatbin
+Extracting PTX file and ptxas options    1: temp.1.sm_87.ptx -arch=sm_87 
+[2026-12-03 02:32:02][info][1173909] Got 1 PTX files
+[2026-12-03 02:32:02][info][1173934] Patching PTX: temp.1.sm_87.ptx
+[2026-12-03 02:32:02][info][1173934] Patching request 42537fc24e8224914ed419beede50db07b8e7ea4e8568e0e0f168d6bce24bf0e not found in cache, patching..
+[2026-12-03 02:32:03.007] [info] [core.cpp:351] [ptxpass] kretprobe: matched=1, in=29454, out=29799
+[2026-12-03 02:32:03][info][1173909] Compiling PTXs with sm_arch sm_87
+[2026-12-03 02:32:03][info][1173909] Compiler version: 13.2
+[2026-12-03 02:32:03][info][1173935] Start compiling patched.temp.1.sm_87.ptx, not found in cache
+[2026-12-03 02:32:03][info][1173935] Compile of patched.temp.1.sm_87.ptx done
+[2026-12-03 02:32:03][info][1173909] nv_attach_impl: loaded the patched image of the fatbin at 0xaaaae0b60200 (74456 bytes; probes on _Z12lud_internalPfii)
+[2026-12-03 02:32:03][info][1173909] Detaching..
+[2026-12-03 02:32:03][info][1173909] nv_attach_impl: last entry detached; disabling CUDA launch replacement
+[2026-12-03 02:32:03][info][1173909] nv_attach_impl: probes switched off in 1 of 1 patched module(s)
+[2026-12-03 02:32:03][info][1173916] Exiting CUDA watcher thread
+WG size of kernel = 16 X 16
+Generate input matrix internally, size =2048
+Creating matrix internally size=2048
+Time consumed(ms): 52.943000
