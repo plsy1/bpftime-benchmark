@@ -671,6 +671,31 @@ After today's path was measured (11-28 – 11-29), a new map type for records, t
 - **Next** (user, 12-02): the five maps on more benchmarks, then one optimization plan (1532's
   index and inlining, 1534's inline refusal path and delivery capacity).
 
+## 12-03: the five maps on Rodinia, FAISS and CUTLASS
+
+The five maps as built (08ff7993f) by the same method on eight more kernels (results
+`gpu/mbench-20261203`; 900 timed processes, 800 read, rules written before every step): Rodinia hotspot,
+srad and lud, FAISS's flat k-selection and IVF scan, CUTLASS's SIMT sgemm, fp16 tensor-op GEMM
+and fp16 convolution.
+
+- Where a thread does much work per call (GEMM, convolution, stencil, IVF scan) all five cost
+  under 1%, most within resolution. Where it does little (lud_internal, 4.1 million brief
+  threads) the call dominates, in llama tg's order: 1532 35%, 1534 19.5%, 1533 16.6%, 1531
+  12.6%, 1530 11.2%. 1532 is the dearest in four of the cells with a cost and tied with 1530 on
+  the IVF scan; on FAISS's k-selection it is the only map above resolution (3.4%, 7.9 ns per
+  call, probably its delivery at syncs rather than the kernel; not settled).
+- The record stream delivered records during a run only in applications that synchronize (srad,
+  FAISS); with launches queued back to back (hotspot, lud, the three CUTLASS kernels) a run
+  delivered one buffer. Not settled why: on hotspot a 1531 snapshot also waited 1.6 s behind the
+  queue, but on CUTLASS 1531's snapshots completed 44-50 times while 1534 made 3 passes.
+- Found in bpftime (for the plan): patched modules keep the trampoline's PTX `.version 8.1`, so
+  CUTLASS's 9.2 PTX was refused and ran unpatched (measured through the override aid, the
+  version line changed); with eager loading the agent hands all 2,992 fatbins of libfaiss and
+  cuBLAS to cuobjdump, about 2 minutes per start and FAISS out of memory (FAISS ran lazily);
+  lazily still 68 s per start compiling the whole 5.4 MB module of one probed FAISS kernel. In the
+  workload: srad reads outside its arrays and faults once 1532's allocation moves the layout.
+- Next: one unified optimization plan from this and B7's table.
+
 ## Where it stands (11-18; the GPU map model 12-03)
 
 - uprobe map operations: all ten of the official benchmark at or below bpf on one thread
@@ -699,6 +724,8 @@ After today's path was measured (11-28 – 11-29), a new map type for records, t
 - GPU map model, 12-03: five map types built as prototypes on the dev base (thread-local
   area 1530, sum array 1531, device per-thread array 1532, device hash map 1533, record stream
   1534), each exact on llama.cpp; their costs in one table in `gpu/rec-e2e-20261203`.
+  On eight kernels of Rodinia, FAISS and CUTLASS (`gpu/mbench-20261203`): under 1% where threads
+  do much work, 11-35% on lud_internal; 1534 delivers only at application syncs.
 - Open: Gum's per-function usage counter under many threads; the agent's own load time (about
   9 ms); the CUDA late path (`bpftime attach` to a running GPU process; 5–9 µs per launch slower
   than official's); fixes not yet offered upstream.
