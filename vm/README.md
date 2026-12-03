@@ -469,3 +469,198 @@ export LLVM_JIT_DUMP_IR=1  # Dump LLVM IR
 # Run with debug symbols
 cmake -DCMAKE_BUILD_TYPE=Debug ..
 ```
+
+## Implementation notes (moved from CLAUDE.md)
+
+These sections were moved verbatim from the repository's `CLAUDE.md`, which keeps
+the rules they explain.
+
+### Ordinary Array JIT Specialization
+
+Array lookup specialization is automatic for eligible LLVM JIT programs; the
+`BPFTIME_ARRAY_JIT_INLINE` enable switch is obsolete and not read. Descriptor
+kind is per map (explicit even when a per-CPU allocation has one CPU), and LLVM
+selects individual constant-handle lookup sites. Mixed ordinary/per-CPU arrays,
+hash maps, updates and unrelated helpers may coexist. Unknown handles and
+non-array calls retain the exact original helper. Never bypass custom or
+diagnostic helpers. Programs with map-index, BTF-ID, function or other
+unsupported LDDW relocations, CUDA, MPK or indirect helper calls remain on the
+original path. Interpreter and AOT do not acquire JIT bindings; bound programs
+still reject signal use.
+
+Direct map-value LDDWs (libbpf global data: .rodata/.data/.bss/.kconfig) no
+longer disqualify a program, but only on the kernel's terms: the target is a
+single-element ordinary array and the offset lies inside its value. Each such
+map is bound and owned exactly like an inlined lookup target, and the loaded
+copy of the program replaces the LDDW with a plain 64-bit constant of the
+retained element-0 address plus offset; the stored instructions keep their
+relocations. A bound program must never resolve global data through
+`map_val(fd)`, eagerly or through lazy compilation. Any other direct value
+target (multi-element, per-CPU, hash, out-of-range offset) keeps the whole
+program on the original path. Global data alone, without an array lookup to
+specialize, does not create a binding.
+
+Generated addresses must be owned, not cached from a reusable FD. Program
+bindings share the existing implementation reference count and retain the
+exact local shared-memory mapping. Miss fallbacks must resolve the same pinned
+map as inlined hits. Handler mutation and reference acquisition use the named
+map-binding mutex. No mutex or reference increment belongs in the inlined hit
+path. Abrupt process termination can strand shared references until the shared
+segment is removed, as with the existing shared-reference machinery; do not
+claim crash-recovery or mix incompatible runtime versions in one segment.
+The private helper names `bpftime_bound_array_lookup_v1`,
+`bpftime_bound_percpu_array_lookup_v1` and `bpftime_bound_array_lookup_v2` are
+reserved for this standard-helper contract. Only for these may the JIT canonicalize a
+proven out-of-range lookup to FD -1, whose result is ENOENT/null without another
+FD-table or binding lookup. Custom helpers keep their original arguments.
+Management APIs still require their existing external serialization, and this
+feature does not add concurrent-detach/quiescence guarantees to attach backends.
+Fork children execute inherited bound programs (forking servers such as
+nginx attach in the master and run probes in workers). The atfork prepare
+handler takes one shared reference per live binding for the child before the
+fork, under a process-local lock that also serializes binding creation and
+release. The counter is shared, so the parent must not return them. The child
+owns its inherited copies and releases them normally. A failed fork, or a child
+that execs or _exits without destructors, strands those references, like
+abrupt termination; do not
+take the shared map-binding mutex in atfork handlers. Do not claim support for
+fork from a signal handler interrupting an active JIT invocation.
+
+Standard update/delete calls in bound programs must resolve the same owned
+array identity as lookup, including after FD reuse; other map kinds keep their
+original helper. Custom helper pointers are selected BEFORE compilation and
+never overridden by this optimization. Dynamic array bindings are retained
+for an invocation; this does not extend non-array map lifetime guarantees.
+
+The llvmbpf safety changes are parent-owned patches applied to a generated
+translation unit and descriptor header in the build directory, not an
+uncommitted submodule edit. All native VM consumers must use the same generated
+descriptor header; do not mix objects built with different definitions.
+Patch conflicts on upstream updates must fail configuration for explicit review.
+
+Use workloads that consume lookup values and check results when measuring JIT
+specialization. An unused lookup result can simplify after inlining; those
+timings must not replace or be compared directly with the historical C++ map
+operation table. Test close/reuse/reset, mapping replacement, duplicate handles,
+last-reference reclamation and concurrent/cross-process lifetimes.
+
+The per-CPU extension is selected per eligible map. Its descriptor stride is value_size times
+the implementation CPU count. JIT code must call the known standard helper 8
+once per in-range lookup, including within a single invocation; never cache its result,
+mark it pure, or assume benchmark affinity is an execution guarantee. A custom
+or missing CPU helper disables per-CPU specialization, not ordinary arrays in
+the same program. Check the CPU against the bound
+allocation's CPU count before forming a usable result. This preserves existing
+userspace selection-at-lookup behavior; it does not provide kernel-style
+preemption disabling or make per-CPU values safe against thread migration while
+the caller subsequently uses a returned pointer. CPU topology/hotplug support
+is not added by this experiment.
+
+The LLVM overlay may weakly resolve `bpftime_resolve_array_cpu_query_v1` at
+compile time. The runtime supplies callbacks only for its exact standard CPU
+helper pointer. The direct query uses the existing public CPU API once per
+in-range lookup. On raw return -1, invoke the same cold error handler as helper
+8 (log once through the selected sink, return CPU 0), then apply the same CPU
+bounds check. Other negative values retain signed extension and fail bounds.
+Keep legacy helper 8 and custom/helper-only VM behavior intact; absence of the
+optional resolver retains the original helper call. Do not introduce CPU
+caching, private TLS offsets, new BPF helper numbers, query purity attributes
+or weaker map-lifetime, null/key/CPU bounds, fork, AOT or signal restrictions.
+The sched_getcpu wrapper used to inject failures belongs only to unit tests.
+
+### llvmbpf Local Call Overlay
+
+`vm/compat/llvm-vm/local-call-return-block.patch` generates
+`compiler_local_call.cpp` in the build tree, replacing upstream
+`src/compiler.cpp` the same way as the array JIT overlay. Upstream registered
+the return block of a bpf-to-bpf call only for calls after pc 0, so a program
+starting with a call (libbpf-tools funclatency's kretprobe) stored a null block
+address and crashed the traced process while compiling. Conflicts on upstream
+updates must fail configuration.
+
+A call also moved r10 by `STACK_SIZE` (64), a count of 8-byte slots used as
+bytes, at the call and at the return (upstream llvmbpf 7abedb57 still does):
+the callee's frame began 64 bytes below the caller's r10 and overwrote the
+caller's stack below r10-64. Both now move it by one frame, `STACK_SIZE * 8`
+(512 bytes), the step the stack allocation (32 frames of `STACK_SIZE` slots)
+was sized for; the GPU lowering shares the code. The kernel-compatible mode
+(never enabled by bpftime) has its own stack and is unchanged. Of the
+programs measured so far none was affected (memleak's and funclatency's
+callers use at most 24 bytes; DeepFlow has no bpf-to-bpf calls). Test "A
+bpf-to-bpf callee's stack frame does not overlap its caller's" (2 and 8
+levels, JIT and AOT; fails with either site back at 64).
+
+On the GPU every thread holds the whole stack array in local memory, and when
+a stack address escapes (a pointer to the stack passed to a helper) the 32
+frames stay: 16,464 bytes a thread, backed by the driver for every resident
+thread. The same patch gives a GPU program without bpf-to-bpf calls one frame
+(`stack_frames`; 592 bytes); with a call, or on the CPU, it keeps 32. Test
+"A GPU program without bpf-to-bpf calls gets one stack frame"
+(bpftime_nv_attach_tests, `[ptxpass_core]`; compares the PTX local depots).
+
+### Failed JIT Compiles
+
+The LLVM VM has no interpreter, and its `exec` retried the compile on every
+invocation after a failed one (about 1 ms each, logged each time: 1,122
+calls/s for funclatency with the unsupported helper 37). `bpftime_prog_load`
+now marks such a program `jit_failed`, logs once that it is disabled, and
+`bpftime_prog_exec` returns `-ENOEXEC` without running; the Frida callback
+does not log it again. Since upstream #705 a program calling a helper nobody
+registered never gets here: it is refused at load. VMs with an interpreter (ubpf) still fall back to it.
+A disabled program is not a stub for the missing helper: the tool loads but
+records nothing.
+
+
+libbpf turns instructions of a branch it knows is dead into calls of helper
+2001000000 + map index (the load of a map it did not create) or 2002000000 +
+extern index (a kfunc it did not find), and an instruction whose CO-RE
+relocation failed (a field this kernel lacks, read behind
+`bpf_core_field_exists`) into a call of 195896080 (0xbad2310, "bad relo", both
+halves of an ldimm64); the kernel's verifier removes the dead code. bpftime has no verifier: such a program did not compile and was disabled
+(opensnoop, whose libbpf-tools compat buffer creates only its ringbuf or only
+its perf map). `bpftime_prog_load` points those calls at a private slot
+(`BPFTIME_LIBBPF_POISON_SLOT`, 8188) whose helper reports that it ran and
+returns -EINVAL. The CO-RE form was missed until 11-05: memleak's tracepoint
+programs were disabled for it (`Ext func not found: _bpf_helper_ext_195896080`).
+Tests "Calls libbpf poisoned in dead code do not disable the program", "Calls
+libbpf poisoned for a failed CO-RE relocation do not disable the program"
+(disabled, -ENOEXEC, without the rewrite).
+
+libbpf-tools keep their options in `.rodata`, a `BPF_F_RDONLY_PROG` array that
+libbpf freezes before loading the programs, and the code of an option that is
+off may call helpers bpftime does not have (opensnoop's `full_path`:
+`bpf_get_current_task_btf`, `bpf_probe_read_kernel_str`; syscount's `-P`:
+`bpf_get_current_task`). The kernel's verifier treats a frozen read-only map's
+value as constant and drops that code; bpftime disabled the whole program.
+`BPF_MAP_FREEZE` is now recorded (`bpf_map_handler::freeze`: later syscall
+updates, deletes, pushes, pops and lookup-and-deletes are EPERM, as is a
+writable mmap of a frozen array through the syscall server (a read-only one
+still points into the shared value, which stays writable memory), and a second
+freeze EBUSY; it was a no-op; push, pop, lookup-and-delete and mmap were left
+out until 11-05, test "A frozen map refuses every syscall write"), and when
+a program calls a helper nobody registered, `bpftime_prog_load` runs
+`reachable_instructions` (`bpftime_prog_reachability.cpp`): a forward
+analysis that tracks scalars and pointers into frozen read-only array values
+and follows a branch decided by them one way only. Calls of missing helpers it
+finds unreachable go to a private slot (`BPFTIME_DEAD_CALL_SLOT`, 8187) whose
+helper reports that it ran; a reachable one is refused at load (`-EINVAL`,
+upstream #705, as the kernel's verifier; the audit runs on the rewritten
+instructions, and the private slots count as registered). A kfunc
+call (`BPF_PSEUDO_KFUNC_CALL`, src_reg 2, imm a BTF id) is never registered and
+counts as missing (before 11-05 one in dead code kept the program disabled). It is
+conservative: unmodeled instructions leave their registers unknown, joins turn
+differing registers unknown, calls clobber r0-r5, bpf-to-bpf callees and
+callbacks (ldimm64 `BPF_PSEUDO_FUNC`, target `pc + imm + 1`) are entries; the
+stack is not tracked, so a constant spilled and reloaded is unknown. Tests:
+"Branches on read-only constants are followed one way", "Reachability keeps
+subprograms, callbacks and joined paths", "A missing helper behind a
+read-only constant does not disable the program" (no constants, calls keeping
+r1-r5, or joins keeping a value each fail one). Sound for programs the kernel
+accepts: nothing stops a program from writing a `BPF_F_RDONLY_PROG` map in
+bpftime (no verifier), and then the constant would be stale. Not applied to
+AOT-loaded programs (they skip `bpftime_prog_load`'s rewrites), nor to maps
+restored by `bpftimetool import` (not frozen again). `bpftime aot` compiles
+after the rewrites, so its objects call the two private slots:
+`load_aot_object` registers them too (it did not, and such an object failed to
+load). Test "An AOT object of a program with poisoned calls loads" (the
+branch is on the input: LLVM drops a call behind a constant one).
