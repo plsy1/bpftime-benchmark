@@ -70,3 +70,36 @@ cover a rootless end-to-end attach for a non-syscall tracepoint; the
 regression tests live in `runtime/unit-test/test_tracepoint_id.cpp` (#857).
 Changing only one side silently turns the profiler startup into a fatal
 failure.
+
+## Implementation notes (moved from CLAUDE.md)
+
+These sections were moved verbatim from the repository's `CLAUDE.md`, which keeps
+the rules they explain.
+
+### Syscall Server Fork Children
+
+A child forked before the syscall server started (memleak `-c` forks the
+traced command before its first `bpf()` call) passes every call to libc: an
+atfork child handler marks the interposer disabled when `start_up` has not
+been entered. Starting a server in the child began a new session, whose
+`reset_server_state` dropped the maps the parent was creating, and the child's
+diverged fd table no longer matches the shared handler table. Children of a
+started server keep the inherited state: the same atfork handler records the
+fds that hold bpftime objects at fork time (`inherited_bpftime_fds`), and the
+child's `close` of one closes only its fd, as the kernel drops just that
+reference (it used to destroy the object for every process). Objects the
+child creates itself are destroyed on close as before.
+
+### Shared Memory Size And bpf() Failures
+
+Boost 1.83 commits the whole segment at creation (`posix_fallocate`), so
+`BPFTIME_SHM_MEMORY_MB` is resident memory, not a sparse limit. The default is
+128 MB (was 50): memleak's 1M-entry hash map (8-byte keys, 24-byte values)
+needs about 44 MB (40-byte elements plus 4-byte heads; 80 MB on the
+open-addressing table with twice the buckets). When a `bpf()` or `perf_event_open()` that bpftime handles fails
+in userspace (Boost `bad_alloc`, Boost container `length_error`: "allocator's
+max size reached"), the interposer returns -1 with `ENOMEM` (`EINVAL` for other
+exceptions) and logs a hint to raise the size. It must never fall back to the
+kernel there: the kernel then created a real map the runtime did not know, the
+tool loaded without error, and its programs could not resolve the map ("Expected
+fd 5 to be a map fd") and traced nothing.

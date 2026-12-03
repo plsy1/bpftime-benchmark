@@ -224,3 +224,279 @@ BPFTIME_GPU_ARRAY_GDRCOPY_MAX_PER_KEY_BYTES=8192 \
 LD_PRELOAD=build/runtime/syscall-server/libbpftime-syscall-server.so \
   ./my_cuda_probe
 ```
+
+## Implementation notes (moved from CLAUDE.md)
+
+These sections were moved verbatim from the repository's `CLAUDE.md`, which keeps
+the rules they explain.
+
+### CUDA Attach: Load-Time Substitution
+
+cudart (shared or static) loads each fatbin it registered with the driver's
+`cuLibraryLoadData` (the image is the fatbin wrapper, with
+`CU_LIBRARY_BINARY_IS_PRESERVED`), lazily at first use, or at its
+initialization for a fatbin with `__managed__` variables, and then asks for
+kernels, variables and managed variables by name. The agent hooks that call
+(`replace_hook_once`; static cudart reaches it too, since it finds driver
+functions with `cuGetProcAddress`) and loads, for a fatbin with probed kernels,
+the patched image in its place (`nv_attach_impl::load_library_with_probes`):
+PTX extracted with cuobjdump, every probe's pass applied (`hack_fatbin`), the
+patched PTX for the highest virtual architecture the device runs compiled with
+nvPTXCompiler, then `constData` and `map_info` written with
+`cuLibraryGetGlobal` in the current context (cudart loads before it has one:
+then in the device's primary context, retained for the process, which cudart
+uses too). The process has one module per fatbin: launches by stub address, by
+CUDA 13 kernel handle, through graphs and from static cudart all run the patched
+kernels, and `cudaMemcpy{To,From}Symbol`, `cudaGetSymbolAddress` and managed
+variables see the kernels' own storage. The images are never freed (the driver
+keeps pointing into them). Any failure (no PTX, a pass or compile error, the
+driver refusing the image, the globals) loads the original image and logs it.
+
+Substitution needs every probe attached before cudart loads the fatbin. The
+agent decides at start: `cuda_driver_initialized_before_agent`, recorded
+before the agent's own `cuInit` (`cuDeviceGetCount` returns
+`CUDA_ERROR_NOT_INITIALIZED` until somebody called `cuInit`). With the driver
+initialized earlier (CUDA in a static constructor, an injected agent) the late
+path runs: patched copies loaded beside the originals, launches redirected by
+kernel name, `__constant__` copies mirrored, with its known problems (CUDA 13
+handles and static cudart not instrumented, separate globals, kprobe plus
+kretprobe on one kernel, upstream #708). It names host addresses (stubs,
+`__constant__` shadows) with `elf_introspect::host_symbol_resolver`: the
+symbol tables of the one module containing the address, read when first
+asked, without AArch64 mapping symbols (`$d` at a variable's address made
+`-fdata-sections` victims lose their `__constant__` copies), a sized symbol
+preferred on a tie, nothing for an address outside every module. It used to
+read every loaded module's tables at bootstrap, one read per symbol (1.4 s,
+97% in bpftime's own libraries). The bootstrap reads each fatbin once
+(`fatbins_to_read`: the `.nv_fatbin` section and the wrappers point at the
+same run of fatbins) and skips fatbins without a PTX entry
+(`fatbin_has_ptx`) before cuobjdump. Tests `[late-path]`. A probe attached after a fatbin went
+through the hook (auto-refresh) also falls back to the late path
+(`late_path_allowed`, a warning). `BPFTIME_CUDA_LOAD_SUBSTITUTION=0` forces the
+late path. In substitution mode the registration listeners, the variable
+mirrors and the late bootstrap do nothing: the mirrors used to start the
+bootstrap. Lock order:
+`late_bootstrap_mutex` before `load_substitution_mutex` (hook entries, maps,
+caches), never the reverse.
+
+The agent's own CUDA setup must not initialize cudart. The agent links
+`libcudart.so`, the same instance a shared-cudart application uses, and
+cudart's initialization loads every fatbin with managed variables before the
+probes are known. `register_cuda_host_memory` and `CUDAContext` use the driver
+API (`cuDevicePrimaryCtxRetain` and `cuCtxSetCurrent`, as cudart left it,
+`cuMemHostRegister`, `cuMemHostGetDevicePointer`); keep any new agent-side CUDA
+call before the hook on the driver API (mutation: a `cudaFree(0)` there leaves
+the managed-variable victim untraced).
+
+Not covered: fatbins without PTX (SASS only), `-rdc` (cudart links those at
+run time), cubin or PTX images and driver-API applications' `cuModuleLoad*`,
+several GPUs (the globals are written in one device's primary context),
+applications launching in other contexts. Tests: `[load-substitution]`
+(bpftime_nv_attach_tests); end to end, the example matrix (results
+`gpu/fixes-20261109`, `fix-matrix.sh`).
+
+A patched image cannot be unloaded (cudart holds the library), so the probes
+in it are switched off instead: every probe function starts by loading
+`__bpftime_probes_enabled` (declared beside the trampoline, initialized to
+1; `gate_probe_function` in ptxpass_core, for every pass) and returns at once
+when it is 0, and the last detach writes 0 into every substituted library
+(`turn_off_substituted_probes`). Kernels launched afterwards run unprobed;
+kernels already running finish with their probes. A later session's probes are
+not patched into those modules (they fall back to the late path). Cost: one
+cached global load per probe call. End to end (`detach-switch.sh`, a victim
+launching once a second, SIGUSR1 after 5 s): events stop at the detach (5 then
+6, the launch SIGUSR1 starts by cutting `sleep(1)` short); without the
+switch-off 5 then 11.
+
+### CUDA Attach: Host Calls And GPU Ringbuf
+
+The trampoline (`attach/nv_attach_impl/trampoline/default_trampoline.cu`,
+shipped as `trampoline_ptx.h`, regenerated with `make -C
+attach/nv_attach_impl/trampoline CLANG=clang++-16 ../trampoline_ptx.h`) and the
+host share the layouts in `trampoline/gpu_helper_protocol.h`
+(`CommSharedMem`, the request and response unions, `gpu_ringbuf_header`); the
+PTX has their offsets compiled in, so a change to that header needs the PTX
+regenerated.
+
+A host call (CPU maps, printk, pid) goes through the one request slot,
+`CommSharedMem` in the shared segment. A GPU thread queues on
+`__bpftime_module_comm_lock` (per module, GPU memory), then takes
+`occupy_flag` (per process: every fatbin is its own module), writes the
+request while holding both, `membar.sys`, sets `flag1`, spins on `flag2`,
+clears it, `membar.sys`, reads the response, `membar.sys`, releases. Lanes of a
+warp take turns (no intra-warp spin before sm_70). The watcher takes a request
+by changing `flag1` from 1 to 0 (acquire), serves it and stores `flag2`
+(release); how it waits between requests is below. The request used to be
+written by every lane before the lock (all
+threads' calls carried one thread's key or printk arguments), each call waited
+for the watcher's 1 ms sleep, and the lock was per module. Spinning directly
+on `occupy_flag` (host memory, the flags' cache line) made a call cost 300 us
+with 32 warps waiting; with the module lock in front it is about 10 us at any
+contention (the test below: 2048 calls in about 20 ms).
+
+The watcher waits between requests by the rules of `cuda_watcher_policy.hpp`
+(results `gpu/watcher-policy-20261112`, set AC3 of v3). A GPU thread makes
+host calls only from a probed kernel, so the launch hooks note every launch of
+probed code (`note_launch_if_probed`: a kernel of a library the agent
+substituted, `cuFuncGetModule` against `cuLibraryGetModule`, cached per
+function; host stubs through `cudaGetFuncBySymbol`, leaving cudart's last
+error as it was; the late path's patched launches) in
+`attach::launch_activity()` (`probed_launch_activity.cpp`, one object per
+process, in the attach library because the watcher starts before
+nv_attach_impl is registered): an event recorded after the launch on its
+stream, a generation bump, and a condvar wake of a parked watcher. After a
+request the watcher:
+- polls for a window sized from the gaps between requests (from the end of
+  one service to the detection of the next): doubled from 10 us by every gap
+  shorter than 50 us that it missed, at most 50 us, closed only by two gaps of
+  50 us or more in a row (a caught or shorter gap resets the count);
+- then sleeps 20 us up to 8 times (the deferral sleeps), skipped while its
+  sleeps return more than 30 us late on average (a loaded CPU);
+- then, while a noted launch may run (one noted since it last looked, or an
+  event not complete at the last query, made at most every 1 ms), sleeps
+  100 us at a time, and otherwise parks in `wait_for_note` until a launch is
+  noted (1 ms backstop).
+The thread's timer slack is 1 us (`PR_SET_TIMERSLACK`; the default 50 us made
+20 us sleeps end late). Measured in the v3 rounds (448 runs, 4 rounds, the
+rule as set AC3) against the earlier policies: a call 2 ms after the previous
+one about 70 us (median 69, p90 108); 32-call bursts under full CPU load
+15.7 us per call (a 200 us poll after every request with sleeps up to 100 us:
+16.9; windows up to 300 us: 16.6), 2 calls per launch 45 us (43.2 and 54.4);
+at request gaps of 55-115 us 0.1 of a core, where the 200 us poll and the
+300 us windows polled a whole one; under full load and 55-115 us gaps 0.26% of
+host calls over 1 ms (2.7-2.8% polling). From the first round (same park and
+sleeps): idle 0.002 of a core parked (0.011 sleeping 100 us at a time). Given
+up: dense requests without load (1 us kernels: 57 us per launch, where v2's
+window, twice the last gap and closed by one long gap, kept polling, 47.5-52.8
+us, for 30-37 us more CPU per launch), and about 4 us per call at 155-295 us
+gaps (300 us windows still caught some of those). Closing the window on one
+long gap (22.1 us per call) or halving it (20.7) made 32-call bursts under
+full load dearer: the window closed thousands of times per run, the late guard
+skipped the deferral sleeps and calls waited for 100 us sleeps (counters);
+what makes gaps of 50 us or more inside a burst (presumably the watcher's
+preemption) was not measured. A window up to 300 us polled a whole core at
+55-115 us gaps. Not tested: gaps alternating short and long (the window never
+closes; polling stays bounded by 50 us per request), several processes. Until
+46f5a7cb the watcher polled 200 us after every request and slept 50 us
+doubling to 1 ms (a sparse caller waited 0-1 ms, `gpu/hostwake-20261111`);
+46f5a7cb to the change to these rules it waited with WFE while a noted launch
+could run (now opt-in, below).
+
+Launches no hook notes (graph launches, CUDA 13 kernel handles the hooks
+cannot resolve, nvcc 13's default launches when they are not resolved,
+launches into a stream being captured) run probed kernels the watcher does not
+know about: parked, it answers their calls at the 1 ms backstop. A request
+found waiting when a park ends at its backstop with no launch noted is a hit;
+two hits within 1 s latch the watcher out of parking (it sleeps as while a
+noted launch runs: graph launches 69-70 us per call in the first round, where
+46f5a7cb's WFE watcher, not latching, took 533 us), and the latch comes off
+after 1 s in which no request was served while no noted launch was in flight
+(v2 rounds: every graph run latched, the unlatch came in every run of graphs
+then plain launches). Isolated hits: 29 of 31 in the v3 rounds came before the
+watcher had seen any note, a process's first probed launch whose note came
+after its kernel posted (probably the first-time lookup in
+`note_launch_if_probed`; one run caught `note()` holding its lock at the
+hit); 2 came under full load 4-5 ms after a note, cause unknown. No run of a
+non-graph application latched.
+
+`BPFTIME_CUDA_WATCHER_WFE=1` (aarch64 with `HWCAP_EVTSTRM`; elsewhere it does
+nothing) waits on `flag1` with WFE instead while a noted launch may run, its
+end queried every 100 us (Linux's `__cmpwait`: an exclusive load, then WFE
+until the GPU writes the line; the event stream ends every WFE within about
+100 us, so the stop flag and the events are still seen): a host call 14-16 us
+at any gap (`gpu/hostwake-fix-20261111`), but the watcher counts as running and
+holds its core while any noted probed kernel runs, host calls or not (every
+kernel of a patched library counts); under full CPU load the load lost 13% of
+its throughput and 11% of host calls took over 1 ms (46f5a7cb's build).
+Requests from unnoted launches (latched) take the 100 us sleeps, not WFE: WFE
+there would hold a core for as long as such an application lives, idle or
+not. Costs of the notes: about
+1-4 us per probed launch (capture check, event record; inferred from the
+24-case rounds, not timed alone). Rules: no note for a stream being captured
+(the event would join the capture, and querying it invalidated the
+application's capture); `any_running` only try-locks (a `note()` blocked in
+`cuEventRecord` on a full queue holds the lock until a queued kernel ends, and
+that kernel may be waiting for the watcher); the watcher thread runs in
+relaxed capture mode (its event queries must not invalidate another thread's
+global-mode capture); a `_ptsz` launch on stream 0 is noted on the per-thread
+stream. Tests: `[cuda-watcher-policy]` (the rules without a GPU: the window's
+sizes and closing, the deferral sleeps and their guard, latching and
+unlatching), "The host-call watcher answers spaced calls within a short sleep
+while a probed kernel runs" (it sleeps, neither polling nor parking: the
+watcher's counters), "The host-call watcher parks while idle and a noted
+launch ends the park", "The host-call watcher's poll window catches calls
+back to back", "Requests from unnoted launches keep the watcher from parking
+until they stop", "With WFE the host-call watcher answers at once while a
+probed kernel runs" (also: off the flag soon after a kernel's end, not on it
+while latched), "A noted launch into a stream being captured leaves the
+capture valid". The default-policy tests unset `BPFTIME_CUDA_WATCHER_WFE`.
+Thirteen mutations of the rules and the loop each fail one of them (list in
+the commit message).
+
+GPU ringbuf (1527): every GPU thread has its own records (`gpu_ringbuf_header`,
+then `max_entries` records of a size word and `value_size` bytes). A writer
+takes `busy` (another kernel can run a thread with the same index), reads
+head and tail, writes the record at `tail % max_entries`, `membar.sys`, stores
+`tail + 1`. Full, busy or larger than `value_size`: the record is dropped and
+counted in `dropped`. `drain_data` reads tail (acquire), passes every record
+up to it and stores each new head (release) after reading the record; it
+returns the number of records (`bpftime_poll_gpu_ringbuf_map` too) and warns
+with the drop count. One poller per map. It used to take one record per thread
+per poll, return 0, and stop at the first thread being written; the GPU
+published tail before the record and wrote oversize records over the next.
+
+Per-thread array maps (1502, 1512) and single-copy GPU arrays (1503, 1504,
+1513): a thread at or beyond `max_thread_count`, or a key at or beyond
+`max_entries`, gets NULL from lookup and -E2BIG from update; the first such
+thread of a module prints one warning in the application (it used to print
+per thread and write past the map: threadhist corrupted the segment).
+
+A map lookup answers with `cuda::gpu_address_of_map_value`: device and
+managed memory as they are, host memory through the device mapping of the
+registered range it lies in (`cuMemHostGetDevicePointer`), NULL for memory
+the GPU cannot reach (it used to add the value's distance from
+`CommSharedMem` to `CommSharedMem`'s device address: an illegal address
+outside the segment). That driver call needs a current context, so the
+watcher thread makes the device's primary context current when it starts
+(without it every lookup returned NULL: the host-call test fails).
+
+Not covered: several CUDA processes on one segment (each agent zeroes
+`CommSharedMem` at start, and any process's watcher may serve a request).
+Tests: `[cuda-host-call]`, `[cuda-ringbuf]` (bpftime_runtime_tests; the GPU
+cases load the trampoline with small PTX kernels and skip without a GPU).
+
+### CUDA Attach: Effects On The Application
+
+The agent runs inside the application and shares its libc under
+`LD_PRELOAD`, so its CUDA attach code must not change process state:
+- `get_gpu_sm_arch` reads `BPFTIME_SM_ARCH`, else detects the device's
+  architecture once and keeps it in a static (it used to `setenv` it into the
+  application). When the driver cannot be queried it returns an empty string
+  and `compile_ptxs` throws, so the original image is loaded (the old answer,
+  sm_61, is refused by CUDA 13).
+- The PTX compiler library runs nvPTXCompiler under a "C" locale for the
+  compiling thread (`uselocale`); `setlocale(LC_ALL, "")` there switched the
+  whole application to its environment's locale.
+- The extracted and patched PTX stay in `/tmp/bpftime-fatbin-work.*` only
+  with `BPFTIME_CUDA_KEEP_PTX=1` (debug logging used to keep them, one
+  directory per fatbin and run).
+- Late path launches: one CUevent per stream, recorded again after each
+  patched launch (detach waits for it); the `cuLaunchKernel` hook records
+  after the launch and, if the patched launch fails, launches the original.
+  The redirect from `cudaLaunchKernel` calls `cuLaunchKernel` with the
+  patched function, which the hook passes through without recording again
+  (each launch used to create and destroy two events, one recorded before
+  the kernel was queued).
+- Without a usable GPU (cuInit fails, as with `CUDA_VISIBLE_DEVICES=`
+  empty, or the segment was not registered with CUDA) `create_cuda_context`
+  returns nothing and the attach context comes up without CUDA attach; it
+  leaves `CommSharedMem` alone (another process's GPU may have a request in
+  it). `CUDAContext` threw out of `bpf_attach_ctx`'s constructor there, and
+  the agent's catch-all disabled the whole agent: funclatency under a CUDA
+  build with no visible device counted 0 calls (results
+  `gpu/fixes-20261109/verification`). Any new CUDA set-up in the agent must
+  fail the same way, CUDA attach only.
+Tests: `[sm-arch]` (the failure case in a child without visible devices),
+`[ptx-compiler]`, `[ptx-work-dir]` (bpftime_nv_attach_tests);
+`[cuda-no-device]` (bpftime_runtime_tests, a child without visible devices
+runs a CPU program).

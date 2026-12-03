@@ -57,3 +57,34 @@ attacher.detach_by_id(attach_id);
 This implementation is designed to work with the Text Segment Transformer, which modifies the executable code of a process to intercept syscalls at runtime.
 
 The syscall tracing implementation receives syscall events from the transformer and dispatches them to the registered eBPF programs. 
+
+## Implementation notes (moved from CLAUDE.md)
+
+These sections were moved verbatim from the repository's `CLAUDE.md`, which keeps
+the rules they explain.
+
+### System Call Dispatch
+
+`syscall_trace_attach_impl::dispatch_syscall` runs for every system call of a
+rewritten process, traced or not. It checks the per-syscall and global lists
+first and issues a system call without programs directly. It used to assign
+`curr_thread_override_return_callback` twice per call before checking: two
+`std::function` heap allocations (the lambda captured three references, more
+than the 16-byte local buffer) and dynamic TLS accesses in the dlmopen-ed
+agent, about 200 ns (349 cycles) per untraced call on the Jetson, 221 cycles on
+x86. With programs, the callback is set only around them and captures one
+pointer, so it never allocates; keep it that small. Numbers outside the
+512-entry lists (`syscall(-1)`, x32) run only global programs: indexing with
+them read neighbouring members (-1 ran global exit programs at entry) or past
+the object (600 crashed). Tests count `operator new` per dispatch.
+
+Syscall tracepoints map names to numbers through `syscall_id_list.h`, made by
+`generate_syscall_id_table.sh` from `<sys/syscall.h>`. asm-generic targets
+(aarch64, riscv) define some numbers through another macro
+(`__NR_fcntl __NR3264_fcntl`): the script keeps only lines ending in a digit,
+so aarch64 lacked `fcntl`, `newfstatat`, `fstat`, `lseek`, `mmap`, `statfs`,
+`fstatfs`, `truncate`, `ftruncate`, `sendfile` (their programs failed to attach,
+logged, the rest attached) and had `fadvise64 __NR3264_fadvise64`. It now lets
+cpp expand every `__NR_` name (x86 output unchanged, byte for byte), and the
+header depends on the script so existing build directories regenerate it.
+Test: "System call names map to their numbers" (needs no tracefs).

@@ -179,3 +179,50 @@ make build
 2. **Shared Memory Issues**: Check `/dev/shm/bpftime_maps_shm` permissions
 3. **Missing Uprobes**: Use verbose mode (-v) to see uprobe resolution
 4. **Performance**: Adjust duration_ms in config to filter short-lived processes
+
+## Implementation notes (moved from CLAUDE.md)
+
+These sections were moved verbatim from the repository's `CLAUDE.md`, which keeps
+the rules they explain.
+
+### Daemon Tracer Programs
+
+`bpftime::select_tracer_programs` (`daemon/user/bpf_tracer.cpp`) decides
+which programs of the daemon's kernel tracer load: the open and auto-attach
+programs per the options, and never a `tracepoint/syscalls/*` program whose
+tracepoint the running kernel lacks. Architectures with the generic syscall
+table (arm64, riscv64) have no `open` or `dup2`; attaching those failed the
+whole tracer (`bpftime_daemon -o` on arm64). Presence is read from tracefs
+(`/sys/kernel/tracing` or `/sys/kernel/debug/tracing`); without tracefs the
+program stays selected. Add new syscall tracepoints to the tracer freely; the
+selection drops the absent ones. `[daemon-tracer]` tests load the real tracer
+and need root (they skip otherwise).
+
+The tracer's pid/fd table (`bpf_fd_map`) follows descriptor duplication:
+`dup`, `dup2`, `dup3` and `fcntl(F_DUPFD[_CLOEXEC])` copy the old fd's entry to
+the new fd, or clear the new fd's entry when the old one is not a bpf fd.
+libbpf 1.3+ creates each map at a scratch fd, `dup2`s it onto a reserved fd
+(arm64: the `dup3` system call) and closes the scratch fd, so programs refer
+to the reserved fd; without this the daemon could not relocate any program
+built with a current libbpf ("Failed to lookup bpf fd map", the tool's probes
+ran nowhere). Perf fds are not copied (closing one copy would detach the
+shared event). Closing a non-perf bpf fd still leaves its entry, because events
+are resolved asynchronously; a reused number therefore keeps the stale entry
+until it is overwritten.
+
+Uprobe redirection writes into the loader's memory: on entry to
+`perf_event_open` the tracer replaces the uprobe path with `new_uprobe_path`
+(`/a`) and the offset with 0, on exit it restores both. Restore exactly the
+original string's bytes (`path_len`, NUL included): writing back the whole
+255-byte name buffer ran past short heap strings (DeepFlow's per-probe path
+strings: "free(): invalid pointer" in the tracer). Never write more of the
+loader's memory than was read from it.
+
+Mirrored kernel maps and programs get handler indexes from
+`find_minimal_unused_id`, recorded per kernel id in the driver
+(`map_handles`, `prog_handles`, each object mirrored once); program
+instructions are relocated to map handles, so a program's maps are mirrored
+before it. Kernel ids must never index the handler table: they are global,
+grow without bound (past the 6144-entry table after a few DeepFlow runs:
+"set_handler: fd 6957 out of range", and agents then ran nothing), and maps
+and programs have separate id spaces.
