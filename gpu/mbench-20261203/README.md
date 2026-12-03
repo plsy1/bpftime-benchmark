@@ -23,8 +23,8 @@ unified optimization plan.
 Each sample is one process under a fresh loader, timed by the application's own timer
 (lud's stopwatch; a timer added to copies of hotspot and srad, stopping at their existing
 sync; the FAISS and CUTLASS drivers written for this round, `faiss/`, `cutlass/`). 10 items
-per cell, 5 samples each, two passes s1, s2, all units of a pass shuffled: 1,100 timed
-processes. Census of every cell: `census/census.txt`.
+per cell, 5 samples each, two passes s1, s2, all units of a pass shuffled: 900 timed
+processes run, 800 read (the first `fsel` configuration's 100 set aside, below). Census of every cell: `census/census.txt`.
 
 ## Median time of the timed region, ms (pass s1 | s2)
 
@@ -60,8 +60,10 @@ passes, "±" = signs differ between passes. llama.cpp from B7 for comparison (tg
 | 记录流(1534), no consumer | 0.33 / 0.37% | ± | 19.41 / 19.57% | res | 0.53 / 0.60% | 0.11 / 0.12% | res | 0.40 / 0.21% | 10.52 / 10.47% | ± |
 
 Divided by the probed kernel's share of the region (a per-kernel estimate, `analysis-*.txt`):
-srad1 1534 1.0-1.1%; ludi 1530 15%, 1531 17%, 1532 47-48%, 1533 23%, 1534 27%; fsel 1532
-10.4-10.8%. The other cells' shares are 96-99.8%. `chg`'s 1534 rows include a delivery
+srad1 1534 1.0-1.1%; ludi 1530 15%, 1531 17%, 1532 47-48%, 1533 23%, 1534 27%. The other
+cells' shares are 96-99.8%. fsel's 1532 drop is not divided: it is about 35 ms over
+4,456,448 probe calls, 7.9 ns a call (lud_internal: 0.16 ns), so probably not in the
+kernel (see 3). `chg`'s 1534 rows include a delivery
 difference of -1.27 / -0.66% (consumer faster than none), beyond its resolution in s1 only;
 `srad1`'s 1533 is faster than the zero point in both passes (beyond resolution in s1); not
 attributed.
@@ -76,11 +78,14 @@ attributed.
 | chg | 10,616,832 | 32,768 | 6 | warm-up and end only |
 | chc | 45,208,576 | 32,768 | 6 | warm-up and end only |
 | srad1 | 419,430,400 | 1,212,416-1,802,240 | 42-61 | one per iteration |
-| fsel | 1,835,008 | 163,840-262,144 | 361-368 | per search |
+| fsel | 4,456,448 | 262,144-294,912 | 363-367 | per search |
 | fivf | 54,525,952 | 327,680-517,056 | 52-69 | per search |
 
 Every identity held in every run (attempts in exactly one term; enqueued = consumed =
-received). Without a consumer each run kept one or two buffers (32,768-98,304).
+received). Without a consumer a run reserved 32,768-98,304 records and delivered one or two
+buffers (32,768-65,536) at exit. For 1531-1533 the values' sum equals the probe's
+executions (= 1534's ATTEMPTS) in every run, no failed lookup (`check_sums.txt`; srad1's
+1532 sums 0, the fault).
 
 ## What this shows
 
@@ -93,16 +98,18 @@ received). Without a consumer each run kept one or two buffers (32,768-98,304).
    16.6% (9%), 1531 12.6% (5%), 1530 11.2% (2.2%). lud_internal launches 4.1 million
    threads that each live briefly; tg's mmvq does more per thread.
 3. 每线程数组(1532) is the most expensive map in hot, ludi, csg and chc, tied with 1530 on
-   fivf (0.72-0.81% against 0.77-0.78%), and the only one above resolution on fsel (3.4%;
-   10.6% of the kernel's time; not attributed: its delivery in one such run took 48 ms
-   over 38 passes).
-4. 记录流(1534) delivers during a run only when the application synchronizes. In the five
-   cells that queue launches back to back with no sync (hot, ludi, csg, chg, chc) a run
-   with a consumer delivered one buffer (32,768 records) in all, the same as without a
-   consumer: the delivery's passes, on their own stream, completed only after the
-   application's queued kernels (streams share hardware queues on the Orin, the risk B5
-   named). With a sync per iteration or search (srad, FAISS) it delivered 0.2-1.8 million
-   records a run.
+   fivf (0.72-0.81% against 0.77-0.78%), and the only one above resolution on fsel (3.4%).
+   On fsel that is 7.9 ns per probe call, about 50 times lud_internal's, which points away
+   from the kernel; consistent with 1532's delivery at the application's syncs (in one run
+   48 ms over 38 deliveries, one snapshot launch 23 ms). Not settled.
+4. 记录流(1534) delivered records during a run only in the cells whose application
+   synchronizes (srad, FAISS: 0.26-1.8 million records a run, DELIVERIES 42-367). In the five
+   that queue launches back to back (hot, ludi, csg, chg, chc) a run with a consumer
+   delivered one buffer (32,768 records) in all, as without one; DELIVERIES 6-10 for the
+   whole run (the agent's log: 3-7 passes). Why is not settled: on hot a 1531 snapshot also waited 1.6 s behind the
+   queued kernels (consistent with the shared hardware queues B5 named), but on csg, chg
+   and chc 1531's snapshots completed 44-50 times, each after about one kernel, while 1534
+   made 3 passes, so 1534's own pass scheduling is in it too.
 5. Two bpftime problems found by these applications (not fixed here; for the plan):
    - The patched module takes the trampoline's `.version 8.1`; CUTLASS's PTX (nvcc 13.2,
      `.version 9.2`) uses `used_bytes_mask` (8.3+), so ptxas refused the module and every
@@ -110,10 +117,12 @@ received). Without a consumer each run kept one or two buffers (32,768-98,304).
      the version line changed to 9.2 (`ovr/`, 21 files, each one line from its dump).
    - With `CUDA_MODULE_LOADING=EAGER` the agent handles each of the 2,992 fatbins
      libfaiss and cuBLAS load (2,332 without PTX), each written to a file and given to
-     cuobjdump: about 2 minutes and 4.5 GB per process start; with the 1 GiB segment
-     registered with CUDA, FAISS ran out of memory. FAISS ran with lazy loading
-     (patching outside the timed region, checked by the driver's marks); the l2SelectMinK
-     fatbin alone still takes about 72 s to patch at each start.
+     cuobjdump: about 2 minutes per process start (127 s against 3.7 s without the agent),
+     MemAvailable down to 0.57-0.71 GB against 2.44 GB for the same run without the agent
+     (the 1 GiB segment registered with CUDA included); FAISS's flat search then ran out of
+     memory. FAISS ran with lazy loading (patching outside the timed region, checked by
+     the driver's marks). Still about 72 s per `fsel` start: nvPTXCompiler compiling the
+     whole patched 5.4 MB module that holds l2SelectMinK (68 s), for one probed kernel.
 6. Workload findings, not bpftime's: srad reads up to 8 KB outside its arrays (first and
    last block rows); with 1532's device allocation the layout moves and the read faults
    (CUDA 700, srad exits 0 without checking). With the reads clamped (diagnosis copy,
@@ -145,7 +154,8 @@ shares); any rate other than every thread; per-kernel times from a profiler.
   (`rodinia/*_timed.cu`), `faiss/mb_faiss.cpp`, `cutlass/mb_cutlass.cu`,
   `cutlass/build_cutlass.sh`, kernel names `faiss/all_kernels.txt`, `cutlass/kernels.txt`.
 - Analyses: `analyze_mb.py` -> `analysis-rodinia.txt`, `analysis-faiss-cutlass.txt`
-  (`fsel` there: the set-aside configuration), `analysis-fsel.txt`.
+  (`fsel` there: the set-aside configuration), `analysis-fsel.txt`; `check_sums.py` ->
+  `check_sums.txt` (1531-1533 sums against the probe's executions).
 - `out/`: pass logs (pre1-pre5, dump1, diag1, s1/s2 of each group); `runs/`: each run's
   meta, client and server logs (large ones gzipped), `rec.json`; the 1532 value dumps
   (`m.bin`, `per_tid.bin`) are not kept. `census/`: the census logs and `census.txt`.
