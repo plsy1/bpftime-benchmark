@@ -1,0 +1,5 @@
+cmake_minimum_required(VERSION 3.7)
+project(c1dr C)
+find_package(DynamoRIO REQUIRED)
+add_library(c1dr SHARED c1dr.c)
+configure_DynamoRIO_client(c1dr)
