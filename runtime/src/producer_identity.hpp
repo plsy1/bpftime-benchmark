@@ -4,6 +4,34 @@
 
 extern "C" uint64_t bpftime_identity_epoch;
 
+// Kernel change notification (BPFTIME_SECCOMP_NOTIFY=1 with careful mode; see
+// runtime/agent/kernel_notify.c). A seccomp filter sends the calls that change
+// a thread's identity, credentials or name to a supervisor process, which
+// writes this block (process_vm_writev) before letting the call continue:
+// `epoch` is bumped on every such call; `uncached` is set for good after a
+// CLONE_VM clone without CLONE_SETTLS (TLS shared with the child) or an
+// execve, and `vfork_pending` counts vfork-like children not yet gone. Only
+// the supervisor writes it; zero (no effect) when the mode is off. Caches are
+// valid while their stored epoch equals bpftime_identity_epoch (or the comm or
+// credential generation) plus `epoch`.
+struct bpftime_kernel_notify_state {
+	uint64_t epoch;
+	uint32_t uncached;
+	uint32_t vfork_pending;
+};
+extern "C" bpftime_kernel_notify_state bpftime_kernel_notify;
+extern "C" bool bpftime_kernel_notify_active;
+static inline uint64_t bpftime_kernel_notify_epoch()
+{
+	return __atomic_load_n(&bpftime_kernel_notify.epoch, __ATOMIC_ACQUIRE);
+}
+static inline bool bpftime_kernel_notify_uncached()
+{
+	return __atomic_load_n(&bpftime_kernel_notify.uncached, __ATOMIC_ACQUIRE) |
+	       __atomic_load_n(&bpftime_kernel_notify.vfork_pending,
+			       __ATOMIC_ACQUIRE);
+}
+
 // Dnext careful mode (BPFTIME_CAREFUL=1, read once at load: nginx clears its
 // workers' environment, which inherit this). Off (the default), Tern behaves
 // as before and the agent's careful interposers only forward to libc. On, the
@@ -71,7 +99,8 @@ inline void current_producer_identity(int &pid, int64_t &tid)
 	if (__builtin_expect(c.pid != -1 &&
 				     c.epoch ==
 					     __atomic_load_n(&bpftime_identity_epoch,
-							     __ATOMIC_RELAXED),
+							     __ATOMIC_RELAXED) +
+						     bpftime_kernel_notify_epoch(),
 			     1)) {
 		pid = c.pid;
 		tid = c.tid;

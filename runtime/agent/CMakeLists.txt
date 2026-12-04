@@ -2,7 +2,11 @@ add_library(bpftime-agent SHARED
   agent.cpp
   credential_hooks.cpp
   careful_hooks.c
+  kernel_notify.c
 )
+# Supervisor of BPFTIME_SECCOMP_NOTIFY (kernel_notify.c); installed next to the agent.
+add_executable(bpftime-notify-helper kernel_notify_helper.c)
+add_dependencies(bpftime-agent bpftime-notify-helper)
 # careful_hooks.c holds a top-level asm stub that references C symbols; keep it
 # out of LTO so those references are seen by the linker (the symbols are also
 # marked `used`).

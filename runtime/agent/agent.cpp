@@ -899,6 +899,7 @@ extern "C" void **__cudaRegisterFatBinary(void *fatbin)
 #endif
 extern "C" bool bpftime_agent_setup_credential_cache();
 extern "C" bool bpftime_agent_setup_careful();
+extern "C" int bpftime_agent_setup_kernel_notify(void);
 extern "C" bool bpftime_careful_mode;
 
 static void bpftime_agent_main_impl(const gchar *data,
@@ -917,6 +918,14 @@ static void bpftime_agent_main_impl(const gchar *data,
 		SPDLOG_INFO("Careful mode: interposers {}",
 			    careful_bound ? "bound, caches on" :
 					    "not bound, no identity/comm cache");
+	// Kernel change notification (BPFTIME_SECCOMP_NOTIFY=1, with careful
+	// mode): a seccomp filter reports the calls that change identity,
+	// credentials or comm to a supervisor (kernel_notify.c). Off on any
+	// failure.
+	static const int kernel_notify = bpftime_agent_setup_kernel_notify();
+	if (kernel_notify != 0)
+		SPDLOG_INFO("Kernel change notification: {} ({})",
+			    kernel_notify > 0 ? "on" : "off", kernel_notify);
 	bool force_reinit = false;
 	bool recorded_alive_pid = false;
 	bool ctx_constructed = false;

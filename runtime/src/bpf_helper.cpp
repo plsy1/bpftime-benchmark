@@ -731,9 +731,40 @@ extern "C" void bpftime_invalidate_credential_cache()
 	cached_credentials.store(credentials_unknown, std::memory_order_release);
 }
 
+// Kernel notification (BPFTIME_SECCOMP_NOTIFY): credentials are per thread
+// in Linux, and every change of them reaches the supervisor, which bumps
+// bpftime_kernel_notify.epoch before the call runs; so they are cached per
+// thread, valid while the generation plus that epoch is unchanged.
+namespace
+{
+struct thread_credentials {
+	uint64_t value = credentials_unknown;
+	uint64_t gen = UINT64_MAX;
+};
+__thread thread_credentials thread_credential_cache;
+[[gnu::noinline]] uint64_t notified_uid_gid()
+{
+	thread_credentials &t = thread_credential_cache;
+	const uint64_t gen =
+		credential_generation.load(std::memory_order_acquire) +
+		bpftime_kernel_notify_epoch();
+	if (__builtin_expect(t.gen == gen, 1))
+		return t.value;
+	const uint64_t value = query_credentials();
+	if (!bpftime_kernel_notify_uncached() &&
+	    bpftime_identity_in_own_process()) {
+		t.value = value;
+		t.gen = gen;
+	}
+	return value;
+}
+} // namespace
+
 uint64_t bpf_get_current_uid_gid(uint64_t, uint64_t, uint64_t, uint64_t,
 				 uint64_t)
 {
+	if (__builtin_expect(bpftime_kernel_notify_active, 0))
+		return notified_uid_gid();
 	if (!credential_cache_enabled.load(std::memory_order_acquire))
 		return query_credentials();
 	auto value = cached_credentials.load(std::memory_order_acquire);
@@ -892,7 +923,8 @@ void careful_copy_comm(char *buf, uint64_t size, const char *comm)
 {
 	careful_comm_entry &e = careful_comm_tls;
 	const uint64_t epoch =
-		careful_comm_epoch.load(std::memory_order_acquire);
+		careful_comm_epoch.load(std::memory_order_acquire) +
+		bpftime_kernel_notify_epoch();
 	if (__builtin_expect(e.gen == epoch, 1)) {
 		careful_copy_comm((char *)(uintptr_t)buf, size, e.comm);
 		return 0;
@@ -906,6 +938,7 @@ void careful_copy_comm(char *buf, uint64_t size, const char *comm)
 	comm[15] = '\0';
 	if (careful_comm_cache_enabled.load(std::memory_order_relaxed) &&
 	    e.renaming == 0 && bpftime_careful_spawning == 0 &&
+	    !bpftime_kernel_notify_uncached() &&
 	    !bpftime_identity_tls_shared() &&
 	    bpftime_identity_in_own_process()) {
 		memcpy(e.comm, comm, sizeof(e.comm));

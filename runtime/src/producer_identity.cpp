@@ -18,6 +18,9 @@ extern "C" {
 // and no fork handler runs for it; identities cached before the bump are
 // checked again. Exported for the transformer (agent.version).
 __attribute__((visibility("default"))) uint64_t bpftime_identity_epoch = 0;
+__attribute__((visibility("default"), aligned(64))) bpftime_kernel_notify_state
+	bpftime_kernel_notify = {};
+__attribute__((visibility("default"))) bool bpftime_kernel_notify_active = false;
 
 // Dnext careful mode switch (see producer_identity.hpp). `used`: the agent's
 // vfork stub reads it from asm, which LTO does not see.
@@ -175,13 +178,18 @@ void identity_detail::read_identity(int &pid, int64_t &tid)
 	    (tls_shared || bpftime_careful_spawning ||
 	     identity_cache_disabled.load(std::memory_order_relaxed)))
 		return;
+	// Kernel notification: after a TLS-sharing clone or an execve, or
+	// while a vfork-like child lives, nothing is cached.
+	if (__builtin_expect(bpftime_kernel_notify_uncached(), 0))
+		return;
 	// Another pid than the process's: a vfork child, whose ids are not
 	// this thread's. Cache only the thread's own.
 	if (pid == process_pid) {
 		cache.pid = pid;
 		cache.tid = tid;
 		cache.epoch =
-			__atomic_load_n(&bpftime_identity_epoch, __ATOMIC_RELAXED);
+			__atomic_load_n(&bpftime_identity_epoch, __ATOMIC_RELAXED) +
+			bpftime_kernel_notify_epoch();
 	}
 }
 
