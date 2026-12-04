@@ -35,6 +35,8 @@
 #include <sys/syscall.h>
 #include <sys/uio.h>
 #include <unistd.h>
+#include <signal.h>
+#include <time.h>
 
 struct state {
 	uint64_t epoch;
@@ -86,8 +88,18 @@ static int wr(int tid, uint64_t addr, const void *in, size_t len)
 	return process_vm_writev(tid, &l, 1, &r, 1, 0) == (ssize_t)len ? 0 : -1;
 }
 
-int main(void)
+int main(int argc, char **argv)
 {
+	// --detach: fork once more and let the spawner reap this process at once,
+	// so the supervisor is not a child of the traced process (an application
+	// that waits for all its children must not see it).
+	if (argc > 1 && strcmp(argv[1], "--detach") == 0) {
+		pid_t c = fork();
+		if (c < 0)
+			return 1;
+		if (c > 0)
+			_exit(0);
+	}
 	struct hello h;
 	char cbuf[CMSG_SPACE(sizeof(int))];
 	struct iovec io = { &h, sizeof(h) };
@@ -113,7 +125,7 @@ int main(void)
 	if (!req || !resp)
 		return 0; // the kernel then fails trapped calls with ENOSYS
 	long notified = 0, write_failures = 0;
-	int vfork_parent = 0;
+	int vfork_parent = 0, idle = 0;
 	const int log = getenv("BPFTIME_NOTIFY_HELPER_LOG") != NULL;
 	for (;;) {
 		struct pollfd p = { nfd, POLLIN, 0 };
@@ -122,8 +134,19 @@ int main(void)
 				continue;
 			break;
 		}
-		if (p.revents & (POLLHUP | POLLERR | POLLNVAL))
+		if (p.revents & (POLLERR | POLLNVAL))
 			break;
+		// POLLHUP alone ("no task uses the filter") comes after a child's
+		// exit while the installer still uses the filter (Linux 6.12):
+		// leave only once the installer is gone and nothing arrives.
+		if ((p.revents & POLLHUP) && !(p.revents & POLLIN)) {
+			if (kill(h.pid, 0) != 0 && errno == ESRCH && ++idle > 20)
+				break;
+			struct timespec ts = { 0, 50 * 1000 * 1000 };
+			nanosleep(&ts, NULL);
+			continue;
+		}
+		idle = 0;
 		memset(req, 0, sizeof(*req));
 		if (ioctl(nfd, SECCOMP_IOCTL_NOTIF_RECV, req) != 0) {
 			if (errno == EINTR || errno == ENOENT)

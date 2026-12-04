@@ -186,7 +186,7 @@ __attribute__((visibility("default"))) int bpftime_agent_setup_kernel_notify(voi
 	posix_spawn_file_actions_t fa;
 	posix_spawn_file_actions_init(&fa);
 	posix_spawn_file_actions_adddup2(&fa, sv[1], 3);
-	char *argv[] = { "bpftime-notify-helper", NULL };
+	char *argv[] = { "bpftime-notify-helper", "--detach", NULL };
 	char *envp[] = { NULL }; // no LD_PRELOAD: the helper runs no agent
 	pid_t helper = -1;
 	int rc = posix_spawn(&helper, path, &fa, NULL, argv, envp);
@@ -196,11 +196,11 @@ __attribute__((visibility("default"))) int bpftime_agent_setup_kernel_notify(voi
 		close(sv[0]);
 		return -3;
 	}
+	waitpid(helper, NULL, 0); // the detached supervisor is not our child
 	int listener = install_filter();
 	if (listener < 0) {
 		int saved = errno;
 		close(sv[0]); // the helper exits on EOF
-		waitpid(helper, NULL, WNOHANG);
 		errno = saved;
 		return -4;
 	}
