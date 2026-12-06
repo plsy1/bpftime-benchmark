@@ -1,0 +1,59 @@
+// Frequency survey (C1, 12-06): which process/thread creations, renames and credential changes bypass the libc
+// paths an in-process runtime can interpose. Read-only, system-wide. One line per event:
+//   EV <class> <pid> <tid> <comm> [flags]      EXEC <pid> <filename>
+// Classes:
+//   fork_libc      clone/clone3 without CLONE_VM from a thread inside libc fork() (atfork handlers run)
+//   fork_nohandler clone/clone3/fork without CLONE_VM, not inside libc fork() (_Fork, raw clone, Go, ...)
+//   vm_child       clone/clone3 with CLONE_VM, without CLONE_THREAD (vfork, posix_spawn, Go forkExec): shares memory;
+//                  "tls" suffix if CLONE_SETTLS is set (then it does not share the parent's TLS)
+//   vfork_sys      the vfork system call
+//   thread_libc    CLONE_THREAD from inside pthread_create;  thread_raw  CLONE_THREAD otherwise
+//   rename_prctl   prctl(PR_SET_NAME);  rename_proc  open of a */comm file for writing
+//   setid_libc     set*id/setgroups system call while a libc set*id wrapper runs in that process; setid_raw otherwise
+config = { max_strlen = 128 }
+uprobe:/lib/x86_64-linux-gnu/libc.so.6:fork { @infork[tid] = 1; }
+uretprobe:/lib/x86_64-linux-gnu/libc.so.6:fork { delete(@infork[tid]); }
+uprobe:/lib/x86_64-linux-gnu/libc.so.6:pthread_create { @inpc[tid] = 1; }
+uretprobe:/lib/x86_64-linux-gnu/libc.so.6:pthread_create { delete(@inpc[tid]); }
+uprobe:/lib/x86_64-linux-gnu/libc.so.6:setuid, uprobe:/lib/x86_64-linux-gnu/libc.so.6:setgid,
+uprobe:/lib/x86_64-linux-gnu/libc.so.6:setreuid, uprobe:/lib/x86_64-linux-gnu/libc.so.6:setregid,
+uprobe:/lib/x86_64-linux-gnu/libc.so.6:setresuid, uprobe:/lib/x86_64-linux-gnu/libc.so.6:setresgid,
+uprobe:/lib/x86_64-linux-gnu/libc.so.6:seteuid, uprobe:/lib/x86_64-linux-gnu/libc.so.6:setegid,
+uprobe:/lib/x86_64-linux-gnu/libc.so.6:setfsuid, uprobe:/lib/x86_64-linux-gnu/libc.so.6:setfsgid,
+uprobe:/lib/x86_64-linux-gnu/libc.so.6:setgroups { @insetid[pid] = 1; }
+uretprobe:/lib/x86_64-linux-gnu/libc.so.6:setuid, uretprobe:/lib/x86_64-linux-gnu/libc.so.6:setgid,
+uretprobe:/lib/x86_64-linux-gnu/libc.so.6:setreuid, uretprobe:/lib/x86_64-linux-gnu/libc.so.6:setregid,
+uretprobe:/lib/x86_64-linux-gnu/libc.so.6:setresuid, uretprobe:/lib/x86_64-linux-gnu/libc.so.6:setresgid,
+uretprobe:/lib/x86_64-linux-gnu/libc.so.6:seteuid, uretprobe:/lib/x86_64-linux-gnu/libc.so.6:setegid,
+uretprobe:/lib/x86_64-linux-gnu/libc.so.6:setfsuid, uretprobe:/lib/x86_64-linux-gnu/libc.so.6:setfsgid,
+uretprobe:/lib/x86_64-linux-gnu/libc.so.6:setgroups { delete(@insetid[pid]); }
+
+tracepoint:syscalls:sys_enter_clone { $f = args->clone_flags; @f[tid] = $f; @isclone[tid] = 1; }
+tracepoint:syscalls:sys_enter_clone3 { $f = *(uint64 *)uptr(args->uargs); @f[tid] = $f; @isclone[tid] = 1; }
+tracepoint:syscalls:sys_enter_clone, tracepoint:syscalls:sys_enter_clone3 /@isclone[tid]/ {
+  $f = @f[tid];
+  if ($f & 0x10000) {                       // CLONE_THREAD
+    if (@inpc[tid]) { printf("EV thread_libc %llu %d %d %s %x\n", cgroup, pid, tid, comm, $f); }
+    else { printf("EV thread_raw %llu %d %d %s %x\n", cgroup, pid, tid, comm, $f); }
+  } else if ($f & 0x100) {                  // CLONE_VM
+    if ($f & 0x80000) { printf("EV vm_child_tls %llu %d %d %s %x\n", cgroup, pid, tid, comm, $f); }
+    else { printf("EV vm_child %llu %d %d %s %x\n", cgroup, pid, tid, comm, $f); }
+  } else {
+    if (@infork[tid]) { printf("EV fork_libc %llu %d %d %s %x\n", cgroup, pid, tid, comm, $f); }
+    else { printf("EV fork_nohandler %llu %d %d %s %x\n", cgroup, pid, tid, comm, $f); }
+  }
+  delete(@isclone[tid]); delete(@f[tid]);
+}
+tracepoint:syscalls:sys_enter_fork { printf("EV fork_nohandler %llu %d %d %s 0\n", cgroup, pid, tid, comm); }
+tracepoint:syscalls:sys_enter_vfork { printf("EV vfork_sys %llu %d %d %s 0\n", cgroup, pid, tid, comm); }
+tracepoint:syscalls:sys_enter_prctl /args->option == 15/ { printf("EV rename_prctl %llu %d %d %s 0\n", cgroup, pid, tid, comm); }
+tracepoint:syscalls:sys_enter_openat /(args->flags & 3) != 0 && strcontains(str(args->filename), "/comm")/ {
+  printf("EV rename_proc %llu %d %d %s %s\n", cgroup, pid, tid, comm, str(args->filename)); }
+tracepoint:syscalls:sys_enter_setuid, tracepoint:syscalls:sys_enter_setgid, tracepoint:syscalls:sys_enter_setreuid,
+tracepoint:syscalls:sys_enter_setregid, tracepoint:syscalls:sys_enter_setresuid, tracepoint:syscalls:sys_enter_setresgid,
+tracepoint:syscalls:sys_enter_setfsuid, tracepoint:syscalls:sys_enter_setfsgid, tracepoint:syscalls:sys_enter_setgroups {
+  if (@insetid[pid]) { printf("EV setid_libc %llu %d %d %s 0\n", cgroup, pid, tid, comm); }
+  else { printf("EV setid_raw %llu %d %d %s 0\n", cgroup, pid, tid, comm); }
+}
+tracepoint:sched:sched_process_exec { printf("EXEC %d %s\n", pid, str(args->filename)); }
+END { clear(@infork); clear(@inpc); clear(@insetid); clear(@f); clear(@isclone); }

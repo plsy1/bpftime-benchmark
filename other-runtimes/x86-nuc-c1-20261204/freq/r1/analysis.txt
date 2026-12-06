@@ -1,0 +1,33 @@
+| workload | fork_libc | fork_nohandler | vm_child | vm_child_tls | vfork_sys | thread_libc | thread_raw | rename_prctl | rename_proc | setid_libc | setid_raw |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| python | 20 |  |  |  | 200 |  |  |  |  |  |  |
+| bash | 1001 |  |  |  |  |  |  |  |  |  |  |
+| make | 4 |  | 96 |  | 2 |  |  |  |  |  |  |
+| git | 93 |  |  |  |  | 1 |  |  | 2 |  |  |
+| node | 200 |  |  |  |  | 6 |  |  |  |  |  |
+| java |  |  | 200 |  |  | 24 |  | 423 |  |  |  |
+| rust |  |  | 200 |  |  | 4 |  | 4 |  |  |  |
+| gostatic |  |  | 201 |  |  |  | 4 |  |  |  |  |
+| gocgo |  |  | 201 |  |  | 5 |  |  |  |  |  |
+| nginx | 9 |  |  |  | 10 |  |  |  |  | 24 |  |
+| docker |  | 6 | 39 |  | 3 | 187 | 285 | 9 |  | 6 | 9 |
+
+background (10 min idle; program: class counts)
+  sshd-session: {'fork_libc': 5, 'setid_libc': 68, 'setid_raw': 8, 'vm_child': 1}
+  tailscale: {'thread_raw': 57}
+  sh: {'vfork_sys': 47, 'fork_libc': 9}
+  git: {'thread_libc': 44}
+  systemd: {'vm_child': 10, 'fork_nohandler': 12, 'rename_prctl': 12}
+  tailscale-watch: {'fork_libc': 30}
+  16: {'rename_prctl': 10}
+  smartdns-ui: {'thread_raw': 5, 'rename_prctl': 5}
+  cron: {'fork_libc': 3, 'setid_libc': 4}
+  sshd-auth: {'setid_libc': 7}
+  systemd-journal: {'thread_libc': 3, 'rename_prctl': 3}
+  find: {'fork_libc': 3}
+  pool-spawner: {'thread_libc': 1, 'rename_prctl': 1}
+  run-parts: {'fork_libc': 2}
+  smbd: {'fork_libc': 1}
+  sshd: {'fork_libc': 1}
+  10-uname: {'vfork_sys': 1}
+  85-fwupd: {'vfork_sys': 1}

@@ -82,3 +82,6 @@ Deviations and notes:
   Exactness: E5/PREDICTIONS-v6 + results/I8s-20261204 (Dsecpc), PREDICTIONS-v7 + results/I9u-20261205 (Dallpc; W7t hang
   under DIAG_EXACT recorded as a deviation). Timers paused for DS1 and U1 and restored (timers-paused-20261204/-1205 on
   the NUC). U1's expectations plans/U1-EXPECT.md were hashed before the run (plans/U1.sha256); exploratory, not preregistered.
+- 2026-12-06: namespace test (E5 targets in their own PID / user namespace; PREDICTIONS-v8 part B): E5/ns-run.sh,
+  E5/compare_ns.py (reference = the kernel record), E5/results/NS-20261206.SUMMARY.md; run_e5.py gained the optional
+  E5_TARGET_WRAP hook (unset: unchanged). Per-run dump directories stay on the NUC (e5/runs/NS-20261206-*).

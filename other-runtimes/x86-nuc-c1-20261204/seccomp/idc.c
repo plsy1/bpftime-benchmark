@@ -5,6 +5,10 @@
  *      to a supervisor process (SECCOMP_RET_USER_NOTIF), which marks the caller's caches stale
  *      and lets the call continue (SECCOMP_USER_NOTIF_FLAG_CONTINUE)
  *   2: a system call per query (exact reference)
+ *   3: cache, invalidated in-process: the same calls hit SECCOMP_RET_TRAP unless issued from a trampoline page at a
+ *      fixed address (instruction-pointer allowlist); the SIGSYS handler marks the caches stale and resumes the
+ *      thread at a per-call-site trampoline (syscall; jmp back) that the filter allows. No supervisor process.
+ *      rt_sigprocmask is trapped too, to keep SIGSYS deliverable (glibc blocks all signals around clone).
  * Per-thread cache; per-process state written by the supervisor with process_vm_writev. */
 #define _GNU_SOURCE
 #include <dlfcn.h>
@@ -50,14 +54,14 @@ static void fill(void) {
 }
 static inline int fresh(void) {
     if (mode == 2) return 0;
-    if (mode == 1 && (ps.shared_tls | ps.vfork_pending)) return 0;
+    if ((mode == 1 || mode == 3) && (ps.shared_tls | ps.vfork_pending)) return 0;
     return tc.valid && tc.epoch == __atomic_load_n(&ps.epoch, __ATOMIC_ACQUIRE);
 }
-int idc_tid(void) { if (!fresh()) { if (mode == 2 || (mode == 1 && (ps.shared_tls | ps.vfork_pending))) return syscall(SYS_gettid); fill(); } return tc.tid; }
-int idc_pid(void) { if (!fresh()) { if (mode == 2 || (mode == 1 && (ps.shared_tls | ps.vfork_pending))) return syscall(SYS_getpid); fill(); } return tc.pid; }
-int idc_uid(void) { if (!fresh()) { if (mode == 2 || (mode == 1 && (ps.shared_tls | ps.vfork_pending))) return syscall(SYS_getuid); fill(); } return tc.uid; }
+int idc_tid(void) { if (!fresh()) { if (mode == 2 || ((mode == 1 || mode == 3) && (ps.shared_tls | ps.vfork_pending))) return syscall(SYS_gettid); fill(); } return tc.tid; }
+int idc_pid(void) { if (!fresh()) { if (mode == 2 || ((mode == 1 || mode == 3) && (ps.shared_tls | ps.vfork_pending))) return syscall(SYS_getpid); fill(); } return tc.pid; }
+int idc_uid(void) { if (!fresh()) { if (mode == 2 || ((mode == 1 || mode == 3) && (ps.shared_tls | ps.vfork_pending))) return syscall(SYS_getuid); fill(); } return tc.uid; }
 void idc_comm(char *out) {
-    if (!fresh()) { if (mode == 2 || (mode == 1 && (ps.shared_tls | ps.vfork_pending))) { syscall(SYS_prctl, PR_GET_NAME, out, 0, 0, 0); return; } fill(); }
+    if (!fresh()) { if (mode == 2 || ((mode == 1 || mode == 3) && (ps.shared_tls | ps.vfork_pending))) { syscall(SYS_prctl, PR_GET_NAME, out, 0, 0, 0); return; } fill(); }
     memcpy(out, tc.comm, 16);
 }
 static void bump_local(void) { __atomic_add_fetch(&ps.epoch, 1, __ATOMIC_RELEASE); }
@@ -165,12 +169,133 @@ static void send_hello(int sock, int fd) {
     struct cmsghdr *cm = CMSG_FIRSTHDR(&m); cm->cmsg_level = SOL_SOCKET; cm->cmsg_type = SCM_RIGHTS;
     cm->cmsg_len = CMSG_LEN(sizeof(int)); memcpy(CMSG_DATA(cm), &fd, sizeof fd); sendmsg(sock, &m, MSG_NOSIGNAL);
 }
+
+/* ---- mode 3: SECCOMP_RET_TRAP + instruction-pointer allowlist, in-process SIGSYS handler ---- */
+#include <ucontext.h>
+#define TRAMP_ADDR 0x6f0000000000UL
+#define TRAMP_SIZE 4096
+#define NTRAMP (TRAMP_SIZE / 16)
+static volatile uint64_t tramp_key[NTRAMP];          /* return address served by each 16-byte entry */
+static pid_t vfork_parent3;
+static __thread uint64_t sigset_copy;                /* rt_sigprocmask argument with SIGSYS removed */
+static unsigned char *tramp;
+static uint64_t tramp_for(uint64_t ret) {
+    unsigned h = (unsigned)((ret >> 2) * 2654435761u) % NTRAMP;
+    for (unsigned i = 0; i < NTRAMP; i++) {
+        unsigned k = (h + i) % NTRAMP; uint64_t cur = __atomic_load_n(&tramp_key[k], __ATOMIC_ACQUIRE);
+        if (cur == ret) return TRAMP_ADDR + k * 16;
+        if (cur == 0) {
+            uint64_t want = 0;
+            if (__atomic_compare_exchange_n(&tramp_key[k], &want, 1, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) {
+                unsigned char *e = tramp + k * 16;              /* syscall; movabs $ret,%r11; jmp *%r11 */
+                e[0] = 0x0f; e[1] = 0x05; e[2] = 0x49; e[3] = 0xbb; memcpy(e + 4, &ret, 8);
+                e[12] = 0x41; e[13] = 0xff; e[14] = 0xe3; e[15] = 0xcc;
+                __atomic_store_n(&tramp_key[k], ret, __ATOMIC_RELEASE);
+                return TRAMP_ADDR + k * 16;
+            }
+            while (__atomic_load_n(&tramp_key[k], __ATOMIC_ACQUIRE) == 1) ;
+            if (__atomic_load_n(&tramp_key[k], __ATOMIC_ACQUIRE) == ret) return TRAMP_ADDR + k * 16;
+        }
+    }
+    return 0;
+}
+static void on_sigsys(int sig, siginfo_t *si, void *ctx) {
+    (void)sig;
+    ucontext_t *uc = ctx; greg_t *g = uc->uc_mcontext.gregs;
+    if (si->si_code != 1 /* SYS_SECCOMP */) return;
+    int nr = si->si_syscall;
+    if (nr == SYS_rt_sigprocmask) {
+        uint64_t set = 0; struct iovec l = { &set, 8 }, r = { (void *)g[REG_RSI], 8 };
+        if (process_vm_readv(getpid(), &l, 1, &r, 1, 0) == 8) {
+            sigset_copy = set & ~(1ULL << (SIGSYS - 1)); g[REG_RSI] = (greg_t)&sigset_copy;
+        }
+    } else {
+        uint64_t flags = 0; int vm_notls = 0, vfork_like = 0;
+        if (nr == SYS_clone) flags = (uint64_t)g[REG_RDI];
+        else if (nr == SYS_clone3) {
+            struct iovec l = { &flags, 8 }, r = { (void *)g[REG_RDI], 8 };
+            if (process_vm_readv(getpid(), &l, 1, &r, 1, 0) != 8) flags = CLONE_VM;
+        }
+        if (nr == SYS_vfork) { vm_notls = 1; vfork_like = 1; }
+        else if ((nr == SYS_clone || nr == SYS_clone3) && (flags & CLONE_VM) && !(flags & CLONE_SETTLS)) {
+            vm_notls = 1; vfork_like = !!(flags & CLONE_VFORK);
+        }
+        pid_t me = (pid_t)syscall(SYS_gettid);
+        if (vm_notls && vfork_like) { __atomic_add_fetch(&ps.vfork_pending, 1, __ATOMIC_ACQ_REL); vfork_parent3 = me; }
+        else if (vm_notls) ps.shared_tls = 1;
+        if ((nr == SYS_execve || nr == SYS_execveat || nr == SYS_exit || nr == SYS_exit_group) && ps.vfork_pending > 0 && me != vfork_parent3)
+            __atomic_sub_fetch(&ps.vfork_pending, 1, __ATOMIC_ACQ_REL);
+        if (nr == SYS_execve || nr == SYS_execveat) ps.shared_tls = 1;   /* if the exec fails, the old image runs uncached */
+        __atomic_add_fetch(&ps.epoch, 1, __ATOMIC_ACQ_REL);
+    }
+    uint64_t t = tramp_for((uint64_t)g[REG_RIP]);
+    if (!t) { g[REG_RAX] = -ENOSYS; return; }                 /* table full: the call fails (counted by the caller) */
+    g[REG_RIP] = (greg_t)t; g[REG_RAX] = nr;
+}
+static int install_trap_filter(void) {
+    struct sock_filter f[64]; int n = 0, nt = sizeof trapped / sizeof trapped[0];
+    const uint32_t ip_off = offsetof(struct seccomp_data, instruction_pointer);
+    f[n++] = (struct sock_filter)BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(struct seccomp_data, arch));
+    f[n++] = (struct sock_filter)BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, AUDIT_ARCH_X86_64, 1, 0);
+    int allow0 = n; f[n++] = (struct sock_filter)BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ALLOW);
+    f[n++] = (struct sock_filter)BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(struct seccomp_data, nr));
+    int first = n;
+    for (int i = 0; i < nt; i++) f[n++] = (struct sock_filter)BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, trapped[i], 0, 0);
+    int j_prctl = n; f[n++] = (struct sock_filter)BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, SYS_prctl, 0, 0);
+    int j_mask = n;  f[n++] = (struct sock_filter)BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, SYS_rt_sigprocmask, 0, 0);
+    int allow = n;   f[n++] = (struct sock_filter)BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ALLOW);
+    int prctl_blk = n;
+    f[n++] = (struct sock_filter)BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(struct seccomp_data, args[0]));
+    int j_pn = n; f[n++] = (struct sock_filter)BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, PR_SET_NAME, 0, 0);
+    int mask_blk = n;
+    f[n++] = (struct sock_filter)BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(struct seccomp_data, args[0]));
+    int j_unb = n; f[n++] = (struct sock_filter)BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, SIG_UNBLOCK, 0, 0);
+    f[n++] = (struct sock_filter)BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(struct seccomp_data, args[1]));
+    int j_lo = n; f[n++] = (struct sock_filter)BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, 0, 0, 0);
+    f[n++] = (struct sock_filter)BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(struct seccomp_data, args[1]) + 4);
+    int j_hi = n; f[n++] = (struct sock_filter)BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, 0, 0, 0);
+    int chk = n;   /* instruction pointer in [TRAMP_ADDR, TRAMP_ADDR + TRAMP_SIZE] -> allow, else trap */
+    f[n++] = (struct sock_filter)BPF_STMT(BPF_LD | BPF_W | BPF_ABS, ip_off + 4);
+    int j_iph = n; f[n++] = (struct sock_filter)BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, (uint32_t)(TRAMP_ADDR >> 32), 0, 0);
+    f[n++] = (struct sock_filter)BPF_STMT(BPF_LD | BPF_W | BPF_ABS, ip_off);
+    int j_ipl = n; f[n++] = (struct sock_filter)BPF_JUMP(BPF_JMP | BPF_JGE | BPF_K, (uint32_t)TRAMP_ADDR, 0, 0);
+    int j_iph2 = n; f[n++] = (struct sock_filter)BPF_JUMP(BPF_JMP | BPF_JGT | BPF_K, (uint32_t)TRAMP_ADDR + TRAMP_SIZE, 0, 0);
+    int allow2 = n; f[n++] = (struct sock_filter)BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ALLOW);
+    int trap = n;   f[n++] = (struct sock_filter)BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_TRAP);
+#define TO(i, tgt) ((unsigned char)((tgt) - (i) - 1))
+    for (int i = 0; i < nt; i++) f[first + i].jt = TO(first + i, chk);
+    f[j_prctl].jt = TO(j_prctl, prctl_blk); f[j_mask].jt = TO(j_mask, mask_blk);
+    f[j_pn].jt = TO(j_pn, chk); f[j_pn].jf = TO(j_pn, allow2);
+    f[j_unb].jt = TO(j_unb, allow2);
+    f[j_lo].jf = TO(j_lo, chk);                    /* set pointer low word != 0 -> check */
+    f[j_hi].jt = TO(j_hi, allow2); f[j_hi].jf = TO(j_hi, chk);   /* NULL set -> allow */
+    f[j_iph].jf = TO(j_iph, trap);
+    f[j_ipl].jf = TO(j_ipl, trap);
+    f[j_iph2].jt = TO(j_iph2, trap);
+    (void)allow0; (void)allow;
+    struct sock_fprog prog = { .len = n, .filter = f };
+    if (prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0)) return -1;
+    return syscall(SYS_seccomp, SECCOMP_SET_MODE_FILTER, SECCOMP_FILTER_FLAG_TSYNC, &prog);
+}
+static int setup_trap(void) {
+    tramp = mmap((void *)TRAMP_ADDR, TRAMP_SIZE, PROT_READ | PROT_WRITE | PROT_EXEC,
+                 MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED_NOREPLACE, -1, 0);
+    if (tramp != (void *)TRAMP_ADDR) return -1;
+    struct sigaction sa; memset(&sa, 0, sizeof sa); sa.sa_sigaction = on_sigsys; sa.sa_flags = SA_SIGINFO | SA_ONSTACK;
+    sigfillset(&sa.sa_mask);
+    if (sigaction(SIGSYS, &sa, NULL)) return -1;
+    if (prctl(PR_GET_SECCOMP, 0, 0, 0, 0) == 2 && getenv("IDC_TRAP_ACTIVE")) return 0;   /* exec'd image: filter inherited */
+    if (install_trap_filter() != 0) return -1;
+    setenv("IDC_TRAP_ACTIVE", "1", 1);
+    return 0;
+}
 __attribute__((constructor)) static void idc_init(void) {
     const char *m = getenv("IDC_MODE"); mode = m ? atoi(m) : 0;
     if (mode == 0) pthread_atfork(NULL, NULL, atfork_child);
+    if (mode == 3) { if (setup_trap() != 0) mode = 2; return; }
     if (mode != 1) return;
     const char *hp = getenv("IDC_HELPER");
-    if (!hp) hp = "/home/y/src/bpftime-x86-runs/paper-20261124/builds/dsec/bpftime-notify-helper";
+    if (!hp) hp = "/home/y/src/bpftime-x86-runs/paper-20261124/builds/dsec2/bpftime-notify-helper";  /* fixed helper (--detach) */
     int sv[2]; if (socketpair(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0, sv)) { mode = 2; return; }
     posix_spawn_file_actions_t fa; posix_spawn_file_actions_init(&fa); posix_spawn_file_actions_adddup2(&fa, sv[1], 3);
     char *argv[] = { "bpftime-notify-helper", "--detach", NULL }; char *envp[] = { NULL }; pid_t hpid;

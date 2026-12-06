@@ -1,0 +1,23 @@
+=== mode 1
+[supdeath rc=139] RESULT supdeath fork=-1 errno=38 (Function not implemented); prctl=-1 errno=38 (Function not implemented)|RESULT supdeath exit test: fork failed|
+[orphan rc=0] RESULT orphan child after installer exit and a sibling's exit: fork=1 errno=0; prctl=0 errno=0|
+[exec_plain rc=0] child-ok|NoNewPrivs:	1 Seccomp:	2 RESULT exec_plain sh: exited 0|
+[exec_pre rc=0] child-ok|NoNewPrivs:	1 Seccomp:	2 RESULT exec_pre sh: exited 0|
+[nnp rc=0] sudo: The "no new privileges" flag is set, which prevents sudo from running as root.|sudo: If sudo is running in a container, you may need to adjust the container configuration to disable the flag.|RESULT nnp sudo -n id -u: exited 1 (uid 1000)|
+[listener rc=0] RESULT listener second NEW_LISTENER filter: -1 errno=16 (Device or resource busy)|
+[sigsys rc=0] RESULT sigsys after SIG_DFL, fork=1 errno=0|
+[setxid rc=0] RESULT setxid glibc setresuid with 3 threads: 0 errno=0|
+[ssbd rc=0] RESULT ssbd Seccomp:	2|RESULT ssbd Speculation_Store_Bypass:	thread vulnerable|
+[late] thread 1 Seccomp:	2|RESULT late fork child: cached pid right|thread 1 Seccomp:	2|thread 0 Seccomp:	2|thread 2 Seccomp:	2|
+=== mode 3
+[orphan rc=0] RESULT orphan child after installer exit and a sibling's exit: fork=1 errno=0; prctl=0 errno=0|
+[exec_plain rc=0] RESULT exec_plain sh: signaled 31|
+[exec_pre rc=0] RESULT exec_pre sh: signaled 31|
+[nnp rc=0] sudo: The "no new privileges" flag is set, which prevents sudo from running as root.|sudo: If sudo is running in a container, you may need to adjust the container configuration to disable the flag.|RESULT nnp sudo -n id -u: signaled 31 (uid 1000)|
+[listener rc=0] RESULT listener second NEW_LISTENER filter: 3 errno=0 (ok)|
+[sigsys rc=159] |
+[setxid rc=0] RESULT setxid glibc setresuid with 3 threads: 0 errno=0|
+[ssbd rc=0] RESULT ssbd Seccomp:	2|RESULT ssbd Speculation_Store_Bypass:	thread vulnerable|
+[late] thread 0 Seccomp:	2|thread 1 Seccomp:	2|RESULT late fork child: cached pid right|thread 0 Seccomp:	2|thread 1 Seccomp:	2|thread 2 Seccomp:	2|
+mode 1 [exec_pre] child-ok|NoNewPrivs:	1 Seccomp:	2 RESULT exec_pre sh: exited 0|
+mode 3 [exec_pre] child-ok|NoNewPrivs:	1 Seccomp:	2 RESULT exec_pre sh: exited 0|

@@ -100,3 +100,11 @@ Sources, scripts, text results and the pinned rerun's raw CSV. Not included: com
   against `lttng-ust-base.txt` (the libidc delegation and a fix of LTTng-UST's environment cache, which kept pointers
   that nginx's process-title code overwrites, so a forked worker never registered with a per-user session daemon).
   Not included: traces, the nginx access logs and the self-signed test key.
+
+## Added 12-06 (reviewer A W3, W4)
+- `freq/`: how often real software takes paths a cache cannot see. survey.bt (system-wide kernel tracing, read-only),
+  run-battery.sh (each workload in its own cgroup), workload sources in w/ (binaries not included), results r1/
+  (SUMMARY.md, analysis.txt, events.txt). Predictions: uprobe/x86-nuc-paper-20261125/E5/PREDICTIONS-v8.md part A.
+- `seccomp/` 12-06: libidc mode 3 (SECCOMP_RET_TRAP + instruction-pointer allowlist, in-process SIGSYS handler),
+  hazard tests (hazards.c, hz-late.c, hazards-r1.txt), exactness (exact-mode3-r1.txt), pinned costs and the rate sweep
+  (cost2-r10.csv, analysis2-r10.txt); README.md last section. Predictions: E5/PREDICTIONS-v9.md.

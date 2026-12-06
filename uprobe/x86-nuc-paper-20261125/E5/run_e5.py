@@ -393,7 +393,10 @@ def one_leg(a):
                 continue
             tmo = min(a.timeout, left)
             tt = time.time()
-            cmd = ['sudo', '-n', 'env', *target_env, TARGET, '--scenario', s, '--iters',
+            # 12-06 namespace test: E5_TARGET_WRAP (e.g. 'unshare --pid --fork --mount-proc') runs the target in its own
+            # namespace; placed before env so the agent preload reaches only the target. Unset: unchanged.
+            wrap = os.environ.get('E5_TARGET_WRAP', '').split()
+            cmd = ['sudo', '-n', *wrap, 'env', *target_env, TARGET, '--scenario', s, '--iters',
                    str(a.iters), '--truth', str(d / f'truth-{s}.txt')]
             if s == 'W12':
                 cmd += ['--churn-seconds', str(max(1, int(min(a.churn_seconds, tmo - 15))))]
