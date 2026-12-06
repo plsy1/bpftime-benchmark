@@ -1,0 +1,63 @@
+== ludi items: median per pass (ms; n processes; spread max-min %)
+  empty               53.046 (n 10, 0.37%) |    53.037 (n 10, 1.16%)
+  empty-aa            52.996 (n 10, 0.47%) |    52.928 (n 10, 1.10%)
+  empty2              53.335 (n 10, 0.49%) |    53.320 (n 10, 0.92%)
+  mo1530              60.032 (n 10, 1.24%) |    60.107 (n 10, 1.37%)
+  mo1531              60.873 (n 10, 1.18%) |    60.502 (n 10, 1.64%)
+  mo1532              81.104 (n 10, 0.32%) |    81.064 (n 10, 1.14%)
+  mo1533              63.547 (n 10, 0.87%) |    63.495 (n 10, 0.74%)
+  mo1534-absent       65.838 (n 10, 1.45%) |    65.784 (n 10, 1.86%)
+  o1530-nogate        59.335 (n 10, 1.93%) |    59.394 (n 10, 1.62%)
+  o1531-ldst          56.779 (n 10, 0.98%) |    56.769 (n 10, 0.71%)
+  o1531-nogate        60.090 (n 10, 2.20%) |    59.989 (n 10, 1.79%)
+  o1531-nop           53.572 (n 10, 0.72%) |    53.528 (n 10, 1.03%)
+  o1531-one           55.042 (n 10, 0.75%) |    54.960 (n 10, 0.91%)
+  o1531-wide          57.436 (n 10, 1.31%) |    57.412 (n 10, 0.33%)
+  o1532-faithful      79.127 (n 10, 1.04%) |    79.252 (n 10, 0.43%)
+  o1532-lane          60.880 (n 10, 0.78%) |    60.914 (n 10, 1.60%)
+  o1532-null          54.367 (n 10, 0.58%) |    54.338 (n 10, 0.87%)
+  o1532-tidmask       64.399 (n 10, 1.18%) |    64.453 (n 10, 0.52%)
+  o1532-warpmajor     78.613 (n 10, 0.85%) |    78.749 (n 10, 0.67%)
+  o1533-dir           57.763 (n 10, 0.82%) |    57.669 (n 10, 2.04%)
+  o1534-nocall        54.707 (n 10, 0.94%) |    54.831 (n 10, 0.96%)
+  o1534-nored         58.999 (n 10, 0.60%) |    59.010 (n 10, 2.63%)
+  o1534-retnp         55.167 (n 10, 0.90%) |    55.151 (n 10, 1.01%)
+
+== resolution: A/A |empty - empty-aa| per pass: 0.0500 / 0.1090 ms; pass shift of empty: 0.0095
+
+== pieces (upper - lower; share of the map's added time)
+-- gate (framework)
+  gate: o1531-nop - empty                       +0.5255 ms +0.0030 ns/thr |  +0.4910 ms +0.0028 ns/thr
+  gate cross-check: mo1531 - o1531-nogate       +0.7825 ms +0.0044 ns/thr |  +0.5120 ms +0.0029 ns/thr
+-- 1530 (drop vs empty2: 11.15% / 11.29%)
+  value in local memory: nogate - empty2        +6.0000 ms +0.0339 ns/thr  89.6% |  +6.0735 ms +0.0343 ns/thr  89.5%
+  gates: mo1530 - nogate                        +0.6965 ms +0.0039 ns/thr  10.4% |  +0.7130 ms +0.0040 ns/thr  10.5%
+  total: mo1530 - empty2                        +6.6965 ms +0.0379 ns/thr 100.0% |  +6.7865 ms +0.0384 ns/thr 100.0%
+-- 1531 (drop vs empty: 12.86% / 12.34%)
+  gate: nop - empty                             +0.5255 ms +0.0030 ns/thr   6.7% |  +0.4910 ms +0.0028 ns/thr   6.6%
+  address + plain load/add/store: ldst - nop    +3.2080 ms +0.0181 ns/thr  41.0% |  +3.2410 ms +0.0183 ns/thr  43.4%
+  atomic instead of plain access: mo1531 - ldst  +4.0935 ms +0.0231 ns/thr  52.3% |  +3.7330 ms +0.0211 ns/thr  50.0%
+  total: mo1531 - empty                         +7.8270 ms +0.0443 ns/thr 100.0% |  +7.4650 ms +0.0422 ns/thr 100.0%
+  one counter: one - mo1531                     -5.8310 ms -0.0330 ns/thr |  -5.5410 ms -0.0313 ns/thr
+  slot per thread index: wide - mo1531          -3.4370 ms -0.0194 ns/thr |  -3.0900 ms -0.0175 ns/thr
+-- 1533 (drop vs empty: 16.53% / 16.47%)
+  gate: o1531-nop - empty                       +0.5255 ms +0.0030 ns/thr   5.0% |  +0.4910 ms +0.0028 ns/thr   4.7%
+  hash + directory load: dir - o1531-nop        +4.1915 ms +0.0237 ns/thr  39.9% |  +4.1420 ms +0.0234 ns/thr  39.6%
+  row, shard address, atomic: mo1533 - dir      +5.7845 ms +0.0327 ns/thr  55.1% |  +5.8250 ms +0.0329 ns/thr  55.7%
+  total: mo1533 - empty                        +10.5015 ms +0.0594 ns/thr 100.0% | +10.4580 ms +0.0591 ns/thr 100.0%
+  cross-check: mo1533 - mo1531                  +2.6745 ms +0.0151 ns/thr |  +2.9930 ms +0.0169 ns/thr
+-- 1534 no consumer (drop vs empty: 19.43% / 19.38%)
+  gate: o1531-nop - empty                       +0.5255 ms +0.0030 ns/thr   4.1% |  +0.4910 ms +0.0028 ns/thr   3.9%
+  frame + record store: nocall - o1531-nop      +1.1355 ms +0.0064 ns/thr   8.9% |  +1.3030 ms +0.0074 ns/thr  10.2%
+  the call: retnp - nocall                      +0.4600 ms +0.0026 ns/thr   3.6% |  +0.3205 ms +0.0018 ns/thr   2.5%
+  emit body without drop counter: nored - retnp  +3.8320 ms +0.0217 ns/thr  30.0% |  +3.8585 ms +0.0218 ns/thr  30.3%
+  drop counter (RED): mo1534 - nored            +6.8385 ms +0.0387 ns/thr  53.5% |  +6.7745 ms +0.0383 ns/thr  53.1%
+  total: mo1534-absent - empty                 +12.7915 ms +0.0723 ns/thr 100.0% | +12.7475 ms +0.0721 ns/thr 100.0%
+-- 1532 (drop vs empty: 34.60% / 34.57%)
+  call, key on stack, gate: null - empty        +1.3210 ms +0.0075 ns/thr   4.7% |  +1.3015 ms +0.0074 ns/thr   4.6%
+  load and store, no index: lane - null         +6.5125 ms +0.0368 ns/thr  23.2% |  +6.5760 ms +0.0372 ns/thr  23.5%
+  index arithmetic, bounds: tidmask - lane      +3.5195 ms +0.0199 ns/thr  12.5% |  +3.5390 ms +0.0200 ns/thr  12.6%
+  footprint: faithful - tidmask                +14.7280 ms +0.0833 ns/thr  52.5% | +14.7995 ms +0.0837 ns/thr  52.8%
+  type dispatch: mo1532 - faithful              +1.9770 ms +0.0112 ns/thr   7.0% |  +1.8110 ms +0.0102 ns/thr   6.5%
+  total: mo1532 - empty                        +28.0580 ms +0.1586 ns/thr 100.0% | +28.0270 ms +0.1585 ns/thr 100.0%
+  index order: faithful - warpmajor             +0.5140 ms +0.0029 ns/thr |  +0.5035 ms +0.0028 ns/thr

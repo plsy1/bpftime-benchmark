@@ -1,0 +1,44 @@
+== tg items: median per pass (tokens/s; n processes; spread max-min %)
+  empty               66.583 (n  1, 0.00%) |    66.585 (n  1, 0.00%)
+  empty-aa            66.605 (n  1, 0.00%) |    66.269 (n  1, 0.00%)
+  empty2              65.769 (n  1, 0.00%) |    65.854 (n  1, 0.00%)
+  mo1530              63.981 (n  1, 0.00%) |    63.983 (n  1, 0.00%)
+  mo1531              63.377 (n  1, 0.00%) |    63.476 (n  1, 0.00%)
+  mo1533              60.704 (n  1, 0.00%) |    60.739 (n  1, 0.00%)
+  mo1534-absent       59.755 (n  1, 0.00%) |    59.697 (n  1, 0.00%)
+  o1530-nogate        65.243 (n  1, 0.00%) |    65.326 (n  1, 0.00%)
+  o1531-ldst          63.635 (n  1, 0.00%) |    63.487 (n  1, 0.00%)
+  o1531-nogate        64.389 (n  1, 0.00%) |    64.296 (n  1, 0.00%)
+  o1531-one           63.986 (n  1, 0.00%) |    64.102 (n  1, 0.00%)
+  o1531-wide          63.080 (n  1, 0.00%) |    63.010 (n  1, 0.00%)
+  o1533-dir           62.375 (n  1, 0.00%) |    62.444 (n  1, 0.00%)
+  o1534-nocall        64.831 (n  1, 0.00%) |    65.226 (n  1, 0.00%)
+  o1534-nored         60.975 (n  1, 0.00%) |    60.654 (n  1, 0.00%)
+  o1534-retnp         64.251 (n  1, 0.00%) |    64.206 (n  1, 0.00%)
+
+== resolution: A/A |empty - empty-aa| per pass: 4825.5285 / 71704.8204 ns/token; pass shift of empty: 473.6704
+
+== pieces (upper - lower; share of the map's added time)
+-- gate (framework)
+  gate cross-check: mo1531 - o1531-nogate      +247964.4796 ns/token +0.0101 ns/thr | +200965.1855 ns/token +0.0082 ns/thr
+-- 1530 (drop vs empty2: 2.72% / 2.84%)
+  value in local memory: nogate - empty2       +122606.2136 ns/token +0.0050 ns/thr  28.8% | +122781.8433 ns/token +0.0050 ns/thr  27.7%
+  gates: mo1530 - nogate                       +302422.9565 ns/token +0.0123 ns/thr  71.2% | +321217.0848 ns/token +0.0131 ns/thr  72.3%
+  total: mo1530 - empty2                       +425029.1701 ns/token +0.0173 ns/thr 100.0% | +443998.9281 ns/token +0.0181 ns/thr 100.0%
+-- 1531 (drop vs empty: 4.81% / 4.67%)
+  gate + address + plain access: ldst - empty  +695769.5244 ns/token +0.0284 ns/thr  91.6% | +732827.0509 ns/token +0.0299 ns/thr  99.6%
+  atomic instead of plain access: mo1531 - ldst +63922.1069 ns/token +0.0026 ns/thr   8.4% | +2754.3799 ns/token +0.0001 ns/thr   0.4% (within A/A)
+  total: mo1531 - empty                        +759691.6313 ns/token +0.0310 ns/thr 100.0% | +735581.4307 ns/token +0.0300 ns/thr 100.0%
+  one counter: one - mo1531                    -150027.6071 ns/token -0.0061 ns/thr | -153822.6938 ns/token -0.0063 ns/thr
+  slot per thread index: wide - mo1531         +74314.6579 ns/token +0.0030 ns/thr | +116635.8189 ns/token +0.0048 ns/thr
+-- 1533 (drop vs empty: 8.83% / 8.78%)
+  gate + hash + directory load: dir - empty    +1013286.2890 ns/token +0.0413 ns/thr  69.7% | +996147.2157 ns/token +0.0406 ns/thr  68.9%
+  row, shard address, atomic: mo1533 - dir     +441289.1885 ns/token +0.0180 ns/thr  30.3% | +449273.8491 ns/token +0.0183 ns/thr  31.1%
+  total: mo1533 - empty                        +1454575.4775 ns/token +0.0593 ns/thr 100.0% | +1445421.0648 ns/token +0.0590 ns/thr 100.0%
+  cross-check: mo1533 - mo1531                 +694883.8461 ns/token +0.0284 ns/thr | +709839.6340 ns/token +0.0290 ns/thr
+-- 1534 no consumer (drop vs empty: 10.26% / 10.34%)
+  gate + frame + record store: nocall - empty  +405892.3215 ns/token +0.0166 ns/thr  23.6% | +313003.2338 ns/token +0.0128 ns/thr  18.1%
+  the call: retnp - nocall                     +139143.1130 ns/token +0.0057 ns/thr   8.1% | +243559.5446 ns/token +0.0099 ns/thr  14.1%
+  emit body without drop counter: nored - retnp +836217.4397 ns/token +0.0341 ns/thr  48.7% | +912093.3476 ns/token +0.0372 ns/thr  52.6%
+  drop counter (RED): mo1534 - nored           +335000.8512 ns/token +0.0137 ns/thr  19.5% | +264246.4743 ns/token +0.0108 ns/thr  15.2%
+  total: mo1534-absent - empty                 +1716253.7253 ns/token +0.0700 ns/thr 100.0% | +1732902.6003 ns/token +0.0707 ns/thr 100.0%
