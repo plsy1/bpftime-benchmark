@@ -1,0 +1,9 @@
+# DS1 (exploratory, 12-04): kernel change notification through seccomp (Dsec = Dnext 6b6b247e + BPFTIME_SECCOMP_NOTIFY,
+# ladder/dsec-6b6b247e @ e03e088f, local). nginx, policy M, 16 B.
+# Questions: (1) cost of the notification mode: Dsec(pc)+CAREFUL+SECCOMP vs Dsec(pc)+CAREFUL, same binary;
+# (2) exact answers by notification vs by system calls: Dsecpc+CAREFUL+SECCOMP vs Dxn+BPFTIME_DIAG_EXACT=1 (exact Tern);
+# (3) both against the batched kernel (Kb) and the paper's checked Tern (Dnpc).
+--exp DS1 --round 0 --payload 16 --reps 11 --warmup 1 --legs B,K+SSLSNIFF_PB_WAKEUP=32,Dnpc,Dxn+BPFTIME_DIAG_EXACT=1,Dsecpc+BPFTIME_CAREFUL=1,Dsecpc+BPFTIME_CAREFUL=1+BPFTIME_SECCOMP_NOTIFY=1,Dsec+BPFTIME_CAREFUL=1,Dsec+BPFTIME_CAREFUL=1+BPFTIME_SECCOMP_NOTIFY=1
+--exp DS1 --round 1 --payload 16 --reps 10 --legs B,K+SSLSNIFF_PB_WAKEUP=32,Dnpc,Dxn+BPFTIME_DIAG_EXACT=1,Dsecpc+BPFTIME_CAREFUL=1,Dsecpc+BPFTIME_CAREFUL=1+BPFTIME_SECCOMP_NOTIFY=1,Dsec+BPFTIME_CAREFUL=1,Dsec+BPFTIME_CAREFUL=1+BPFTIME_SECCOMP_NOTIFY=1
+# perf sc: system calls per request (expect unchanged with the mode on: nginx makes no notified call per request)
+--exp DS1 --round 2 --payload 16 --reps 3 --secs 20 --perf-mode sc --legs Dsecpc@S4+BPFTIME_CAREFUL=1,Dsecpc@S4+BPFTIME_CAREFUL=1+BPFTIME_SECCOMP_NOTIFY=1

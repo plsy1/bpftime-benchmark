@@ -1,0 +1,150 @@
+diff --git a/src/common/getenv.c b/src/common/getenv.c
+index 55e6ad7..b016a49 100644
+--- a/src/common/getenv.c
++++ b/src/common/getenv.c
+@@ -5,6 +5,7 @@
+  */
+ 
+ #include <stdlib.h>
++#include <string.h>
+ #include <unistd.h>
+ #include <stdbool.h>
+ #include <stddef.h>
+@@ -119,7 +120,11 @@ void lttng_ust_getenv_init(void)
+ 				e->key);
+ 			continue;
+ 		}
+-		e->value = getenv(e->key);
++		/* C1 patch: copy the value. Programs that reuse the environment's
++		 * memory for their process title (nginx's setproctitle) overwrite it,
++		 * and a fork child re-running the constructor then read garbage
++		 * (the worker's per-user sessiond path became "/.lttng/..."). */
++		{ const char *v = getenv(e->key); e->value = v ? strdup(v) : NULL; }
+ 	}
+ 
+ 	/*
+diff --git a/src/lib/lttng-ust/lttng-context-procname.c b/src/lib/lttng-ust/lttng-context-procname.c
+index 66efefd..e9eb0f6 100644
+--- a/src/lib/lttng-ust/lttng-context-procname.c
++++ b/src/lib/lttng-ust/lttng-context-procname.c
+@@ -17,6 +17,7 @@
+ #include "lttng-tracer-core.h"
+ 
+ #include "context-internal.h"
++#include "c1-idc.h"
+ 
+ /* Maximum number of nesting levels for the procname cache. */
+ #define PROCNAME_NESTING_MAX	2
+@@ -39,6 +40,12 @@ static DEFINE_URCU_TLS(int, procname_nesting);
+ static inline
+ const char *wrapper_getprocname(void)
+ {
++	static __thread char c1_comm[LTTNG_UST_CONTEXT_PROCNAME_LEN];
++	if (caa_unlikely(lttng_ust_c1_delegate)) {
++		idc_comm(c1_comm);
++		c1_comm[LTTNG_UST_CONTEXT_PROCNAME_LEN - 1] = '\0';
++		return c1_comm;
++	}
+ 	int nesting = CMM_LOAD_SHARED(URCU_TLS(procname_nesting));
+ 
+ 	if (caa_unlikely(nesting >= PROCNAME_NESTING_MAX))
+diff --git a/src/lib/lttng-ust/lttng-context-vpid.c b/src/lib/lttng-ust/lttng-context-vpid.c
+index 57174b0..fe75308 100644
+--- a/src/lib/lttng-ust/lttng-context-vpid.c
++++ b/src/lib/lttng-ust/lttng-context-vpid.c
+@@ -16,6 +16,7 @@
+ #include <lttng/ust-ringbuffer-context.h>
+ 
+ #include "context-internal.h"
++#include "c1-idc.h"
+ 
+ /*
+  * We cache the result to ensure we don't trigger a system call for
+@@ -26,6 +27,8 @@ static pid_t cached_vpid;
+ static inline
+ pid_t wrapper_getvpid(void)
+ {
++	if (caa_unlikely(lttng_ust_c1_delegate))
++		return idc_pid();
+ 	pid_t vpid;
+ 
+ 	vpid = CMM_LOAD_SHARED(cached_vpid);
+diff --git a/src/lib/lttng-ust/lttng-context-vtid.c b/src/lib/lttng-ust/lttng-context-vtid.c
+index cfd0a11..5cd32e8 100644
+--- a/src/lib/lttng-ust/lttng-context-vtid.c
++++ b/src/lib/lttng-ust/lttng-context-vtid.c
+@@ -1,3 +1,4 @@
++#include <stdlib.h>
+ /*
+  * SPDX-License-Identifier: LGPL-2.1-only
+  *
+@@ -18,6 +19,7 @@
+ #include <urcu/tls-compat.h>
+ 
+ #include "context-internal.h"
++#include "c1-idc.h"
+ #include "lttng-tracer-core.h"
+ 
+ /*
+@@ -26,6 +28,13 @@
+  */
+ static DEFINE_URCU_TLS(pid_t, cached_vtid);
+ 
++int lttng_ust_c1_delegate;
++static void __attribute__((constructor)) lttng_ust_c1_init(void)
++{
++	const char *e = getenv("LTTNG_UST_C1_IDC");
++	lttng_ust_c1_delegate = e && e[0] == '1' && idc_tid && idc_pid && idc_uid && idc_comm;
++}
++
+ /*
+  * Upon fork or clone, the TID assigned to our thread is not the same as
+  * we kept in cache. Luckily, we are the only thread surviving in the
+@@ -51,6 +60,8 @@ size_t vtid_get_size(void *priv __attribute__((unused)),
+ static inline
+ pid_t wrapper_getvtid(void)
+ {
++	if (caa_unlikely(lttng_ust_c1_delegate))
++		return idc_tid();
+ 	pid_t vtid;
+ 
+ 	vtid = CMM_LOAD_SHARED(URCU_TLS(cached_vtid));
+diff --git a/src/lib/lttng-ust/lttng-context-vuid.c b/src/lib/lttng-ust/lttng-context-vuid.c
+index b50d8b9..45fb1c9 100644
+--- a/src/lib/lttng-ust/lttng-context-vuid.c
++++ b/src/lib/lttng-ust/lttng-context-vuid.c
+@@ -18,6 +18,7 @@
+ #include <lttng/ust-ringbuffer-context.h>
+ 
+ #include "context-internal.h"
++#include "c1-idc.h"
+ #include "common/creds.h"
+ 
+ 
+@@ -41,6 +42,8 @@ static uid_t cached_vuid = INVALID_UID;
+ static
+ uid_t get_vuid(void)
+ {
++	if (caa_unlikely(lttng_ust_c1_delegate))
++		return (uid_t)idc_uid();
+ 	uid_t vuid;
+ 
+ 	vuid = CMM_LOAD_SHARED(cached_vuid);
+diff --git a/src/lib/lttng-ust/c1-idc.h b/src/lib/lttng-ust/c1-idc.h
+new file mode 100644
+index 0000000..d48baeb
+--- /dev/null
++++ b/src/lib/lttng-ust/c1-idc.h
+@@ -0,0 +1,12 @@
++/* C1 experiment (paper, 2026-12-04): with LTTNG_UST_C1_IDC=1 and libidc loaded, the
++ * vtid, vpid, procname and vuid contexts are answered by libidc (cache with fork/set*id
++ * wrappers, a system call per query, or a cache invalidated through seccomp notification,
++ * as IDC_MODE selects) instead of LTTng-UST's own caches. */
++#ifndef _LTTNG_UST_C1_IDC_H
++#define _LTTNG_UST_C1_IDC_H
++extern int idc_tid(void) __attribute__((weak));
++extern int idc_pid(void) __attribute__((weak));
++extern int idc_uid(void) __attribute__((weak));
++extern void idc_comm(char *) __attribute__((weak));
++extern int lttng_ust_c1_delegate;
++#endif

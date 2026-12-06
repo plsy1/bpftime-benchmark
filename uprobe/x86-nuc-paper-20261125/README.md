@@ -44,6 +44,8 @@ session's check/exit files. Capture directories (cap/) stay on the NUC.
 | I5-20261126-try1 | x86 18-tool audit (E12 protocol): Tern exact 12/18, official 10, upstream 10, kernel 14; JVM USDT tools fail under every bpftime build (Frida) | SUMMARY.md (outputs > 5 MB not copied) |
 | I6-20261126 | memory from smaps_rollup of existing rows (agent +~10 MB shared per nginx worker; ≲ 0.3 MB/thread) | SUMMARY.md |
 | E7bT-20261126-try1 | E7b real tools on 4-thread HAProxy: funclatency Dn/K 1.132 (exact); memleak Dn/K 0.258 (x86 stack walk) | SUMMARY.md |
+| DS1-20261204-try1 (+ DS1smoke) | seccomp change notification in Tern (Dsec/Dsecpc): checked + careful + notification 1.215x Kb, +0.13 us/event over careful; exact by system calls +1.60 us | SUMMARY.md |
+| U1-20261205-try1 (+ U1smoke) | unified session for the main table and Fig. 1: one Tern binary Dall/Dallpc (all modes as switches), n=20, 29 legs incl. stage ladders; Tern+seccomp / current bpftime (checked) 1.106 | SUMMARY.md, analysis.txt |
 
 Deviations and notes:
 - 2026-11-26 00:27:05–12: an ssh from the Jetson session overlapped I3 round 2 rep 9 leg K (I3 DEVIATIONS.md; no
@@ -73,3 +75,10 @@ Deviations and notes:
   use a 512 MB shm (container /dev/shm 1 GiB). I5: e6/builds-i5 adds the transformer and CLI for Ol, Dn, Dnpc
   (audit.py E6_BUILDS override; .pre-i5 on the NUC).
 
+
+- 2026-12-04/05: kernel change notification (seccomp user notification) for Tern's identity caches: local branches
+  ladder/dsec-6b6b247e (e03e088f, a8888d42 supervisor fixes; patches/dsec) and ladder/dall-a8888d42 (+ the two
+  DIAG_EXACT commits, ffd8e69b; patches/dall). Builds builds/dsec, dsecpc (first helper), dsec2, dsecpc2, dall, dallpc.
+  Exactness: E5/PREDICTIONS-v6 + results/I8s-20261204 (Dsecpc), PREDICTIONS-v7 + results/I9u-20261205 (Dallpc; W7t hang
+  under DIAG_EXACT recorded as a deviation). Timers paused for DS1 and U1 and restored (timers-paused-20261204/-1205 on
+  the NUC). U1's expectations plans/U1-EXPECT.md were hashed before the run (plans/U1.sha256); exploratory, not preregistered.

@@ -32,7 +32,7 @@ date --iso-8601=seconds >"$LOG/started-at.txt"
 } >"$LOG/source-state.txt"
 {
   (gcc-13 --version | head -1; g++-13 --version | head -1; clang-19 --version | head -1) || true
-  /usr/lib/llvm-19/bin/llvm-config --version; ldd --version | head -1; cmake --version | head -1; ninja --version
+  /usr/lib/llvm-19/bin/llvm-config --version; ldd --version | sed -n 1p; cmake --version | sed -n 1p; ninja --version
 } >"$LOG/toolchain.txt"
 cmake -S "$ROOT" -B "$B" -G Ninja \
   -DCMAKE_BUILD_TYPE=RelWithDebInfo \
@@ -55,6 +55,7 @@ for t in "$@"; do
     bpftime-cli-cpp|bpftime) f=$(find "$B/tools/cli" -maxdepth 1 -type f -name bpftime | head -1); cp -a "$f" "$OUT/";;
   esac
 done
+[ -f "$B/runtime/agent/bpftime-notify-helper" ] && cp -a "$B/runtime/agent/bpftime-notify-helper" "$OUT/"  # dsec arms (12-04)
 cp "$LOG"/{source-state.txt,toolchain.txt,cmake-options.txt} "$OUT/"
 (cd "$OUT" && sha256sum $(ls | grep -v -E '\.txt$') >sha256.txt)
 date --iso-8601=seconds >"$LOG/finished-at.txt"

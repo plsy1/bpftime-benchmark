@@ -1,0 +1,41 @@
+From ffd8e69b0142590b3266e13f11aa3b71487638c0 Mon Sep 17 00:00:00 2001
+From: plsy1 <39407459+plsy1@users.noreply.github.com>
+Date: Tue, 24 Nov 2026 15:44:46 +0900
+Subject: [PATCH 2/2] paper diag: BPFTIME_DIAG_EXACT also reads the thread comm
+ with prctl on every call
+
+Port of 66ed229e onto c71a9987, whose bpftime_get_current_comm is upstream's
+pthread_once cache: the diag block runs first, before the cache.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ runtime/src/bpf_helper.cpp | 13 +++++++++++++
+ 1 file changed, 13 insertions(+)
+
+diff --git a/runtime/src/bpf_helper.cpp b/runtime/src/bpf_helper.cpp
+index 8c7b2a02b..762c1e252 100644
+--- a/runtime/src/bpf_helper.cpp
++++ b/runtime/src/bpf_helper.cpp
+@@ -978,6 +978,19 @@ extern "C" void bpftime_careful_comm_rename_end(void)
+ uint64_t bpftime_get_current_comm(uint64_t buf, uint64_t size, uint64_t,
+ 				  uint64_t, uint64_t)
+ {
++	if (unlikely(bpftime::bpftime_diag_exact)) {
++		// Paper diag: the thread's comm, as the kernel helper returns it
++		// (TASK_COMM_LEN 16, NUL-padded), one prctl per call.
++		char comm[16] = {};
++		if (prctl(PR_GET_NAME, comm, 0, 0, 0) != 0)
++			return (uint64_t)-1;
++		size_t n = size < sizeof(comm) ? (size_t)size : sizeof(comm);
++		memset((void *)(uintptr_t)buf, 0, (size_t)size);
++		memcpy((void *)(uintptr_t)buf, comm, n);
++		if (n)
++			((char *)(uintptr_t)buf)[n - 1] = 0;
++		return 0;
++	}
+ #if __linux__
+ 	if (__builtin_expect(bpftime_careful_mode, 0))
+ 		return careful_get_current_comm(buf, size);
+-- 
+2.47.3
+

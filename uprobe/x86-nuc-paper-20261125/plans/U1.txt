@@ -1,0 +1,9 @@
+# U1 (12-05): unified x86 session for the main table and Figure 1 (neon advice: one session, one build per runtime).
+# 16 B, policy M, 10 s, 100 connections, n = 20 in one session (round 0: 1 warm-up + 10, round 1: 10).
+# Tern = ONE binary pair Dall/Dallpc (ladder/dall-a8888d42: Dsec2 + DIAG_EXACT), every mode a switch:
+#   plain (Dall/Dallpc), careful, careful+seccomp notification, exact (DIAG_EXACT). Current bpftime = Ol/Olpc (70f7bc1f),
+#   old bpftime = O (4708f409), old+P3 = L3port, kernels K (stock wakeups) and K+WB32 (batched).
+# Figure 1 stages (unchecked): S1 hook, S2h +helpers, S2hm +maps, S3 +probe read; S4 = the main legs. Stage loaders
+#   emit nothing before S4, so the kernel's S1-S3 legs are shared by the stock and batched kernels.
+--exp U1 --round 0 --payload 16 --reps 11 --warmup 1 --legs B,K,K+SSLSNIFF_PB_WAKEUP=32,O,L3port,Ol,Olpc,Dall,Dallpc,Dall+BPFTIME_CAREFUL=1+BPFTIME_SECCOMP_NOTIFY=1,Dallpc+BPFTIME_CAREFUL=1,Dallpc+BPFTIME_CAREFUL=1+BPFTIME_SECCOMP_NOTIFY=1,Dallpc+BPFTIME_DIAG_EXACT=1,K@S1,K@S2h,K@S2hm,K@S3,Ol@S1,Ol@S2h,Ol@S2hm,Ol@S3,Dall@S1,Dall@S2h,Dall@S2hm,Dall@S3,Dall@S1+BPFTIME_CAREFUL=1+BPFTIME_SECCOMP_NOTIFY=1,Dall@S2h+BPFTIME_CAREFUL=1+BPFTIME_SECCOMP_NOTIFY=1,Dall@S2hm+BPFTIME_CAREFUL=1+BPFTIME_SECCOMP_NOTIFY=1,Dall@S3+BPFTIME_CAREFUL=1+BPFTIME_SECCOMP_NOTIFY=1
+--exp U1 --round 1 --payload 16 --reps 10 --legs B,K,K+SSLSNIFF_PB_WAKEUP=32,O,L3port,Ol,Olpc,Dall,Dallpc,Dall+BPFTIME_CAREFUL=1+BPFTIME_SECCOMP_NOTIFY=1,Dallpc+BPFTIME_CAREFUL=1,Dallpc+BPFTIME_CAREFUL=1+BPFTIME_SECCOMP_NOTIFY=1,Dallpc+BPFTIME_DIAG_EXACT=1,K@S1,K@S2h,K@S2hm,K@S3,Ol@S1,Ol@S2h,Ol@S2hm,Ol@S3,Dall@S1,Dall@S2h,Dall@S2hm,Dall@S3,Dall@S1+BPFTIME_CAREFUL=1+BPFTIME_SECCOMP_NOTIFY=1,Dall@S2h+BPFTIME_CAREFUL=1+BPFTIME_SECCOMP_NOTIFY=1,Dall@S2hm+BPFTIME_CAREFUL=1+BPFTIME_SECCOMP_NOTIFY=1,Dall@S3+BPFTIME_CAREFUL=1+BPFTIME_SECCOMP_NOTIFY=1

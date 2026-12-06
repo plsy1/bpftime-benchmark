@@ -90,3 +90,13 @@ Raw data: lttng/traces/*.txt, lttng/cost-r5.csv, uftrace/truth.txt.
 
 ## What this directory holds
 Sources, scripts, text results and the pinned rerun's raw CSV. Not included: compiled binaries, the binary CTF trace directories of LTTng (only their babeltrace2 text dumps, lttng/traces/*.txt), uftrace.data directories, the downloaded gVisor and DynamoRIO releases (URLs and hashes above), and the source checkouts used for the mechanism study (lttng-ust stable-2.13 = 2.13.10, uftrace v0.17, gVisor go@b0a6991). pin-state-*.txt record the CPU settings before pinning; both were restored.
+
+## Added 12-04/05
+- `seccomp/`: libidc, an identity cache kept exact by seccomp user notification (IDC_MODE 0 cache + fork/set*id wrappers,
+  1 seccomp notification, 2 a system call per query), its exactness test, pinned unit costs and untraced-nginx runs
+  (README.md, analysis-r10.txt). The supervisor is helper-dbg.c (Tern's bpftime-notify-helper with debug output).
+- `lttng-e2e/`: LTTng-UST 2.13.10 tracing SSL_read/SSL_write in nginx, its four context fields read from libidc in each
+  mode; pinned 10-round rotated run (README.md, r10.csv, analysis-r10.txt). `lttng-ust-2.13.10-c1.patch` is the diff
+  against `lttng-ust-base.txt` (the libidc delegation and a fix of LTTng-UST's environment cache, which kept pointers
+  that nginx's process-title code overwrites, so a forked worker never registered with a per-user session daemon).
+  Not included: traces, the nginx access logs and the self-signed test key.
