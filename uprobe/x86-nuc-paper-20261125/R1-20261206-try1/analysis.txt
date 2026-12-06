@@ -1,0 +1,21 @@
+rows 180, invalid 0
+  K                                                              / Kb 0.8795 [0.8752, 0.8839] dx +1.044 us/ev n=20
+  K@S4rb2                                                        / Kb 0.8924 [0.8886, 0.8961] dx +0.919 us/ev n=20
+  K@S4rb2+SSLSNIFF_RB_FLAGS=nowakeup+SSLSNIFF_RB_POLL_MS=1       / Kb 1.0139 [1.0105, 1.0173] dx -0.105 us/ev n=20
+  Dall                                                           / Kb 1.3536 [1.3434, 1.3639] dx -1.990 us/ev n=20
+  Dallpc                                                         / Kb 1.2375 [1.2326, 1.2425] dx -1.463 us/ev n=20
+  Dallpc+BPFTIME_CAREFUL=1+BPFTIME_SECCOMP_NOTIFY=1              / Kb 1.2112 [1.2059, 1.2165] dx -1.329 us/ev n=20
+  Olpc                                                           / Kb 1.0995 [1.0945, 1.1046] dx -0.690 us/ev n=20
+against the ring-buffer kernels
+  Dallpc                                             / K@S4rb2                        1.3868 [1.3819, 1.3918]
+  Dallpc                                             / K@S4rb2+SSLSNIFF_RB_FLAGS=nowa 1.2205 [1.2167, 1.2245]
+  Dallpc+BPFTIME_CAREFUL=1+BPFTIME_SECCOMP_NOTIFY=1  / K@S4rb2                        1.3573 [1.3510, 1.3637]
+  Dallpc+BPFTIME_CAREFUL=1+BPFTIME_SECCOMP_NOTIFY=1  / K@S4rb2+SSLSNIFF_RB_FLAGS=nowa 1.1946 [1.1902, 1.1990]
+  Dall                                               / K@S4rb2                        1.5169 [1.5052, 1.5286]
+  Dall                                               / K@S4rb2+SSLSNIFF_RB_FLAGS=nowa 1.3350 [1.3251, 1.3450]
+  Olpc                                               / K@S4rb2                        1.2322 [1.2273, 1.2370]
+  Olpc                                               / K@S4rb2+SSLSNIFF_RB_FLAGS=nowa 1.0844 [1.0802, 1.0887]
+  delivery K@S4rb2+SSLSNIFF_RB_FLAGS=nowakeup+SSLSN min 0.999998
+  delivery K+SSLSNIFF_PB_WAKEUP=32                  min 0.999650
+  delivery K                                        min 0.999677
+  delivery K@S4rb2                                  min 0.999998

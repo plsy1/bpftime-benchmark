@@ -85,3 +85,6 @@ Deviations and notes:
 - 2026-12-06: namespace test (E5 targets in their own PID / user namespace; PREDICTIONS-v8 part B): E5/ns-run.sh,
   E5/compare_ns.py (reference = the kernel record), E5/results/NS-20261206.SUMMARY.md; run_e5.py gained the optional
   E5_TARGET_WRAP hook (unset: unchanged). Per-run dump directories stay on the NUC (e5/runs/NS-20261206-*).
+- 2026-12-06: R1 kernel sslsniff on a BPF ring buffer (sslsniff-src/sslsniff-rb*.c, stage S4rb2; S4rb superseded:
+  never drained under BPF_RB_NO_WAKEUP), R1-20261206-try1/SUMMARY.md. Uprobe cost by probe site: other-runtimes/
+  x86-nuc-c1-20261204/trap (endbr64 single-stepped out of line: 1,392 ns vs 479 ns on an emulated push, 3.5 GHz).

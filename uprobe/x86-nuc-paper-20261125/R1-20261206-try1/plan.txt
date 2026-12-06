@@ -1,0 +1,4 @@
+# R1 (12-06, reviewer A W1b): kernel sslsniff on a BPF ring buffer as a third kernel baseline. 16 B, policy M, n = 20.
+# K@S4rb2: adaptive wakeup (default); +nowakeup: BPF_RB_NO_WAKEUP with a 1 ms consumer poll. Losses counted in the program.
+--exp R1 --round 0 --payload 16 --reps 11 --warmup 1 --legs B,K,K+SSLSNIFF_PB_WAKEUP=32,K@S4rb2,K@S4rb2+SSLSNIFF_RB_FLAGS=nowakeup+SSLSNIFF_RB_POLL_MS=1,Dall,Dallpc,Dallpc+BPFTIME_CAREFUL=1+BPFTIME_SECCOMP_NOTIFY=1,Olpc
+--exp R1 --round 1 --payload 16 --reps 10 --legs B,K,K+SSLSNIFF_PB_WAKEUP=32,K@S4rb2,K@S4rb2+SSLSNIFF_RB_FLAGS=nowakeup+SSLSNIFF_RB_POLL_MS=1,Dall,Dallpc,Dallpc+BPFTIME_CAREFUL=1+BPFTIME_SECCOMP_NOTIFY=1,Olpc
