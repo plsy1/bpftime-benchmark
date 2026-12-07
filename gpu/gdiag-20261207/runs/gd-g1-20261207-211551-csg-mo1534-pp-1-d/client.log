@@ -1,0 +1,61 @@
+[2026-12-07 21:16:53][info][2131432] Setting BPFTIME_SHM_MEMORY_MB to: 256
+[2026-12-07 21:16:54][info][2131432] Registered shared memory with CUDA: addr=0xffff97b70000 size=268435456
+[2026-12-07 21:16:54][info][2131432] Global shm constructed. shm_open_type 1 for bpftime_gpu_gd-g1-20261207-211551-csg-mo1534-pp-1-d
+[2026-12-07 21:16:54][info][2131432] Global shm initialized
+[2026-12-07 21:16:54][info][2131432] bpf_attach_ctx constructed
+[2026-12-07 21:16:54][info][2131432] Initializing CUDA shared memory
+[2026-12-07 21:16:54][info][2131432] CommSharedMem host 0xffff97c6cab8 mapped to device 0x1022c0ab8
+[2026-12-07 21:16:54][info][2131432] CUDA context created
+[2026-12-07 21:16:54][info][2131432] Register attach-impl defined helper bpf_get_func_arg, index 183
+[2026-12-07 21:16:54][info][2131432] Register attach-impl defined helper bpf_get_func_ret_id, index 184
+[2026-12-07 21:16:54][info][2131432] Register attach-impl defined helper bpf_get_retval, index 186
+[2026-12-07 21:16:54][info][2131432] Starting nv_attach_impl
+[2026-12-07 21:16:54][info][2131432] nv_attach_impl: patching fatbins as cudart loads them
+[2026-12-07 21:16:54][info][2131432] Parsing bundled libraries: /home/jetson/src/bpftime-proto-70f7/build-cuda/attach/nv_attach_impl/pass/ptxpass_kprobe_entry/libptxpass_kprobe_entry.so:/home/jetson/src/bpftime-proto-70f7/build-cuda/attach/nv_attach_impl/pass/ptxpass_kretprobe/libptxpass_kretprobe.so:/home/jetson/src/bpftime-proto-70f7/build-cuda/attach/nv_attach_impl/pass/ptxpass_kprobe_memcapture/libptxpass_kprobe_memcapture.so
+[2026-12-07 21:16:54][info][2131432] Found path: /home/jetson/src/bpftime-proto-70f7/build-cuda/attach/nv_attach_impl/pass/ptxpass_kprobe_entry/libptxpass_kprobe_entry.so, executing..
+[2026-12-07 21:16:54][info][2131432] Retrived config of /home/jetson/src/bpftime-proto-70f7/build-cuda/attach/nv_attach_impl/pass/ptxpass_kprobe_entry/libptxpass_kprobe_entry.so
+[2026-12-07 21:16:54][info][2131432] Found path: /home/jetson/src/bpftime-proto-70f7/build-cuda/attach/nv_attach_impl/pass/ptxpass_kretprobe/libptxpass_kretprobe.so, executing..
+[2026-12-07 21:16:54][info][2131432] Retrived config of /home/jetson/src/bpftime-proto-70f7/build-cuda/attach/nv_attach_impl/pass/ptxpass_kretprobe/libptxpass_kretprobe.so
+[2026-12-07 21:16:54][info][2131432] Found path: /home/jetson/src/bpftime-proto-70f7/build-cuda/attach/nv_attach_impl/pass/ptxpass_kprobe_memcapture/libptxpass_kprobe_memcapture.so, executing..
+[2026-12-07 21:16:54][info][2131432] Retrived config of /home/jetson/src/bpftime-proto-70f7/build-cuda/attach/nv_attach_impl/pass/ptxpass_kprobe_memcapture/libptxpass_kprobe_memcapture.so
+[2026-12-07 21:16:54][info][2131432] Initializing agent..
+[2026-12-07 21:16:54][info][2131432] GPU record stream: a full block of 1065472 bytes at 19f042000 (E 32768, S 8), this process owns the map
+[2026-12-07 21:16:54][info][2131432] bpftime: shm epoch_seq = 2
+[2026-12-07 21:16:54][info][2131432] Instantiating bpf link 16 and the corresponding program cuda__out_kx is cuda program
+[2026-12-07 21:16:54][info][2131432] Skipping nv attach handler 16 since we are not handling nv handles
+[2026-12-07 21:16:54][info][2131432] Instantiating bpf link 16 and the corresponding program cuda__out_kx is cuda program
+[2026-12-07 21:16:54][info][2131432] Handling link to CUDA program: 16, recording it..
+[2026-12-07 21:16:54][info][2131432] Loaded 12 instructions (original) for cuda ebpf program
+[2026-12-07 21:16:54][info][2131432] Copying map fd 4 to device, key size=4, value size=8, max ent=1, map_type = 1534, gpu_buffer = 19f042000
+[2026-12-07 21:16:54][info][2131432] Cached shared_mem_ptr at 1022c0ab8
+[2026-12-07 21:16:54][info][2131432] Recorded pass /home/jetson/src/bpftime-proto-70f7/build-cuda/attach/nv_attach_impl/pass/ptxpass_kretprobe/libptxpass_kretprobe.so for func _ZN7cutlass6KernelINS_4gemm6kernel4GemmINS1_11threadblock12MmaPipelinedINS1_9GemmShapeILi128ELi128ELi8EEENS_9transform11threadblock22PredicatedTileIteratorINS_11MatrixShapeILi128ELi8EEEfNS_6layout8RowMajorELi1ENS8_30PitchLinearStripminedThreadMapINS_16PitchLinearShapeILi8ELi128EEELi256ELi1EEELi1ELb0ENSD_9NoPermuteEEENS9_19RegularTileIteratorISC_fNSD_11ColumnMajorELi1ENS8_33TransposePitchLinearThreadMapSimtISI_EELi4EEENSA_INSB_ILi8ELi128EEEfSE_Li0ENSF_INSG_ILi128ELi8EEELi256ELi1EEELi1ELb0ESJ_EENSL_ISQ_fSE_Li0ESS_Li4EEEfSE_NS4_9MmaPolicyINS1_4warp7MmaSimtINS6_ILi32ELi64ELi8EEEfSM_fSE_fSE_NSW_13MmaSimtPolicyINSB_ILi4ELi8EEENSD_19RowMajorInterleavedILi2EEENS6_ILi4ELi4ELi1EEEEELi1ELNS_16ComplexTransformE0ELS15_0EbEENSB_ILi4ELi0EEENSB_ILi0ELi0EEELi1EEENS_21NumericArrayConverterIffLi4ELNS_15FloatRoundStyleE2ENS8_6thread14UnaryTransform8IdentityEEES1F_bEENS_8epilogue11threadblock8EpilogueIS7_S16_Li1ENS1I_22PredicatedTileIteratorINS1I_26OutputTileOptimalThreadMapINS1I_15OutputTileShapeILi128ELi1ELi4ELi4ELi1EEENS1M_ILi1ELi4ELi2ELi1ELi8EEELi256ELi1ELi32EEEfLb0ESJ_Lb0EEENS1H_4warp20FragmentIteratorSimtISY_NS1_6thread3MmaINS6_ILi8ELi8ELi1EEEfSM_fSE_fSE_NS_4arch13OpMultiplyAddEbEESE_S14_EENS1R_16TileIteratorSimtISY_S1Y_fSE_S14_EENS1I_18SharedLoadIteratorINS1P_18CompactedThreadMapEfLi4EEENS1H_6thread17LinearCombinationIfLi1EffLNS25_9ScaleType4KindE0ELS1B_2EfEENSB_ILi0ELi17EEELi1ELi1EEENS4_30GemmIdentityThreadblockSwizzleILi1EEELb0EEEEEvNT_6ParamsE
+[2026-12-07 21:16:54][info][2131432] nv_attach_impl: _ZN7cutlass6KernelINS_4gemm6kernel4GemmINS1_11threadblock12MmaPipelinedINS1_9GemmShapeILi128ELi128ELi8EEENS_9transform11threadblock22PredicatedTileIteratorINS_11MatrixShapeILi128ELi8EEEfNS_6layout8RowMajorELi1ENS8_30PitchLinearStripminedThreadMapINS_16PitchLinearShapeILi8ELi128EEELi256ELi1EEELi1ELb0ENSD_9NoPermuteEEENS9_19RegularTileIteratorISC_fNSD_11ColumnMajorELi1ENS8_33TransposePitchLinearThreadMapSimtISI_EELi4EEENSA_INSB_ILi8ELi128EEEfSE_Li0ENSF_INSG_ILi128ELi8EEELi256ELi1EEELi1ELb0ESJ_EENSL_ISQ_fSE_Li0ESS_Li4EEEfSE_NS4_9MmaPolicyINS1_4warp7MmaSimtINS6_ILi32ELi64ELi8EEEfSM_fSE_fSE_NSW_13MmaSimtPolicyINSB_ILi4ELi8EEENSD_19RowMajorInterleavedILi2EEENS6_ILi4ELi4ELi1EEEEELi1ELNS_16ComplexTransformE0ELS15_0EbEENSB_ILi4ELi0EEENSB_ILi0ELi0EEELi1EEENS_21NumericArrayConverterIffLi4ELNS_15FloatRoundStyleE2ENS8_6thread14UnaryTransform8IdentityEEES1F_bEENS_8epilogue11threadblock8EpilogueIS7_S16_Li1ENS1I_22PredicatedTileIteratorINS1I_26OutputTileOptimalThreadMapINS1I_15OutputTileShapeILi128ELi1ELi4ELi4ELi1EEENS1M_ILi1ELi4ELi2ELi1ELi8EEELi256ELi1ELi32EEEfLb0ESJ_Lb0EEENS1H_4warp20FragmentIteratorSimtISY_NS1_6thread3MmaINS6_ILi8ELi8ELi1EEEfSM_fSE_fSE_NS_4arch13OpMultiplyAddEbEESE_S14_EENS1R_16TileIteratorSimtISY_S1Y_fSE_S14_EENS1I_18SharedLoadIteratorINS1P_18CompactedThreadMapEfLi4EEENS1H_6thread17LinearCombinationIfLi1EffLNS25_9ScaleType4KindE0ELS1B_2EfEENSB_ILi0ELi17EEELi1ELi1EEENS4_30GemmIdentityThreadblockSwizzleILi1EEELb0EEEEEvNT_6ParamsE will be patched when cudart loads its module
+[2026-12-07 21:16:54][info][2131432] agent ipc: listening (abstract) for pid 2131432
+[2026-12-07 21:16:54][info][2131432] Attach successfully
+[2026-12-07 21:16:54][info][2131432] Temporary fatbin written to /tmp/bpftime-fatbin-work.qamNBn/temp.fatbin
+[2026-12-07 21:16:54][info][2131432] Extracting PTX in the fatbin...
+[2026-12-07 21:16:54][info][2131432] Calling cuobjdump: /usr/local/cuda-13.2/bin/cuobjdump --extract-ptx all /tmp/bpftime-fatbin-work.qamNBn/temp.fatbin
+Extracting PTX file and ptxas options    1: temp.1.sm_87.ptx -arch=sm_87 
+[2026-12-07 21:16:54][info][2131432] Got 1 PTX files
+[2026-12-07 21:16:54][info][2131442] Patching PTX: temp.1.sm_87.ptx
+[2026-12-07 21:16:54][info][2131442] Patching request fbdb048aa61eb78fba454c93da6b6aa6bfbc5fe52f82df6ec886015685b918e5 not found in cache, patching..
+[2026-12-07 21:16:55.031] [info] [core.cpp:351] [ptxpass] kretprobe: matched=1, in=1362091, out=1367596
+[2026-12-07 21:16:55.909] [info] [core.cpp:351] [ptxpass] kretprobe: matched=1, in=1362091, out=1367596
+[2026-12-07 21:16:55][info][2131442] Thread-local maps in temp.1.sm_87.ptx: 0 bytes per thread, 0 kernels, 0 probe calls, 0 probe functions given the area's address (0 lookups made direct, 0 helper calls given the area), 1 other probe functions, by value among them (0 helper calls given 0), 0 generic atomics guarded; sum maps: 0 lookups inline, 0 atomics on their values made global; 0 lookup keys forwarded
+[2026-12-07 21:16:55][info][2131442] Thread-local area by value in temp.1.sm_87.ptx: 0 kernels (0 probe functions take it), 0 lookups made constant, 0 accesses made register moves; 0 kernels whose probes never reach it (0 probe functions, no area); 0 kernels kept the area in memory
+[2026-12-07 21:16:55][info][2131442] Record streams in temp.1.sm_87.ptx: 1 output calls made emit calls, 0 made count calls, 0 left to the trampoline, record stream functions inserted
+[2026-12-07 21:16:55][info][2131432] Compiling PTXs with sm_arch sm_87
+[2026-12-07 21:16:55][info][2131432] Compiler version: 13.2
+[2026-12-07 21:16:55][warning][2131457] PTX override: /home/jetson/src/bpftime-gpu-work/proto/mbench/ovr/mo1534_csg/52d1cfe2b4be3b0882839d0d8b4aa09a3aa4b4bee63468d29f018d5131e44fd6.ptx (1440180 bytes) compiled instead of the generated PTX
+[2026-12-07 21:16:55][info][2131457] Start compiling patched.temp.1.sm_87.ptx, not found in cache
+[2026-12-07 21:16:57][info][2131457] Compile of patched.temp.1.sm_87.ptx done
+[2026-12-07 21:16:57][info][2131432] nv_attach_impl: loaded the patched image of the fatbin at 0xaaaae8f86000 (494752 bytes; probes on _ZN7cutlass6KernelINS_4gemm6kernel4GemmINS1_11threadblock12MmaPipelinedINS1_9GemmShapeILi128ELi128ELi8EEENS_9transform11threadblock22PredicatedTileIteratorINS_11MatrixShapeILi128ELi8EEEfNS_6layout8RowMajorELi1ENS8_30PitchLinearStripminedThreadMapINS_16PitchLinearShapeILi8ELi128EEELi256ELi1EEELi1ELb0ENSD_9NoPermuteEEENS9_19RegularTileIteratorISC_fNSD_11ColumnMajorELi1ENS8_33TransposePitchLinearThreadMapSimtISI_EELi4EEENSA_INSB_ILi8ELi128EEEfSE_Li0ENSF_INSG_ILi128ELi8EEELi256ELi1EEELi1ELb0ESJ_EENSL_ISQ_fSE_Li0ESS_Li4EEEfSE_NS4_9MmaPolicyINS1_4warp7MmaSimtINS6_ILi32ELi64ELi8EEEfSM_fSE_fSE_NSW_13MmaSimtPolicyINSB_ILi4ELi8EEENSD_19RowMajorInterleavedILi2EEENS6_ILi4ELi4ELi1EEEEELi1ELNS_16ComplexTransformE0ELS15_0EbEENSB_ILi4ELi0EEENSB_ILi0ELi0EEELi1EEENS_21NumericArrayConverterIffLi4ELNS_15FloatRoundStyleE2ENS8_6thread14UnaryTransform8IdentityEEES1F_bEENS_8epilogue11threadblock8EpilogueIS7_S16_Li1ENS1I_22PredicatedTileIteratorINS1I_26OutputTileOptimalThreadMapINS1I_15OutputTileShapeILi128ELi1ELi4ELi4ELi1EEENS1M_ILi1ELi4ELi2ELi1ELi8EEELi256ELi1ELi32EEEfLb0ESJ_Lb0EEENS1H_4warp20FragmentIteratorSimtISY_NS1_6thread3MmaINS6_ILi8ELi8ELi1EEEfSM_fSE_fSE_NS_4arch13OpMultiplyAddEbEESE_S14_EENS1R_16TileIteratorSimtISY_S1Y_fSE_S14_EENS1I_18SharedLoadIteratorINS1P_18CompactedThreadMapEfLi4EEENS1H_6thread17LinearCombinationIfLi1EffLNS25_9ScaleType4KindE0ELS1B_2EfEENSB_ILi0ELi17EEELi1ELi1EEENS4_30GemmIdentityThreadblockSwizzleILi1EEELb0EEEEEvNT_6ParamsE)
+[2026-12-07 21:16:57][info][2131437] rec diag: pass 1 flags 1 launch_at 1917307062236 us call 3509574 us wait 9 us consume 6 us; notes 0->0 syncs 0->0; enq 0 took 0 left 0 changed 0 room 1 reserve 0; due +14038311 (guard +14038311 base +200000 rec_timer 0 rescan +-1 sync 0) work 3509577 us
+[2026-12-07 21:16:58][info][2131432] Detaching..
+[2026-12-07 21:16:58][info][2131432] nv_attach_impl: last entry detached; disabling CUDA launch replacement
+[2026-12-07 21:16:58][info][2131432] nv_attach_impl: probes switched off in 1 of 1 patched module(s)
+[2026-12-07 21:16:58][info][2131432] rec diag: pass 2 exit flags 6 launch_at 1917308131001 us call 69 us wait 118 us consume 426 us; notes 0->0 syncs 2->2; enq 32768 took 32768 left 0 changed 1 room 1 reserve 0; due +5000 (guard +1983 base +20000 rec_timer 1 rescan +-1 sync 0) work 495 us
+[2026-12-07 21:16:58][info][2131432] rec diag: pass 3 exit flags 0 launch_at 1917308131592 us call 18 us wait 634 us consume 1 us; notes 0->0 syncs 2->2; enq 0 took 0 left 0 changed 0 room 1 reserve 0; due +5000 (guard +77 base +200000 rec_timer 1 rescan +-1 sync 0) work 19 us
+[2026-12-07 21:16:58][info][2131432] GPU record stream: 3 passes, 32768 records enqueued
+[2026-12-07 21:16:58][info][2131436] Exiting CUDA watcher thread
+MB-METRIC ms=1042.427979 tflops=1.483257

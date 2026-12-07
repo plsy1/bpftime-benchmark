@@ -1,0 +1,135 @@
+diff --git a/runtime/src/bpf_map/gpu/nv_gpu_model_maps.cpp b/runtime/src/bpf_map/gpu/nv_gpu_model_maps.cpp
+index 72eb3b45e..c76b92af1 100644
+--- a/runtime/src/bpf_map/gpu/nv_gpu_model_maps.cpp
++++ b/runtime/src/bpf_map/gpu/nv_gpu_model_maps.cpp
+@@ -817,6 +817,20 @@ uint64_t deliver_locked(delivery_state &s, delivery_kind kind,
+ 	s.deliveries++;
+ 	const uint64_t took = now_ns() - t0;
+ 	s.snapshot_ns_total += took;
++	// DIAGNOSIS ONLY (gdiag, 12-07): every delivery, env-gated
++	{
++		static const bool diag = [] {
++			const char *v = getenv("BPFTIME_GPU_DIAG_TRACE");
++			return v && *v && strcmp(v, "0") != 0;
++		}();
++		if (diag)
++			SPDLOG_INFO(
++				"map diag: delivery {} kind {} at {} us: {} us (launch {}, wait {}, copy {}), set-up so far {} us, syncs {}, notes {}",
++				s.deliveries, (int)kind, t0 / 1000, took / 1000,
++				t_launch / 1000, t_wait / 1000, t_copy / 1000,
++				s.setup_ns / 1000, syncs,
++				attach::launch_activity().generation());
++	}
+ 	if (s.deliveries <= 3 || at_exit || took > 20000000)
+ 		SPDLOG_INFO(
+ 			"GPU map delivery {}{}: {} us (launch {}, wait {}, copy {}), {} application syncs covered",
+diff --git a/runtime/src/bpf_map/gpu/nv_gpu_record_stream_agent.cpp b/runtime/src/bpf_map/gpu/nv_gpu_record_stream_agent.cpp
+index 559448843..94b809ad8 100644
+--- a/runtime/src/bpf_map/gpu/nv_gpu_record_stream_agent.cpp
++++ b/runtime/src/bpf_map/gpu/nv_gpu_record_stream_agent.cpp
+@@ -28,6 +28,16 @@ uint64_t now_ns()
+ 		.count();
+ }
+ 
++// DIAGNOSIS ONLY (gdiag, 12-07): one log line per pass, env-gated
++bool diag_trace()
++{
++	static const bool on = [] {
++		const char *v = getenv("BPFTIME_GPU_DIAG_TRACE");
++		return v && *v && strcmp(v, "0") != 0;
++	}();
++	return on;
++}
++
+ uint64_t env_ms(const char *name, uint64_t dflt)
+ {
+ 	const char *v = getenv(name);
+@@ -69,6 +79,9 @@ struct reg {
+ 	uint64_t rescan_gap_ns = 2 * MS, next_rescan_ns = 0;
+ 	bool failed = false;
+ 	uint64_t passes = 0, records = 0;
++	// DIAGNOSIS ONLY
++	uint32_t diag_flags = 0;
++	uint64_t diag_call_ns = 0, diag_notes = 0, diag_syncs = 0;
+ };
+ 
+ struct state_t {
+@@ -244,6 +257,10 @@ bool launch(state_t &s, reg &r, uint32_t flags)
+ 	launches.fetch_add(1, std::memory_order_relaxed);
+ 	r.launched_ns = now_ns();
+ 	r.work_ns = r.launched_ns - t0;
++	r.diag_flags = flags;
++	r.diag_call_ns = r.launched_ns - t0;
++	r.diag_notes = attach::launch_activity().generation();
++	r.diag_syncs = r.syncs_before;
+ 	return true;
+ }
+ 
+@@ -251,6 +268,9 @@ bool launch(state_t &s, reg &r, uint32_t flags)
+ // entries kept for the older pending buffer's records (row X at exit);
+ // exiting: records without room are counted, not a violation. Returns
+ // the records taken.
++uint64_t due_ns(state_t &s, reg &r, uint64_t syncs);
++void diag_log_pass(reg &r, bool exiting, uint64_t enq, uint64_t took,
++		   uint64_t t0, uint64_t t1);
+ uint64_t consume(reg &r, bool exiting, uint64_t exit_keep)
+ {
+ 	const uint64_t t0 = now_ns();
+@@ -410,6 +430,8 @@ uint64_t consume(reg &r, bool exiting, uint64_t exit_keep)
+ 	r.records += enq;
+ 	state().passes.fetch_add(1, std::memory_order_relaxed);
+ 	r.work_ns += now_ns() - t0;
++	if (diag_trace())
++		diag_log_pass(r, exiting, enq, took, t0, now_ns());
+ 	return took;
+ }
+ 
+@@ -440,6 +462,35 @@ uint64_t due_ns(state_t &s, reg &r, uint64_t syncs)
+ 	return std::max(due, guard);
+ }
+ 
++// DIAGNOSIS ONLY: t0 consume start (the query found the pass done), t1 end
++void diag_log_pass(reg &r, bool exiting, uint64_t enq, uint64_t took,
++		   uint64_t t0, uint64_t t1)
++{
++	auto &s = state();
++	const uint64_t syncs = attach::launch_activity().app_sync_count();
++	const uint64_t lp = r.last_pass_ns;
++	const uint64_t guard = lp + 4 * r.work_ns;
++	const uint64_t base = lp + (r.last_changed ? s.busy_ns : s.idle_ns);
++	const bool room =
++		r.has_buffers && grants(r.qe, used(r), r.reserve, r.e);
++	const bool rec_timer =
++		room && (r.last_left > 0 || r.last_moved_ns + s.busy_ns > lp);
++	const uint64_t due = due_ns(s, r, syncs);
++	auto rel = [&](uint64_t t) -> int64_t {
++		return t ? ((int64_t)t - (int64_t)lp) / 1000 : -1;
++	};
++	SPDLOG_INFO(
++		"rec diag: pass {}{} flags {:x} launch_at {} us call {} us wait {} us consume {} us; notes {}->{} syncs {}->{}; enq {} took {} left {} changed {} room {} reserve {}; due +{} (guard +{} base +{} rec_timer {} rescan +{} sync {}) work {} us",
++		r.pass, exiting ? " exit" : "", r.diag_flags,
++		r.launched_ns / 1000, r.diag_call_ns / 1000,
++		(t0 - r.launched_ns) / 1000, (t1 - t0) / 1000, r.diag_notes,
++		attach::launch_activity().generation(), r.diag_syncs, syncs,
++		enq, took, r.last_left, (int)r.last_changed, (int)room,
++		r.reserve, rel(due), rel(guard), rel(base), (int)rec_timer,
++		r.reserve > 0 ? rel(r.next_rescan_ns) : -1,
++		(int)(syncs > r.syncs_before), r.work_ns / 1000);
++}
++
+ // The pass's stream query (tests: a failure injected once).
+ CUresult query(reg &r)
+ {
+@@ -774,7 +825,11 @@ CUdeviceptr make_block(nv_gpu_record_stream_map_impl *map)
+ 		r->has_buffers = claimed;
+ 		int least = 0, greatest = 0;
+ 		CUresult rc = cuCtxGetStreamPriorityRange(&least, &greatest);
+-		if (rc == CUDA_SUCCESS)
++		// DIAGNOSIS ONLY: a plain-priority stream on request
++		if (rc == CUDA_SUCCESS &&
++		    getenv("BPFTIME_GPU_REC_PLAIN_PRIORITY"))
++			rc = cuStreamCreate(&r->stream, CU_STREAM_NON_BLOCKING);
++		else if (rc == CUDA_SUCCESS)
+ 			rc = cuStreamCreateWithPriority(
+ 				&r->stream, CU_STREAM_NON_BLOCKING, greatest);
+ 		const uint64_t geometry = geometry_word(r->e, r->s);
