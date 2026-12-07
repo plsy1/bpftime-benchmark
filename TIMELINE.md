@@ -735,6 +735,18 @@ and fp16 convolution.
   on every call's path (the enable gate; 1533's directory word, its hash only 1-13%; 1534's state
   word and tests) dominate. The empty probe has no gate (ptxas deletes it). Nsight Compute cannot profile
   the patched kernels (the load hook is bypassed under it).
+- GPU map model, 12-07: one optimization plan for the five maps and the framework
+  (`gpu/opt-plan-20261207`, decisions all as recommended), its checks K1-K7 as PTX overrides on
+  lud and tg (`gpu/opt-checks-20261207`, rules first) and two diagnoses (`gpu/gdiag-20261207`).
+  By their rules to be built (nothing built yet): 1530's value in registers (66% of a probe that
+  uses it on lud, 20% on tg), the gate word in constant memory (passed on lud only), 1533's row
+  of a constant key from constant memory (27-37% of 1533), 1534's refusal inlined with one
+  counter word per SM (41% lud, 17-20% tg); one shard word per SM for 1531 not (no gain on tg,
+  dearer with lane keys); weak loads of 1533's and 1534's state words opened for a memory-model
+  argument. 1534's silence mid-run on hotspot and CUTLASS: a pass's launch call is held (3.5 s at
+  CUTLASS's start-up load, 1.6 s while hotspot's kernels are queued) and the schedule's guard,
+  4 x work including that call, puts the next pass past the run's end. 1532's 3.4% on FAISS
+  k-selection stays with its deliveries held off: not the deliveries.
 - Open: Gum's per-function usage counter under many threads; the agent's own load time (about
   9 ms); the CUDA late path (`bpftime attach` to a running GPU process; 5–9 µs per launch slower
   than official's); fixes not yet offered upstream.
