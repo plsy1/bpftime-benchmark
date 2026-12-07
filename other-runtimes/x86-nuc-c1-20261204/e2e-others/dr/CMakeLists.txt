@@ -1,0 +1,7 @@
+cmake_minimum_required(VERSION 3.7)
+project(c1e2e C CXX)
+find_package(DynamoRIO REQUIRED)
+add_library(c1e2e SHARED c1e2e.c)
+configure_DynamoRIO_client(c1e2e)
+use_DynamoRIO_extension(c1e2e drmgr)
+use_DynamoRIO_extension(c1e2e drwrap)

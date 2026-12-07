@@ -108,3 +108,4 @@ Sources, scripts, text results and the pinned rerun's raw CSV. Not included: com
 - `seccomp/` 12-06: libidc mode 3 (SECCOMP_RET_TRAP + instruction-pointer allowlist, in-process SIGSYS handler),
   hazard tests (hazards.c, hz-late.c, hazards-r1.txt), exactness (exact-mode3-r1.txt), pinned costs and the rate sweep
   (cost2-r10.csv, analysis2-r10.txt); README.md last section. Predictions: E5/PREDICTIONS-v9.md.
+- `e2e-others/` (12-07): end-to-end tax in nginx for DynamoRIO, uftrace and gVisor (README.md). Binaries and tools not included.
