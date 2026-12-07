@@ -109,3 +109,4 @@ Sources, scripts, text results and the pinned rerun's raw CSV. Not included: com
   hazard tests (hazards.c, hz-late.c, hazards-r1.txt), exactness (exact-mode3-r1.txt), pinned costs and the rate sweep
   (cost2-r10.csv, analysis2-r10.txt); README.md last section. Predictions: E5/PREDICTIONS-v9.md.
 - `e2e-others/` (12-07): end-to-end tax in nginx for DynamoRIO, uftrace and gVisor (README.md). Binaries and tools not included.
+- `fair-kernel-vm/` (12-07): Linux 6.12 with endbr64 emulated (patch + run-time switch) in a VM, the harness image as root; checked Tern 1.022x the batched kernel without the single step (README.md). Kernel source, image and root filesystem not included.

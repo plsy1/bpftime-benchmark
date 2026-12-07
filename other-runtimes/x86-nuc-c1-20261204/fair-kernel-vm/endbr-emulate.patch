@@ -1,0 +1,38 @@
+--- /home/y/src/vmkernel/uprobes.c.orig	2026-12-07 17:58:59.419559045 +0900
++++ arch/x86/kernel/uprobes.c	2026-12-07 17:58:59.491558917 +0900
+@@ -15,6 +15,7 @@
+ #include <linux/syscalls.h>
+ 
+ #include <linux/kdebug.h>
++#include <linux/moduleparam.h>
+ #include <asm/processor.h>
+ #include <asm/insn.h>
+ #include <asm/mmu_context.h>
+@@ -833,6 +834,14 @@
+ 	.emulate  = push_emulate_op,
+ };
+ 
++/*
++ * Experiment (C1 fair baseline, 2026-12-07): emulate endbr64 (f3 0f 1e fa) as a NOP instead of single-stepping it
++ * out of line. Off by default; /sys/module/uprobes/parameters/emulate_endbr, read when a uprobe is first analyzed.
++ * Without user-space IBT (not enabled on Linux) endbr64 has no architectural effect.
++ */
++static bool uprobe_emulate_endbr;
++module_param_named(emulate_endbr, uprobe_emulate_endbr, bool, 0644);
++
+ /* Returns -ENOSYS if branch_xol_ops doesn't handle this insn */
+ static int branch_setup_xol_ops(struct arch_uprobe *auprobe, struct insn *insn)
+ {
+@@ -852,6 +861,12 @@
+ 		break;
+ 
+ 	case 0x0f:
++		if (READ_ONCE(uprobe_emulate_endbr) && insn->opcode.nbytes == 2 &&
++		    OPCODE2(insn) == 0x1e && insn->modrm.nbytes == 1 && insn->modrm.value == 0xfa &&
++		    insn->length == 4 && auprobe->insn[0] == 0xf3) {
++			opc1 = 0x90;	/* endbr64: same as nop */
++			goto setup;
++		}
+ 		if (insn->opcode.nbytes != 2)
+ 			return -ENOSYS;
+ 		/*
