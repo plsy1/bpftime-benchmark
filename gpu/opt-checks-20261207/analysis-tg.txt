@@ -1,0 +1,57 @@
+== tg: out/ok-t1-20261207-192850/driver.log, out/ok-t2-20261207-202752/driver.log
+  pass 1: 22 runs, 22 read; executions per run 15711207424
+  pass 2: 22 runs, 22 read; executions per run 15711207424
+
+== medians (µs/token) pass 1 | pass 2
+  base            14748.371 |  14796.533
+  empty           15098.807 |  15101.224
+  empty-aa        15101.771 |  15107.406
+  empty2          15295.642 |  15307.817
+  mo1530          15733.364 |  15725.768
+  mo1530l         16262.966 |  16232.264
+  mo1531          15897.998 |  15866.845
+  mo1531k         17456.028 |  17441.840
+  mo1533          16584.903 |  16481.796
+  mo1534-absent   16806.412 |  16853.005
+  o1530l-reg      16074.302 |  16058.504
+  o1531-cgate     15732.621 |  15731.136
+  o1531-nogate    15661.045 |  15634.870
+  o1531-one       15738.762 |  15714.376
+  o1531-sm        15912.266 |  15896.356
+  o1531k-sm       17688.408 |  17684.717
+  o1533-crow      16034.146 |  16029.854
+  o1533-weak      16263.204 |  16260.268
+  o1534-inl       16541.065 |  16540.354
+  o1534-inlsm     16509.469 |  16509.196
+  o1534-weak      16429.750 |  16506.117
+  oe-jit          14803.345 |  14786.403
+
+== resolution: A/A 2.964 / 6.183 µs/token; pass shift of empty 2.417
+
+== maps against their zero points (drop %% = added / map time)
+  mo1530         vs empty2  +437.722 / +417.951 µs/token  drop 2.78% / 2.66%
+  mo1530l        vs empty2  +967.324 / +924.447 µs/token  drop 5.95% / 5.70%
+  mo1531         vs empty   +799.192 / +765.622 µs/token  drop 5.03% / 4.83%
+  mo1531k        vs empty   +2357.222 / +2340.617 µs/token  drop 13.50% / 13.42%
+  mo1533         vs empty   +1486.097 / +1380.572 µs/token  drop 8.96% / 8.38%
+  mo1534-absent  vs empty   +1707.605 / +1751.781 µs/token  drop 10.16% / 10.39%
+
+== checks (a - b, pass 1 / pass 2)
+  K1 mo1530l - o1530l-reg (carry in .reg)      +188.664 / +173.760 µs/token; ns/thread +0.0077 / +0.0071  BEYOND (+)  share 20% / 19%
+     mo1530l - mo1530 (value used at exit)     +529.602 / +506.496 µs/token; ns/thread +0.0216 / +0.0207  BEYOND (+)
+  K2 mo1531 - o1531-cgate (gate in .const)     +165.377 / +135.709 µs/token; ns/thread +0.0067 / +0.0055  BEYOND (+)  share 21% / 18%
+     o1531-cgate - o1531-nogate                +71.576 / +96.266 µs/token; ns/thread +0.0029 / +0.0039  BEYOND (+)
+     mo1531 - o1531-nogate (the gate)          +236.954 / +231.976 µs/token; ns/thread +0.0097 / +0.0095  BEYOND (+)  share 30% / 30%
+  K3 mo1531 - o1531-sm (one word per SM)       -14.268 / -29.510 µs/token; ns/thread -0.0006 / -0.0012  BEYOND (-)  share -2% / -4%
+     mo1531 - o1531-one (one word)             +159.237 / +152.470 µs/token; ns/thread +0.0065 / +0.0062  BEYOND (+)  share 20% / 20%
+     o1531k-sm - mo1531k (lane key, per SM)    +232.380 / +242.877 µs/token; ns/thread +0.0095 / +0.0099  BEYOND (+)  share 10% / 10%
+  K4 mo1533 - o1533-crow (row from .const)     +550.757 / +451.942 µs/token; ns/thread +0.0225 / +0.0184  BEYOND (+)  share 37% / 33%
+  K5 mo1533 - o1533-weak                       +321.699 / +221.527 µs/token; ns/thread +0.0131 / +0.0090  BEYOND (+)  share 22% / 16%
+     mo1534-absent - o1534-weak                +376.662 / +346.888 µs/token; ns/thread +0.0154 / +0.0142  BEYOND (+)  share 22% / 20%
+  K6 mo1534-absent - o1534-inl                 +265.347 / +312.651 µs/token; ns/thread +0.0108 / +0.0128  BEYOND (+)  share 16% / 18%
+     o1534-inl - o1534-inlsm                   +31.596 / +31.157 µs/token; ns/thread +0.0013 / +0.0013  BEYOND (+)  share 2% / 2%
+  K7 oe-jit - base (agent build)               +54.974 / -10.130 µs/token; ns/thread +0.0022 / -0.0004  within
+     empty - oe-jit (the call)                 +295.462 / +314.820 µs/token; ns/thread +0.0121 / +0.0128  BEYOND (+)
+     empty - base (framework)                  +350.436 / +304.691 µs/token; ns/thread +0.0143 / +0.0124  BEYOND (+)
+
+== verdict inputs for this cell: K1 +, K2a +, K2b +, K3a -, K3b +, K4 +, K5a +, K5b +, K6a +, K6b +

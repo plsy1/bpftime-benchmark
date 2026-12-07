@@ -1,0 +1,53 @@
+== ludi: out/ok-l1-20261207-185018/driver.log, out/ok-l2-20261207-194918/driver.log
+  pass 1: 210 runs, 210 read; executions per run 176865280
+  pass 2: 210 runs, 210 read; executions per run 176865280
+
+== medians (ms) pass 1 | pass 2
+  base               52.495 |     52.507
+  empty              52.957 |     53.032
+  empty-aa           53.020 |     52.944
+  empty2             53.364 |     53.353
+  mo1530             60.044 |     60.114
+  mo1530l            59.203 |     59.269
+  mo1531             60.610 |     60.690
+  mo1531k           103.131 |    103.107
+  mo1533             63.366 |     63.457
+  mo1534-absent      65.665 |     65.674
+  o1530l-reg         55.293 |     55.382
+  o1531-cgate        60.220 |     60.469
+  o1531-nogate       60.290 |     60.085
+  o1531-one          55.012 |     54.947
+  o1531-sm           55.267 |     55.312
+  o1531k-sm         104.219 |    104.335
+  o1533-crow         60.537 |     60.517
+  o1533-weak         61.234 |     61.281
+  o1534-inl          65.447 |     65.663
+  o1534-inlsm        60.437 |     60.454
+  o1534-weak         64.358 |     64.057
+
+== resolution: A/A 0.063 / 0.088 ms; pass shift of empty 0.075
+
+== maps against their zero points (drop %% = added / map time)
+  mo1530         vs empty2  +6.680 / +6.761 ms  drop 11.13% / 11.25%
+  mo1530l        vs empty2  +5.839 / +5.916 ms  drop 9.86% / 9.98%
+  mo1531         vs empty   +7.653 / +7.658 ms  drop 12.63% / 12.62%
+  mo1531k        vs empty   +50.174 / +50.075 ms  drop 48.65% / 48.57%
+  mo1533         vs empty   +10.409 / +10.425 ms  drop 16.43% / 16.43%
+  mo1534-absent  vs empty   +12.707 / +12.642 ms  drop 19.35% / 19.25%
+
+== checks (a - b, pass 1 / pass 2)
+  K1 mo1530l - o1530l-reg (carry in .reg)      +3.910 / +3.886 ms; ns/thread +0.0221 / +0.0220  BEYOND (+)  share 67% / 66%
+     mo1530l - mo1530 (value used at exit)     -0.841 / -0.846 ms; ns/thread -0.0048 / -0.0048  BEYOND (-)
+  K2 mo1531 - o1531-cgate (gate in .const)     +0.390 / +0.221 ms; ns/thread +0.0022 / +0.0012  BEYOND (+)  share 5% / 3%
+     o1531-cgate - o1531-nogate                -0.070 / +0.384 ms; ns/thread -0.0004 / +0.0022  within
+     mo1531 - o1531-nogate (the gate)          +0.320 / +0.605 ms; ns/thread +0.0018 / +0.0034  BEYOND (+)  share 4% / 8%
+  K3 mo1531 - o1531-sm (one word per SM)       +5.343 / +5.377 ms; ns/thread +0.0302 / +0.0304  BEYOND (+)  share 70% / 70%
+     mo1531 - o1531-one (one word)             +5.598 / +5.743 ms; ns/thread +0.0317 / +0.0325  BEYOND (+)  share 73% / 75%
+     o1531k-sm - mo1531k (lane key, per SM)    +1.088 / +1.228 ms; ns/thread +0.0062 / +0.0069  BEYOND (+)  share 2% / 2%
+  K4 mo1533 - o1533-crow (row from .const)     +2.829 / +2.940 ms; ns/thread +0.0160 / +0.0166  BEYOND (+)  share 27% / 28%
+  K5 mo1533 - o1533-weak                       +2.132 / +2.176 ms; ns/thread +0.0121 / +0.0123  BEYOND (+)  share 20% / 21%
+     mo1534-absent - o1534-weak                +1.307 / +1.617 ms; ns/thread +0.0074 / +0.0091  BEYOND (+)  share 10% / 13%
+  K6 mo1534-absent - o1534-inl                 +0.218 / +0.011 ms; ns/thread +0.0012 / +0.0001  within  share 2% / 0%
+     o1534-inl - o1534-inlsm                   +5.010 / +5.209 ms; ns/thread +0.0283 / +0.0294  BEYOND (+)  share 39% / 41%
+
+== verdict inputs for this cell: K1 +, K2a +, K2b 0, K3a +, K3b +, K4 +, K5a +, K5b +, K6a 0, K6b +
