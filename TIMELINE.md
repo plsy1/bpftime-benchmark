@@ -732,8 +732,8 @@ and fp16 convolution.
   1533 and 1534's drop path on lud (one shared counter, which ptxas combines per warp, is 74%
   cheaper on lud, 20% on tg); one slot per thread is half of 1532; two local stores of 1530's
   value, which nothing reads later, are 90% of 1530 on lud; on tg the pieces that contain a load
-  on every call's path (the enable gate; 1533's hash and directory word; 1534's state word and
-  tests) dominate. The empty probe has no gate (ptxas deletes it). Nsight Compute cannot profile
+  on every call's path (the enable gate; 1533's directory word, its hash only 1-13%; 1534's state
+  word and tests) dominate. The empty probe has no gate (ptxas deletes it). Nsight Compute cannot profile
   the patched kernels (the load hook is bypassed under it).
 - Open: Gum's per-function usage counter under many threads; the agent's own load time (about
   9 ms); the CUDA late path (`bpftime attach` to a running GPU process; 5–9 µs per launch slower
