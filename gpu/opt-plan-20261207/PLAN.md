@@ -144,3 +144,6 @@ large.
    measurement forms now, memory-model work only if they pass their rule; (b) leave closed.
 4. **1534's kept path** stays out (a, recommended), or (b) a design round for fewer, larger
    reservations after S6.
+
+Decided 12-07 (user "按推荐来"): 1 (a), 2 (a), 3 (a), 4 (a). Next: the checks K1-K7 (rules
+written before their runs), then G1, G2.
