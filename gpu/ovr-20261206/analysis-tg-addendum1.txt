@@ -1,0 +1,38 @@
+== tg items: median per pass (tokens/s; n processes; spread max-min %)
+  empty               66.226 (n  1, 0.00%) |    66.623 (n  1, 0.00%)
+  empty-aa            66.498 (n  1, 0.00%) |    66.250 (n  1, 0.00%)
+  mo1531              63.418 (n  1, 0.00%) |    62.994 (n  1, 0.00%)
+  mo1533              60.329 (n  1, 0.00%) |    60.325 (n  1, 0.00%)
+  o1531-nogate        64.384 (n  1, 0.00%) |    63.843 (n  1, 0.00%)
+  o1533-dir           62.168 (n  1, 0.00%) |    62.003 (n  1, 0.00%)
+  o1533-dirfix        62.381 (n  1, 0.00%) |    62.787 (n  1, 0.00%)
+
+== resolution: A/A |empty - empty-aa| per pass: 61741.2432 / 84552.7328 ns/token; pass shift of empty: 90114.0213
+
+== pieces (upper - lower; share of the map's added time)
+-- gate (framework)
+  gate cross-check: mo1531 - o1531-nogate      +236607.3288 ns/token +0.0097 ns/thr | +211126.5975 ns/token +0.0086 ns/thr
+-- 1530 (drop vs empty2: - / -)
+  value in local memory: nogate - empty2       - | -
+  gates: mo1530 - nogate                       - | -
+  total: mo1530 - empty2                       - | -
+-- 1531 (drop vs empty: 4.24% / 5.45%)
+  gate + address + plain access: ldst - empty  - | -
+  atomic instead of plain access: mo1531 - ldst - | -
+  total: mo1531 - empty                        +668488.7597 ns/token +0.0273 ns/thr 100.0% | +864736.0107 ns/token +0.0353 ns/thr 100.0%
+  one counter: one - mo1531                    - | -
+  slot per thread index: wide - mo1531         - | -
+-- 1533 (drop vs empty: 8.90% / 9.45%)
+  gate + hash + directory load: dir - empty    +985512.9231 ns/token +0.0402 ns/thr  66.8% | +1118588.5732 ns/token +0.0456 ns/thr  71.4%
+  row, shard address, atomic: mo1533 - dir     +490462.8457 ns/token +0.0200 ns/thr  33.2% | +448572.8430 ns/token +0.0183 ns/thr  28.6%
+  total: mo1533 - empty                        +1475975.7688 ns/token +0.0602 ns/thr 100.0% | +1567161.4162 ns/token +0.0639 ns/thr 100.0%
+  cross-check: mo1533 - mo1531                 +807487.0091 ns/token +0.0329 ns/thr | +702425.4055 ns/token +0.0287 ns/thr
+-- 1533, addendum 1: the hash apart from the directory load
+  gate + directory load and tests: dirfix - empty +930563.9803 ns/token +0.0380 ns/thr  63.0% | +917122.5191 ns/token +0.0374 ns/thr  58.5%
+  hash: dir - dirfix                           +54948.9428 ns/token +0.0022 ns/thr   3.7% (within A/A) | +201466.0541 ns/token +0.0082 ns/thr  12.9%
+-- 1534 no consumer (drop vs empty: - / -)
+  gate + frame + record store: nocall - empty  - | -
+  the call: retnp - nocall                     - | -
+  emit body without drop counter: nored - retnp - | -
+  drop counter (RED): mo1534 - nored           - | -
+  total: mo1534-absent - empty                 - | -

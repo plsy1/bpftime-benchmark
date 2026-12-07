@@ -1,0 +1,49 @@
+== ludi items: median per pass (ms; n processes; spread max-min %)
+  empty               52.885 (n 10, 0.86%) |    52.947 (n 10, 1.42%)
+  empty-aa            52.960 (n 10, 0.96%) |    52.903 (n 10, 1.13%)
+  mo1533              63.420 (n 10, 0.97%) |    63.416 (n 10, 0.40%)
+  o1531-nop           53.567 (n 10, 1.32%) |    53.547 (n 10, 0.51%)
+  o1533-dir           57.585 (n 10, 1.16%) |    57.574 (n 10, 1.44%)
+  o1533-dirfix        57.504 (n 10, 1.44%) |    57.418 (n 10, 0.96%)
+
+== resolution: A/A |empty - empty-aa| per pass: 0.0750 / 0.0430 ms; pass shift of empty: 0.0620
+
+== pieces (upper - lower; share of the map's added time)
+-- gate (framework)
+  gate: o1531-nop - empty                       +0.6830 ms +0.0039 ns/thr |  +0.6010 ms +0.0034 ns/thr
+  gate cross-check: mo1531 - o1531-nogate      - | -
+-- 1530 (drop vs empty2: - / -)
+  value in local memory: nogate - empty2       - | -
+  gates: mo1530 - nogate                       - | -
+  total: mo1530 - empty2                       - | -
+-- 1531 (drop vs empty: - / -)
+  gate: nop - empty                             +0.6830 ms +0.0039 ns/thr |  +0.6010 ms +0.0034 ns/thr
+  address + plain load/add/store: ldst - nop   - | -
+  atomic instead of plain access: mo1531 - ldst - | -
+  total: mo1531 - empty                        - | -
+  one counter: one - mo1531                    - | -
+  slot per thread index: wide - mo1531         - | -
+-- 1533 (drop vs empty: 16.61% / 16.51%)
+  gate: o1531-nop - empty                       +0.6830 ms +0.0039 ns/thr   6.5% |  +0.6010 ms +0.0034 ns/thr   5.7%
+  hash + directory load: dir - o1531-nop        +4.0180 ms +0.0227 ns/thr  38.1% |  +4.0265 ms +0.0228 ns/thr  38.5%
+  row, shard address, atomic: mo1533 - dir      +5.8350 ms +0.0330 ns/thr  55.4% |  +5.8425 ms +0.0330 ns/thr  55.8%
+  total: mo1533 - empty                        +10.5360 ms +0.0596 ns/thr 100.0% | +10.4700 ms +0.0592 ns/thr 100.0%
+  cross-check: mo1533 - mo1531                 - | -
+-- 1533, addendum 1: the hash apart from the directory load
+  directory load and tests: dirfix - o1531-nop  +3.9365 ms +0.0223 ns/thr  37.4% |  +3.8700 ms +0.0219 ns/thr  37.0%
+  hash: dir - dirfix                            +0.0815 ms +0.0005 ns/thr   0.8% |  +0.1565 ms +0.0009 ns/thr   1.5%
+-- 1534 no consumer (drop vs empty: - / -)
+  gate: o1531-nop - empty                       +0.6830 ms +0.0039 ns/thr |  +0.6010 ms +0.0034 ns/thr
+  frame + record store: nocall - o1531-nop     - | -
+  the call: retnp - nocall                     - | -
+  emit body without drop counter: nored - retnp - | -
+  drop counter (RED): mo1534 - nored           - | -
+  total: mo1534-absent - empty                 - | -
+-- 1532 (drop vs empty: - / -)
+  call, key on stack, gate: null - empty       - | -
+  load and store, no index: lane - null        - | -
+  index arithmetic, bounds: tidmask - lane     - | -
+  footprint: faithful - tidmask                - | -
+  type dispatch: mo1532 - faithful             - | -
+  total: mo1532 - empty                        - | -
+  index order: faithful - warpmajor            - | -

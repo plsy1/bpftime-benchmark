@@ -17,6 +17,7 @@ Variants (each removes or swaps one piece; see RULES-ovr.md for the ladder):
                   lanes adjacent, warps on separate slots
   mo1533  nop     no lookup, no atomic
           dir     the lookup's hash and directory load kept, no atomic
+          dirfix  as dir, the hash replaced by its value for key 0 (addendum 1)
   mo1534  nocall  no emit call (the record is then dead code)
           retnp   the call kept, the record pointer not passed (0), the emit
                   body returns at entry
@@ -84,6 +85,16 @@ def variant(name):
                 '\tmov.u64 \t%s, 0;\n' % reg, 1, re.S)
         t = sub(t, ATOM_BLOCK, '', 1, re.S)
     elif mapname == 'mo1533' and name == 'dir':
+        t = sub(t, ATOM_BLOCK, '', 1, re.S)
+    elif mapname == 'mo1533' and name == 'dirfix':
+        # as dir, with the hash replaced by its value for the probe's key (0): the same slot
+        # word, loaded from a constant address
+        assert re.search(r"\tmov\.u32 \t%r1, 0;\n", t) and 'mov.u32 \t%bph_k0, %r1;' in t
+        m = re.search(r"\txor\.b64 \t%bph_x0, %bph_kk0, (-?\d+);\n\tmul\.lo\.u64 \t%bph_x0, %bph_x0, (-?\d+);\n"
+                      r"\tshr\.u64 \t%bph_x0, %bph_x0, (\d+);\n\tshl\.b64 \t%bph_x0, %bph_x0, (\d+);\n", t)
+        seed, mult, sh, sl = (int(g) for g in m.groups())
+        x = (((0 ^ (seed % 2**64)) * (mult % 2**64)) % 2**64 >> sh) << sl
+        t = t[:m.start()] + '\tmov.u64 \t%%bph_x0, %d; // ovr: the hash of key 0\n' % x + t[m.end():]
         t = sub(t, ATOM_BLOCK, '', 1, re.S)
     elif mapname == 'mo1534' and name == 'nocall':
         t = sub(t, r"\t// bpftime record stream output, map \d+: emit\n\t\{\n.*?ld\.param\.b64 \t(%rd\d+), \[bprs0_r\];\n\t\}\n",

@@ -62,6 +62,7 @@ LADDERS = {
     '1531': ['empty', 'o1531-nop', 'o1531-ldst', 'mo1531'],
     '1531x': ['mo1531', 'o1531-one'], '1531w': ['mo1531', 'o1531-wide'],
     '1533': ['empty', 'o1533-nop', 'o1533-dir', 'mo1533'], '1533x': ['mo1531', 'mo1533'],
+    '1533f': ['o1533-nop', 'o1533-dirfix', 'o1533-dir'],
     '1534': ['empty', 'o1534-nocall', 'o1534-retnp', 'o1534-ret', 'o1534-nored', 'mo1534'],
     '1532': ['empty', 'o1532-null', 'o1532-lane', 'o1532-tidmask', 'o1532-faithful', 'mo1532'],
     '1532w': ['o1532-faithful', 'o1532-warpmajor'],

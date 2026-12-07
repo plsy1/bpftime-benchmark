@@ -8,7 +8,7 @@ kernels: Rodinia `lud_internal` (lud 2048; 4.1 million short threads, the most s
 of 12-03) and llama.cpp tg `mul_mat_vec_q` (`-p 0 -n 128`). Nothing in bpftime was changed.
 
 - Rules: `RULES-ovr.md`, written before any timed run. Driver `run_ovr.sh` (`passes_ovr.sh`
-  ran the four passes); analysis `analyze_ovr.py` -> `analysis-ludi.txt`, `analysis-tg.txt`.
+  ran the four passes); analysis `analyze_ovr.py` -> `analysis-ludi.txt`, `analysis-tg.txt` (addendum 1: `analysis-*-addendum1.txt`, `passes_ovr_a1.sh`).
 - Static data first (registers, stack, SASS per probe): `static/STATIC.md`. Nsight Compute was
   tried and dropped: under its injection library the agent's load hook is bypassed, so the
   profiled kernels ran without probes (`ncu/RULES-ncu.md`).
@@ -104,6 +104,27 @@ o1531-nogate`: 248 / 201 µs per token, 0.0101 / 0.0082 ns per thread. 每线程
 | emit body: the state word's load and the tests | 836 / 912 | 0.0341 / 0.0372 | 49 / 53% |
 | the drop counter | 335 / 264 | 0.0137 / 0.0108 | 20 / 15% |
 
+## Addendum 1 (12-07): 1533's hash apart from its directory load
+
+In SASS the hash for the probe's constant key is six uniform-datapath instructions per warp before
+one strong 8-byte load of the directory word (`LDG.E.64.STRONG.GPU`); the miss path that made the
+static count large is a separate function, not run for a prefilled key. New rung `o1533-dirfix`:
+the hash replaced by its value for key 0 (the same slot word from a constant address; SASS against
+`o1533-dir`: only the uniform hash instructions gone). Rules: `RULES-ovr.md`, addendum 1. Passes
+a1, a2 (lud, 6 items x 10 processes) and b1, b2 (tg, 7 items), neighbours re-run in the same
+passes; all 106 runs VALID. A/A: lud 0.075 / 0.043 ms; tg 62 / 85 µs per token (empty's pass
+shift 90 µs: tg was noisier than on 12-06; 1533's total 1476 / 1567 µs, 8.9 / 9.5%).
+
+| cell, piece | time | ns per thread | share of 1533 |
+|---|---:|---:|---:|
+| lud: the directory word's load and its tests (`o1533-dirfix - o1531-nop`) | 3.94 / 3.87 ms | 0.0223 / 0.0219 | 37 / 37% |
+| lud: the hash (`o1533-dir - o1533-dirfix`) | 0.08 (at A/A) / 0.16 ms | 0.0005 / 0.0009 | 1 / 1.5% |
+| tg: the directory word's load and its tests (`o1533-dirfix - empty` minus the same pass's gate, 237 / 211) | 694 / 706 µs | 0.0283 / 0.0288 | 47 / 45% |
+| tg: the hash | 55 (within A/A) / 201 µs | 0.0022 / 0.0082 | 4 / 13% |
+
+The hash is a small part of 1533 (1-1.5% on lud; on tg within resolution in one pass, 13% in the
+other); the directory word's strong load with its tests is 37% of 1533 on lud and 45-47% on tg.
+
 ## What this shows
 
 1. A map's cost is set by the memory operations each thread issues per probe call, not by its
@@ -127,13 +148,12 @@ o1531-nogate`: 248 / 201 µs per token, 0.0101 / 0.0082 ns per thread. 每线程
    - **Work on every call's path that includes a global load**: the gate (a load alone: 0.003
      ns per thread on lud, 0.008-0.010 on tg, where it is 71-72% of 1530 and 27-33% of 1531);
      1534's emit body, the state word's strong load with the tests around it (30% on lud,
-     49-53% on tg); 1533's hash with its directory word's strong load (40% on lud; 69-70% on tg
-     with the gate). In the last two the load and the arithmetic are not separated (one more
-     rung, 1533 loading a fixed slot, would separate them for 1533).
+     49-53% on tg; load and tests not separated); 1533's directory word's strong load with its
+     tests (37% on lud, 45-47% on tg; its hash 1-13%, addendum 1).
 3. The same piece weighs differently per kernel: on lud stores and atomics dominate (the atomic
    adds 0.021-0.023 ns over a plain store); on tg the atomic costs no more than the plain store
-   (within resolution in pass 2) and the pieces that contain a load (gate, 1533's hash and
-   directory word, 1534's emit body) dominate. Why is not settled.
+   (within resolution in pass 2) and the pieces that contain a load (gate, 1533's directory
+   word, 1534's emit body) dominate. Why is not settled.
 4. The call is small: 1534's call to its emit function is 3-4% on lud (32% together with gate,
    frame and record store on tg), 1532's call with its key 5% on lud.
 5. Two things about the framework: the empty probe is not "a probe with its gate": the gate is
@@ -148,6 +168,8 @@ o1531-nogate`: 248 / 201 µs per token, 0.0101 / 0.0082 ns per thread. 每线程
 - 1531, 1533, 1534's drop counter: combine a warp's adds before the atomic, keeping the shards
   across warps (the single-counter variant shows the size: -74% of 1531 on lud, -20% on tg).
 - 1534: a cheaper refusal than the state word's load and tests (30% lud, 49-53% tg).
+- 1533: the hash is cheap; the directory word's strong load is the piece to look at (37% lud,
+  45-47% tg).
 - 1532: the footprint follows from one slot per thread; warp-adjacent slots gain 2% on lud
   (9 points on pp, 12-02).
 

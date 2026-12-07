@@ -117,6 +117,13 @@ else:
 piece('row, shard address, atomic: mo1533 - dir', 'mo1533', 'o1533-dir', T)
 piece('total: mo1533 - empty', 'mo1533', 'empty', T)
 piece('cross-check: mo1533 - mo1531', 'mo1533', 'mo1531')
+if 'o1533-dirfix' in set().union(*[set(p) for p in passes]):
+    print('-- 1533, addendum 1: the hash apart from the directory load')
+    if L:
+        piece('directory load and tests: dirfix - o1531-nop', 'o1533-dirfix', 'o1531-nop', T)
+    else:
+        piece('gate + directory load and tests: dirfix - empty', 'o1533-dirfix', 'empty', T)
+    piece('hash: dir - dirfix', 'o1533-dir', 'o1533-dirfix', T)
 print('-- 1534 no consumer (drop vs empty: %s)' % drop('mo1534-absent', 'empty'))
 T = ('mo1534-absent', 'empty')
 if L:

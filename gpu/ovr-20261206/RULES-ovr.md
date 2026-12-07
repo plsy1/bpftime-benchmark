@@ -113,3 +113,23 @@ lud / 720,896 tg; 1533 prefilled; 1534 with `pt_loader_srec` and no consumer).
 - Not concluded: anything about other kernels; the cost of a kept record (lud and tg refuse
   nearly all; kept records were measured on 12-01, `../rcost/summary.txt`, K1 / K8); why a
   piece costs what it costs beyond the instructions the forms show.
+
+## Addendum 1 (2026-12-07, before its runs): 1533's hash apart from its directory load
+
+User 12-07 ("Add the rung"). Review of the results: on tg the piece `o1533-dir - empty` (69-70%
+of 1533) and on lud `o1533-dir - o1531-nop` (40%) hold the hash and the directory word's load
+together. In SASS the hash for the probe's constant key is six uniform-datapath instructions per
+warp (UIMAD, shifts, adds) before one `LDG.E.64.STRONG.GPU`; the miss path that made the static
+count +136 is a separate function not run for a prefilled key.
+
+- New rung `o1533-dirfix`: as `o1533-dir`, the four hash instructions replaced by the hash's
+  value for key 0 (1000: the same slot word, from a constant address). SASS against `o1533-dir`:
+  the uniform hash instructions gone, the same strong load at the same address (+0x3e8 folded
+  into the offset), nothing else (`ovrgen/forms-*.txt`, ladder 1533f).
+- Pieces: **hash** = `o1533-dir - o1533-dirfix`; **directory load and tests** = `o1533-dirfix -
+  o1531-nop` (lud), `o1533-dirfix - empty` minus the gate (tg; the gate from `mo1531 -
+  o1531-nogate` of the same pass).
+- Items, two passes each (`a1`, `a2` lud; `b1`, `b2` tg), the neighbours re-run in the same
+  passes: lud empty, empty-aa, o1531-nop, o1533-dirfix, o1533-dir, mo1533 (10 processes each);
+  tg empty, empty-aa, o1531-nogate, mo1531, o1533-dirfix, o1533-dir, mo1533. Pre-check, runs,
+  validity and resolution as above.
