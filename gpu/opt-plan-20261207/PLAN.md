@@ -1,0 +1,146 @@
+# One optimization plan for the five maps and the probe framework (2026-12-07)
+
+User 12-07 ("开始做统一的优化方案吧"). Every problem found in the measurement rounds since 12-01,
+each with its data, one candidate fix, the check that decides it, and the order to build. Nothing
+here is built or timed yet: the plan is for the user to accept or change first.
+
+Sources (all on `benchmark-results/jetson`):
+- `gpu/ovr-20261206` (where each map's cost goes, PTX-override ladders on lud and tg, with addendum 1);
+- `gpu/rec-cost-20261201` (each map against its empty probe; 1532's parts; 1534's kept path; the reader);
+- `gpu/rec-e2e-20261203` (record stream end to end, five maps on tg and pp);
+- `gpu/mbench-20261203` (the five maps on Rodinia, FAISS, CUTLASS);
+- `gpu/hash-build-20261127` (1533 stage one, S8) and `gpu/hash-round1-20261126` (C2).
+
+Names: thread-local map (1530), sum array (1531), per-thread array (1532), device hash map (1533),
+record stream (1534). Cells: **lud** = Rodinia `lud_internal` (176,865,280 thread executions per
+run), **tg** = llama.cpp `mul_mat_vec_q` in 128-token generation (24,510,464 per token), **pp** =
+RoPE-K in 512-token prefill. ns per thread = added time / thread executions (an average over
+parallel threads, not one thread's latency). Every figure is the two passes of its round.
+
+## 1. What a map costs today (minimal probe, every thread, against the empty probe)
+
+| map | lud | tg | pp |
+|---|---|---|---|
+| 1530 | 6.70-6.79 ms, 0.038 ns; 11.2-11.3% | 425-444 µs/token, 0.017-0.018 ns; 2.1-2.8% | 0.5-1.3% |
+| 1531 | 7.47-7.83 ms, 0.042-0.044 ns; 12.3-12.9% | 736-760 µs, 0.030-0.031 ns; 4.3-5.0% | within resolution |
+| 1532 | 28.03-28.06 ms, 0.159 ns; 34.6% | 0.200-0.204 ns; 24.6-24.9% | 1.9-2.1 ns; 9.7-10.6% |
+| 1533 | 10.46-10.50 ms, 0.059 ns; 16.5% | 1445-1455 µs, 0.059 ns; 8.8-9.6% | within resolution |
+| 1534, nearly all refused | 12.75-12.79 ms, 0.072 ns; 19.4% | 1716-1733 µs, 0.070-0.071 ns; 10.3-10.5% | 1.3-2.0% with a consumer |
+
+The framework itself (empty exit probe against no agent): tg 1.8-2.4%, lud and pp within
+resolution. Where threads do much work (hotspot, the IVF scan, CUTLASS GEMM and convolution) every
+map costs under 1% (`mbench-20261203`); the plan aims at short threads (lud, tg) and at pp's 1532.
+
+## 2. The problems
+
+Each row: the measured piece (absolute first, share of that map last), the rung that measured it.
+"Bound" is the most a fix can gain, from the rung named; pieces do not add, so bounds are never
+summed.
+
+| # | problem | measured | source |
+|---|---|---|---|
+| P1 | **The gate**: every probe function first loads `__bpftime_probes_enabled` (a plain cached global load) and returns if 0. It is in every map's cost (ptxas deletes it from the empty probe). | lud 0.49-0.78 ms, 0.003-0.004 ns; 4-10% of each map. tg 201-321 µs/token, 0.008-0.013 ns; 71-72% of 1530, 27-33% of 1531 | ovr `mo1531 - o1531-nogate`, `mo1530 - o1530-nogate` |
+| P2 | **1530 keeps the thread's value in local memory**: an 8-byte `.local` variable in the kernel, stored at kernel start and after the entry probe. With the exit probe not reading it, both stores are dead, yet ptxas keeps them. | lud 6.00-6.07 ms, 0.034 ns; 90%. tg 123 µs, 0.005 ns; 28-29% | ovr `o1530-nogate - empty2`; `o1530-notv` compiles to the empty pair |
+| P3 | **Per-lane shard atomics**: 1531's add, 1533's row add and 1534's drop counter each go to an (SM, lane) shard, so one warp instruction carries 32 addresses and ptxas cannot combine them. | 1531: the atomic over a plain store, lud 3.73-4.09 ms (50-52%), tg 64 / 3 µs (within resolution in pass 2 only). Bound from a single counter for all threads (a different layout): lud -74%, tg -20% of 1531. 1534's drop counter: lud 6.77-6.84 ms (53%), tg 264-335 µs (15-20%) | ovr `mo1531 - o1531-ldst`, `o1531-one`, `mo1534-absent - o1534-nored` |
+| P4 | **1533's directory word**: a strong `.gpu` load (`LDG.E.64.STRONG.GPU`) and its tests on every hit. The hash itself is cheap. | lud 3.87-3.94 ms, 0.022 ns; 37%. tg 694-706 µs, 0.028-0.029 ns; 45-47%. Hash 1-13% | ovr addendum 1 `o1533-dirfix` |
+| P5 | **1534's refusal path**: every refused attempt calls `__bpftime_recstream_emit` (not inlined), loads the state word (strong), tests it, counts on its shard. At every thread on tg 99.3-99.6% of attempts are refused. | call lud 0.32-0.46 ms (3-4%); state word + tests lud 3.83-3.86 ms (30%), tg 836-912 µs (49-53%); counter as P3 | ovr 1534 ladder |
+| P6 | **1534's kept path**: two orderings (acquire-release reservation, release commit) are half of a kept record's cost. | kept every thread tg 0.335 ns, 34%; the orderings 0.18 ns, 18-19 points. Lane 0: 7.6-7.7 ns, divergent call 3.8-3.9% | rec-cost sections 2-3 |
+| P7 | **1532 is not inlined**: a lookup is a call of the trampoline's helper 1 with its map-type dispatch, `getGlobalThreadId()` and two bounds checks. | tg: dispatch 0.045 ns (5.4-5.6 points), call 0.015-0.021 ns (2.4-3.3 points); lud: call + key + gate 5%, dispatch 7% | rec-cost 5b; ovr 1532 ladder |
+| P8 | **1532 scatters a warp** when blocks are not x-major (RoPE-K's 1 x 256 blocks put a warp's lanes 2,048-16,384 slots apart). | pp 1.76-1.77 ns, 9.0 points of 9.7-9.9%; lud 2% | rec-cost 5b `warpmajor`; ovr |
+| P9 | **1532's footprint**: one slot per thread of the grid. Structural (the map's definition); 1530 is the model's answer for per-thread state. | lud 52-53%; tg 9.4-9.5 points | out of scope |
+| P10 | **The framework on tg**: the empty exit probe costs 1.8-2.4% against no agent (entry and exit 2.8-3.2%). Not split: the probe call, or the agent's JIT build of the module against the shipped SASS. | tg only | rec-cost section 1; rec-e2e |
+| P11 | **1534 delivers nothing mid-run** in applications that queue kernels back to back (hotspot, lud, CUTLASS: one buffer of 32,768 records per run, 6-10 passes); 1531's snapshots did complete on CUTLASS, so 1534's own pass scheduling is involved. Unsettled. | | mbench section 4 |
+| P12 | **1534's delivery rate**: one buffer (32,768) per pass, passes at least 4 x the last pass's CPU work apart: about 1.4 million records a second. Delivery adds 1.4-1.6 points on tg. | | rec-e2e |
+| P13 | **1533's delivery reads the whole directory**: cost follows max_entries, not live keys. | 0.3-0.5 ms at 260-1,024 entries, 7.2-7.8 ms at 262,144 | hash S8 |
+| P14 | **1532 on FAISS k-selection**: 7.9 ns per probe call (lud: 0.16), likely its delivery at the application's syncs (48 ms over 38 deliveries in one run). Unsettled. | fsel 3.3-3.4% | mbench section 3 |
+| P15 | **Patched modules keep the trampoline's `.version 8.1`**: a module whose PTX needs a newer version (CUTLASS, 9.2) is refused by ptxas and every kernel in it runs unprobed. | CUTLASS: all kernels | mbench section 5 |
+| P16 | **Start-up with eager loading**: each of 2,992 fatbins (FAISS + cuBLAS) is written out and given to cuobjdump. | 127 s against 3.7 s per start; memory 0.57-0.71 GB free against 2.44 GB; FAISS ran out of memory | mbench section 5 |
+| P17 | **Start-up with lazy loading**: the whole patched 5.4 MB module is JIT-compiled for one probed kernel, at every start. | 68 s of 72 s per FAISS start | mbench section 5 |
+
+Still unmeasured, and needed before the matching fix: 1530 with the value read at exit (P2), every
+shard question with a key that differs between lanes (P3). 1534's state-word load apart from its
+tests is not split and no step needs it (K6 times the inlined refusal as a whole).
+
+## 3. Checks before building (PTX overrides only, no bpftime change)
+
+Same method as `ovr-20261206`: dumps of the as-built PTX, one rung per question, every rung
+compiled with ptxas (sm_87, -O3) and checked in SASS against its neighbour, timed through
+`BPFTIME_CUDA_PTX_OVERRIDE_DIR`; lud 10 processes per item per pass, tg one process per item per
+pass, two passes, units shuffled; rules written before the runs. **Beyond resolution** = larger
+than the cell's A/A and pass shift in both passes, same sign (tg's A/A reached 62-85 µs per token
+on 12-07).
+
+| check | rung(s) | cells | built only if |
+|---|---|---|---|
+| K1 (P2) | a 1530 probe whose exit reads the value, as built, and the same with the carry in a `.reg` instead of the `.local` variable | lud, tg | the `.reg` form is cheaper beyond resolution on lud or tg and dearer on neither |
+| K2 (P1) | the switch word in constant memory (`.const`, read with `ld.const`), against `nogate` and as built; SASS must show a constant-bank read; pre-check that the agent's global write (`cuLibraryGetGlobal`) reaches a `.const` symbol | lud, tg | the constant form is beyond resolution cheaper than as built and within resolution of `nogate` in at least one cell |
+| K3 (P3) | 1531 with one word per SM (`smid & 7`, no lane: the address uniform in a warp), against as built and `one`; a second probe whose key differs between lanes (key = `laneid & 15`, 16 keys), both layouts | lud, tg | cheaper beyond resolution with the constant key in both cells, and not dearer beyond resolution with the lane key in either |
+| K4 (P4) | 1533 with the row of a constant key taken from a constant-memory word (no directory load when the word is set), against as built | lud, tg | cheaper beyond resolution in both cells |
+| K5 (P4, P5) | measurement forms only: 1533's directory load and 1534's state-word load as plain (weak) loads | lud, tg | memory-model work on either load is opened only if its weak form is cheaper beyond resolution in both cells (the gate, already a weak load, still costs 0.008-0.013 ns on tg) |
+| K6 (P5) | 1534's refusal inlined in the probe (state word, tests, count; the call only for a reservation), with the counter (a) as built, (b) one word per SM | lud, tg | (a) cheaper beyond resolution in either cell; (b) as K3 |
+| K7 (P10) | the empty-probe module with the probe call and its functions removed (only the agent's JIT build), against no agent and `empty` | tg | report only: says whether P10 is the call or the build |
+
+Diagnosis, not a check (no fix proposed until it is settled): **G1** (P11) the agent's pass log
+and launch times on hotspot and CUTLASS with a consumer, next to 1531's snapshots; **G2** (P14)
+1532 on fsel with deliveries counted and timed (snapshot launch, copy), and once with deliveries
+held off.
+
+Cost of the checks: about 20 items per cell with the neighbours and the A/A pair. At 12-06's rate
+(11 s per lud run, about 1 min per tg item) that is about 35-40 min per lud pass and 20 min per tg
+pass, two passes each: about two hours of timed runs, plus compiling and the G1/G2 runs.
+
+## 4. What to build, in order
+
+Every step on `proto/map-model-70f7bc1f` (worktree `bpftime-proto-70f7`), as its own commit,
+with its tests, mutation checks for anything that orders memory, and the exact-count checks of
+12-03 (1531-1533 sums = thread executions; 1534: every attempt in exactly one status-word term).
+
+| step | change | files (main ones) | needs | bound [source] | effort |
+|---|---|---|---|---|---|
+| S1 | 1532 lookup inlined by the routing pass for a constant fd (no dispatch, no call), index warp-adjacent (block linear number x block size + thread linear number; the same as today for one-dimensional launches). The inlined and the called path must give a thread the same slot | `nv_thread_local_routing.cpp`; `trampoline/default_trampoline.cu` (`getGlobalThreadId`, `array_map_offset`; 1527's ring uses the same index and keeps it) and `trampoline_ptx.h` regenerated; routing tests | decision 2 (slot numbering seen by tools); rungs exist, counts were exact | tg about 8-9 points of 24.8; pp about 9 of 9.7-9.9 [measured rungs `faithful`, `warpmajor`] | high |
+| S2 | the gate's switch word in constant memory | `nv_attach_utils.cpp` (declaration), `pass/ptxpass_core/src/core.cpp` (`gate_probe_function`), `nv_attach_impl.cpp` (`turn_off_substituted_probes`), `test/test_load_substitution.cpp`, `test/test_thread_local_byvalue.cpp`; end to end `detach-switch.sh` | K2 | the gate piece: lud 0.003-0.004 ns, tg 0.008-0.013 ns [measured `nogate`] | high |
+| S3 | 1530's carry in registers | `nv_thread_local_routing.cpp`, `test/test_thread_local_byvalue.cpp` | K1 | lud up to 90% of 1530 with a dead value; with a live value: K1 | high |
+| S4 | shards of one word per SM for 1531, 1533's rows and 1534's counter rows; inline and called paths must agree on every address | inline forms in the routing pass; called paths: `trampoline/default_trampoline.cu` (1531's shard), `devhash/devhash.cu` (`shard_index`, the miss and insert paths), `recstream/recstream.cu` (`count_row`), each PTX regenerated (`trampoline_ptx.h`, devhash, `recstream_ptx.h`); layout headers (`gpu_devhash_layout.h`, `gpu_recstream_layout.h`); delivery kernels and CPU-side sums (`runtime/src/bpf_map/gpu/nv_gpu_model_maps.cpp` and the map classes); the loaders' dumps in `proto/tools` | K3; decision 2 | lud up to -74% of 1531 (a single counter, a different layout); tg up to -20% [measured `one`; the per-SM layout: K3] | high |
+| S5 | 1533: rows of constant keys bound by the agent in constant memory (a key's slot is permanent once live, so a set word stays true; an unset word takes today's path). Open: the agent writes the word while kernels may run; what a running kernel may read then is the xhigh part. The word is set at the copy (keys prefilled from the CPU) or at a delivery; applications with no syncs in the run (lud, hotspot, CUTLASS, P11) gain only for prefilled keys | routing pass (hash path), `nv_gpu_device_hash_map.cpp` (copy and delivery write the words), devhash tests | K4 | the directory piece: lud 37%, tg 45-47% of 1533, for keys already bound [measured `dirfix`; K4 times a word always set] | xhigh |
+| S6 | 1534's refusal inlined in the probe; the emit call only for a reservation | routing pass (helper 25 path), `recstream/recstream.cu`, `test_recstream_routing.cpp`, recstream GPU tests | K6 | lud call 3-4% + whatever K6 shows; the lane-0 divergent call 3.8-3.9% of tg [measured `retnp`; rec-cost] | xhigh |
+| S7 | 1533's delivery skips the directory when no key arrived: rows are dense (a claim's row is the reservation count before its add), so with the count unchanged since a full read that saw no slot between claim and publish, a delivery sums only the known keys' rows; otherwise it reads the directory as today. No change on the GPU's claim path | `nv_gpu_model_maps.cpp` (snapshot kernel), `nv_gpu_device_hash_map.cpp`, devhash delivery tests with a claim held between its steps | nothing | 7.2-7.8 ms per delivery at 262,144 entries, for deliveries with no new key [S8] | xhigh |
+| S8 | after G1, G2: 1534's pass scheduling and rate (P11, P12), 1532's delivery (P14) | `nv_gpu_record_stream_agent.cpp`; 1532's delivery | G1, G2 | not known until the diagnosis | xhigh / high |
+| L1 | patched module's `.version` = the higher of the module's and the trampoline's | `nv_attach_utils.cpp` (`rewrite_ptx_target`), `pass/ptxpass_core/src/core.cpp` | nothing | CUTLASS's kernels probed at all | medium |
+| L2 | eager loading: skip fatbins that cannot hold a probed kernel before cuobjdump | `nv_attach_impl.cpp`, `nv_attach_fatbin_record.cpp` | a census of what the 2,992 fatbins hold | 127 s start-up [mbench] | high |
+| L3 | a cache of compiled patched modules keyed by the patched PTX's hash | `nv_attach_impl.cpp` | nothing | 68 s per FAISS start after the first [mbench] | high |
+
+Not planned: 1534's kept-path orderings (P6). A weaker ordering is not a correct protocol
+(rec-cost section 6); cutting it needs another design (fewer, larger reservations), and at every
+thread on tg only 0.4-0.7% of attempts are kept. The lane-0 case gains from S6 (no divergent call).
+1532's footprint (P9). The load-heavy pieces on tg beyond K5 (why loads dominate there is not
+settled; no fix depends on it).
+
+Which usage each step serves: S1, S3 and S4 every counter and per-thread tool; S2 every probe;
+S5 tools with fixed keys, once bound (prefilled keys, or applications that synchronize; histograms with computed keys keep today's path); S6
+probes that write more records than the stream drains (and every lane-0 probe, through the call);
+S7 every 1533 tool with a generous max_entries; L1-L3 applications whose modules are new, many or
+large.
+
+## 5. Acceptance
+
+- After all steps: the five minimal probes against the empty probe on lud, tg and pp, as
+  `ovr-20261206` and `rec-e2e-20261203` measured them, before and after, same passes. The gain is
+  read only on these three cells.
+- The eight `mbench` cells and llama tg/pp as regression: no map dearer beyond resolution.
+- Every run's exact counts as on 12-03; existing suites (`[gpu-devhash-*]`, recstream, routing,
+  `[load-substitution]`) pass; new protocol pieces (S5, S6, S8) with mutation checks whose controls
+  fail.
+
+## 6. Decisions for the user
+
+1. **Scope.** (a, recommended) Maps and framework (S1-S8) first, then the loading problems (L1-L3)
+   as their own round; (b) all in one round; (c) only the steps that need no check (S1, S7, L1).
+2. **Layouts the CPU side and tools see.** S4 changes the shards of three maps and their CPU-side
+   sums; S1 changes which slot of 1532 belongs to which thread in two- and three-dimensional
+   launches (a tool that prints per-thread values numbers threads differently). (a, recommended)
+   S4 by K3's rule, S1's index changed; (b) S4 by K3's rule, S1 inlined with today's index (pp's
+   9 points stay); (c) neither.
+3. **Weak loads** (round one: "would race with the CAS, not pursued"). (a, recommended) only K5's
+   measurement forms now, memory-model work only if they pass their rule; (b) leave closed.
+4. **1534's kept path** stays out (a, recommended), or (b) a design round for fewer, larger
+   reservations after S6.
