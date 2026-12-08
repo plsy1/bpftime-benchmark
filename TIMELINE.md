@@ -756,6 +756,16 @@ and fp16 convolution.
   (98-101%; the probe with the lookup removed and the map still delivered costs nothing
   measurable); as built ptxas inlines the lookup into the kernel with a 49th register and a 632 B
   frame, and which of these carries the cost is not split yet.
+- GPU map model, 12-08 (later): check K10 (`gpu/opt-checks3-20261208`, rules first) split 1532's
+  kernel cost on FAISS k-selection with three PTX overrides on the S2 build. The dispatch part,
+  everything a hand-written helper without the type switch removes (the switch, a null-base
+  check, a warning path with five `vprintf` sites, and with them the 49th register), carries it
+  (98-100%, 7.5-7.8 ns per probe execution); the 592 B frame with the call, and the lookup's own
+  work, are within resolution, and an inline lookup with a constant key costs nothing measurable
+  there. The probe runs once per thread at exit, so the cost acts through the whole kernel: as
+  built the kernel's own code is compiled differently (registers, order). Which piece carries it
+  is not separated yet. ptxas does not inline helper 1 (a subroutine called once; K9's wording
+  corrected).
 - Open: Gum's per-function usage counter under many threads; the agent's own load time (about
   9 ms); the CUDA late path (`bpftime attach` to a running GPU process; 5–9 µs per launch slower
   than official's); fixes not yet offered upstream.
