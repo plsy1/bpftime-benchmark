@@ -296,17 +296,31 @@ applications launching in other contexts. Tests: `[load-substitution]`
 `gpu/fixes-20261109`, `fix-matrix.sh`).
 
 A patched image cannot be unloaded (cudart holds the library), so the probes
-in it are switched off instead: every probe function starts by loading
-`__bpftime_probes_enabled` (declared beside the trampoline, initialized to
-1; `gate_probe_function` in ptxpass_core, for every pass) and returns at once
-when it is 0, and the last detach writes 0 into every substituted library
-(`turn_off_substituted_probes`). Kernels launched afterwards run unprobed;
-kernels already running finish with their probes. A later session's probes are
-not patched into those modules (they fall back to the late path). Cost: one
-cached global load per probe call. End to end (`detach-switch.sh`, a victim
-launching once a second, SIGUSR1 after 5 s): events stop at the detach (5 then
-6, the launch SIGUSR1 starts by cutting `sleep(1)` short); without the
-switch-off 5 then 11.
+in it are switched off instead: every probe function starts by reading
+`__bpftime_probes_enabled` (declared beside the trampoline in constant memory,
+initialized to 1; `gate_probe_function` in ptxpass_core, for every pass) and
+returns at once when it is 0, and the last detach writes 0 into every
+substituted library (`turn_off_substituted_probes`, `cuLibraryGetGlobal` and
+`cuMemcpyHtoD`, as for the trampoline's `.const` globals). Kernels launched
+afterwards run unprobed; kernels already running finish with their probes. A
+later session's probes are not patched into those modules (they fall back to
+the late path). End to end (`detach-switch.sh`, a victim launching once a
+second, SIGUSR1 after 5 s): events stop at the detach (5 then 6, the launch
+SIGUSR1 starts by cutting `sleep(1)` short); without the switch-off 5 then 11.
+With the `.const` word (12-08, results `gpu/opt-checks2-20261208`): 5 then 6;
+the same module with its gates removed 6 then 12.
+
+Cost: the word was a global (`ld.global`, a cached load before every probe
+call) until 12-08; in `.const` ptxas reads it as a constant-bank operand (no
+load instruction; SASS checked on lud_internal and mul_mat_vec_q). Measured
+as a PTX override of 1531's minimal probe (results
+`gpu/opt-checks-20261207`, check K2): on llama.cpp tg (`mul_mat_vec_q`) the
+gate cost 232-237 µs per token and the `.const` word removes 136-165 of it
+(0.006-0.007 ns per thread); the 72-96 µs left are the constant read, the
+compare and the early return. On Rodinia lud (`lud_internal`) the gain is
+0.2-0.4 ms of 60.6 (0.001-0.002 ns, near the cell's resolution). The built
+form's patched PTX for that probe is byte for byte the measured override, on
+both kernels.
 
 ### CUDA Attach: Host Calls And GPU Ringbuf
 

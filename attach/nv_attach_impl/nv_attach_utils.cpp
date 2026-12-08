@@ -19,9 +19,10 @@ std::string get_default_trampoline_ptx()
 	return TRAMPOLINE_PTX;
 }
 // Read at the start of every probe function (ptxpass_core
-// gate_probe_function); 0 turns the probes off.
+// gate_probe_function); 0 turns the probes off. In constant memory: a
+// constant-bank operand instead of a global load in every probe call.
 static const char PROBE_SWITCH_PTX[] =
-	"\n.visible .global .align 4 .u32 __bpftime_probes_enabled = 1;\n";
+	"\n.visible .const .align 4 .u32 __bpftime_probes_enabled = 1;\n";
 
 std::string wrap_ptx_with_trampoline(std::string input)
 {

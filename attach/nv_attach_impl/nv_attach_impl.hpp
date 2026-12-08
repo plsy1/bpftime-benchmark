@@ -339,7 +339,8 @@ class nv_attach_impl final : public base_attach_impl {
 				image_by_fatbin;
 			CUcontext retained_primary_context = nullptr;
 			// Libraries loaded from patched images: their probes can
-			// only be switched off (__bpftime_probes_enabled).
+			// only be switched off (__bpftime_probes_enabled, a .const
+			// word).
 			std::vector<CUlibrary> substituted_libraries;
 			// Kernels of the session's probes, and those found in a
 			// patched image (a warning at the last detach names the rest).

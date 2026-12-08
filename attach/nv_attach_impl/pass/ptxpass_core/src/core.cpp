@@ -194,16 +194,16 @@ static uint64_t test_func(uint64_t, uint64_t, uint64_t, uint64_t, uint64_t)
 }
 
 // The probe switch: bpftime writes 0 to __bpftime_probes_enabled (declared
-// beside the trampoline) to turn a session's probes off in a module it cannot
-// unload (a fatbin patched as cudart loaded it). The function returns at once
-// then. A plain load: kernels launched after the write see it.
+// beside the trampoline, in constant memory) to turn a session's probes off
+// in a module it cannot unload (a fatbin patched as cudart loaded it). The
+// function returns at once then. Kernels launched after the write see it.
 std::string gate_probe_function(std::string ptx, const std::string &func_name)
 {
 	static const std::string gate =
 		"\t{\n"
 		"\t.reg .pred \t%bpftime_off;\n"
 		"\t.reg .b32 \t%bpftime_on;\n"
-		"\tld.global.u32 \t%bpftime_on, [__bpftime_probes_enabled];\n"
+		"\tld.const.u32 \t%bpftime_on, [__bpftime_probes_enabled];\n"
 		"\tsetp.eq.s32 \t%bpftime_off, %bpftime_on, 0;\n"
 		"\t@%bpftime_off ret;\n"
 		"\t}\n";

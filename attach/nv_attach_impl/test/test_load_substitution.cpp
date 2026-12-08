@@ -79,13 +79,17 @@ TEST_CASE("Probe functions start with the probe switch", "[load-substitution]")
 	REQUIRE(body != std::string::npos);
 	auto check = ptx.find("[__bpftime_probes_enabled]", body);
 	REQUIRE(check != std::string::npos);
+	// a constant-bank read (the word is in .const)
+	const std::string load = "ld.const.u32 \t%bpftime_on, ";
+	REQUIRE(check >= load.size());
+	REQUIRE(ptx.compare(check - load.size(), load.size(), load) == 0);
 	// before any instruction of the program
 	REQUIRE(ptx.find("ret;", body) > check);
 	REQUIRE(ptx.find("@%bpftime_off ret;", body) != std::string::npos);
 	REQUIRE_THROWS(ptxpass::gate_probe_function(ptx, "__no_such_func"));
 
 	auto wrapped = wrap_ptx_with_trampoline(ptx);
-	REQUIRE(wrapped.find(".visible .global .align 4 .u32 "
+	REQUIRE(wrapped.find(".visible .const .align 4 .u32 "
 			     "__bpftime_probes_enabled = 1;") <
 		wrapped.find(".func __probe_func__k("));
 }

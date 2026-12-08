@@ -628,7 +628,7 @@ Details: `runtime/src/bpf_map/README.md`, "Kernel-User Proxy Maps".
   `late_bootstrap_mutex` before `load_substitution_mutex`. Any failure loads the original
   image. Never free a substituted image (the driver keeps pointing into it). Every pass gates
   its probe functions (`gate_probe_function`); the last detach switches them off through
-  `__bpftime_probes_enabled`.
+  `__bpftime_probes_enabled`, a `.const` word (a global costs a load in every probe call).
 
 Details: `attach/nv_attach_impl/README.md`, "CUDA Attach: Load-Time Substitution".
 

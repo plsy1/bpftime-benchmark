@@ -79,7 +79,7 @@ std::string start(const std::string &name)
 	       "\t{\n"
 	       "\t.reg .pred \t%bpftime_off;\n"
 	       "\t.reg .b32 \t%bpftime_on;\n"
-	       "\tld.global.u32 \t%bpftime_on, [__bpftime_probes_enabled];\n"
+	       "\tld.const.u32 \t%bpftime_on, [__bpftime_probes_enabled];\n"
 	       "\tsetp.eq.s32 \t%bpftime_off, %bpftime_on, 0;\n"
 	       "\t@%bpftime_off ret;\n"
 	       "\t}\n"
