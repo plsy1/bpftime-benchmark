@@ -747,6 +747,15 @@ and fp16 convolution.
   CUTLASS's start-up load, 1.6 s while hotspot's kernels are queued) and the schedule's guard,
   4 x work including that call, puts the next pass past the run's end. 1532's 3.4% on FAISS
   k-selection stays with its deliveries held off: not the deliveries.
+- GPU map model, 12-08: the first built step of the plan and two more checks
+  (`gpu/opt-checks2-20261208`, rules first). S2 built (bpftime `proto/map-model-70f7bc1f`
+  c4982a786): the probe switch word lives in constant memory; its patched PTX is byte for byte
+  the override K2 measured (tg: 136-165 of the gate's 232-237 µs per token); tests, every map's
+  exact counts and the detach end to end pass. K8: one counter word for all threads is dearer
+  with lane keys in both cells, so 1531 keeps its (SM, lane) shards. K9: 1532's 3.4% on FAISS k-selection is on the kernel side
+  (98-101%; the probe with the lookup removed and the map still delivered costs nothing
+  measurable); as built ptxas inlines the lookup into the kernel with a 49th register and a 632 B
+  frame, and which of these carries the cost is not split yet.
 - Open: Gum's per-function usage counter under many threads; the agent's own load time (about
   9 ms); the CUDA late path (`bpftime attach` to a running GPU process; 5–9 µs per launch slower
   than official's); fixes not yet offered upstream.
