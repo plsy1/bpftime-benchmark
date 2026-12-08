@@ -116,6 +116,9 @@ the kernel. Everything the agent does for the map on the host is within resoluti
 it, its delivery set-up, and the same 38 deliveries. This also covers what G2 left unsettled.
 
 **What "kernel side" contains, from ptxas and the SASS** (static; not timed apart):
+- (12-09 correction, K10 in `gpu/opt-checks3-20261208`: helper 1 is not inlined; it is a
+  subroutine of the kernel's code called once from the probe function. Read "inlines" below as
+  "compiles into the same kernel".)
 - As built, ptxas inlines the lookup (helper 1, with its map-type dispatch) into
   `l2SelectMinK`. That adds 664 instructions, raises the kernel from 48 to 49 registers, and
   adds a 632 B stack frame.
