@@ -1,0 +1,23 @@
+== k8 ludi
+  pass 1 (ok2-l1-20261208-111306): 70 runs, 70 read; reference executions 176865280
+  pass 2 (ok2-l2-20261208-115952): 70 runs, 70 read; reference executions 176865280
+
+== medians (ms), pass 1 | pass 2 | shift
+  empty             52.971 |      52.889 | 0.082
+  empty-aa          52.919 |      52.918 | 0.001
+  mo1531            60.618 |      60.514 | 0.104
+  mo1531k          102.957 |     102.902 | 0.055
+  mo1531k-aa       102.928 |     103.040 | 0.112
+  o1531-one         54.944 |      54.944 | 0.000
+  o1531k-one       104.095 |     104.150 | 0.055
+
+== resolution parts: empty A/A 0.053 / 0.029, empty shift 0.082, loaded A/A 0.029 / 0.138
+
+== differences (a - b, pass 1 / pass 2)
+  mo1531 - empty (1531 as built)           +7.647 / +7.625 ms (resolution 0.104 / 0.138); ns/thread +0.0432 / +0.0431  BEYOND (+)
+  mo1531k - empty (lane-key probe)         +49.985 / +50.013 ms (resolution 0.082 / 0.138); ns/thread +0.2826 / +0.2828  BEYOND (+)
+  K8a mo1531 - o1531-one                   +5.675 / +5.571 ms (resolution 0.104 / 0.138); ns/thread +0.0321 / +0.0315  BEYOND (+)  share 74% / 73%
+  K8b o1531k-one - mo1531k                 +1.138 / +1.248 ms (resolution 0.082 / 0.138); ns/thread +0.0064 / +0.0071  BEYOND (+)  share 2% / 2%
+      o1531k-one - mo1531k-aa              +1.167 / +1.111 ms (resolution 0.112 / 0.138); ns/thread +0.0066 / +0.0063  BEYOND (+)
+
+== K8 inputs for ludi: a + (needs +), b + (needs not +)

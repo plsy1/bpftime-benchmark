@@ -1,0 +1,23 @@
+== k8 tg
+  pass 1 (ok2-t1-20261208-112602): 7 runs, 7 read; reference executions 15711207424
+  pass 2 (ok2-t2-20261208-121252): 7 runs, 7 read; reference executions 15711207424
+
+== medians (µs/token), pass 1 | pass 2 | shift
+  empty          14999.520 |   15013.482 | 13.962
+  empty-aa       15106.607 |   15061.579 | 45.028
+  mo1531         15884.110 |   15769.836 | 114.273
+  mo1531k        17442.053 |   17395.056 | 46.998
+  mo1531k-aa     17452.372 |   17402.866 | 49.507
+  o1531-one      15644.286 |   15640.690 | 3.597
+  o1531k-one     17671.841 |   17600.459 | 71.382
+
+== resolution parts: empty A/A 107.087 / 48.097, empty shift 13.962, loaded A/A 10.319 / 7.810
+
+== differences (a - b, pass 1 / pass 2)
+  mo1531 - empty (1531 as built)           +884.590 / +756.354 µs/token (resolution 114.273 / 114.273); ns/thread +0.0361 / +0.0309  BEYOND (+)
+  mo1531k - empty (lane-key probe)         +2442.533 / +2381.574 µs/token (resolution 107.087 / 48.097); ns/thread +0.0997 / +0.0972  BEYOND (+)
+  K8a mo1531 - o1531-one                   +239.823 / +129.147 µs/token (resolution 114.273 / 114.273); ns/thread +0.0098 / +0.0053  BEYOND (+)  share 27% / 17%
+  K8b o1531k-one - mo1531k                 +229.788 / +205.403 µs/token (resolution 107.087 / 71.382); ns/thread +0.0094 / +0.0084  BEYOND (+)  share 9% / 9%
+      o1531k-one - mo1531k-aa              +219.469 / +197.593 µs/token (resolution 107.087 / 71.382); ns/thread +0.0090 / +0.0081  BEYOND (+)
+
+== K8 inputs for tg: a + (needs +), b + (needs not +)

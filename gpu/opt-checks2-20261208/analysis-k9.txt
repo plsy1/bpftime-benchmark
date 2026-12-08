@@ -1,0 +1,38 @@
+== k9 fsel
+  pass 1 (k9-f1-20261208-113240): 20 runs, 20 read; reference executions None
+    o1532-nolk  #4 map deliveries 38
+    mo1532      #1 map deliveries 38
+    mo1532      #4 map deliveries 38
+    o1532-nolk  #1 map deliveries 38
+    o1532-nolk  #3 map deliveries 38
+    mo1532      #5 map deliveries 38
+    o1532-nolk  #2 map deliveries 38
+    mo1532      #2 map deliveries 38
+    o1532-nolk  #5 map deliveries 38
+    mo1532      #3 map deliveries 38
+  pass 2 (k9-f2-20261208-121928): 20 runs, 20 read; reference executions None
+    mo1532      #4 map deliveries 38
+    o1532-nolk  #2 map deliveries 38
+    mo1532      #5 map deliveries 38
+    mo1532      #3 map deliveries 38
+    o1532-nolk  #3 map deliveries 38
+    mo1532      #1 map deliveries 38
+    mo1532      #2 map deliveries 38
+    o1532-nolk  #1 map deliveries 38
+    o1532-nolk  #5 map deliveries 38
+    o1532-nolk  #4 map deliveries 38
+
+== medians (ms), pass 1 | pass 2 | shift
+  empty            985.374 |     985.564 | 0.190
+  empty-aa         985.659 |     985.249 | 0.410
+  mo1532          1019.716 |    1019.956 | 0.240
+  o1532-nolk       986.130 |     985.379 | 0.751
+
+== resolution parts: empty A/A 0.285 / 0.315, empty shift 0.190
+
+== differences (a - b, pass 1 / pass 2)
+  added   mo1532 - empty                   +34.342 / +34.392 ms (resolution 0.285 / 0.315); ns/thread +7.7061 / +7.7174  BEYOND (+)  per launch +505.0 / +505.8 µs
+  kernel  mo1532 - o1532-nolk              +33.586 / +34.577 ms (resolution 0.751 / 0.751); ns/thread +7.5365 / +7.7589  BEYOND (+)  share 98% / 101%  per launch +493.9 / +508.5 µs
+  host    o1532-nolk - empty               +0.756 / -0.185 ms (resolution 0.751 / 0.751); ns/thread +0.1697 / -0.0415  within  share 2% / -1%  per launch +11.1 / -2.7 µs
+
+== K9 outcome: kernel side (kernel share 98% / 101%, host share 2% / -1%)
