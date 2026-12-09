@@ -49,6 +49,7 @@
 #include "trampoline/gpu_devhash_layout.h"
 #include <array>
 #include <cstdint>
+#include <utility>
 #include <vector>
 
 namespace bpftime
@@ -124,6 +125,9 @@ enum class devhash_hook_point {
 	after_claim,
 	seal_waiting,
 	delivery_between_b_c,
+	// plan step S7: after a delivery's count read (arg: the count), before
+	// its directory read; with the test control, after the directory read
+	delivery_count_read,
 };
 using devhash_hook_fn = void (*)(devhash_hook_point, uint64_t);
 void set_devhash_hook_for_test(devhash_hook_fn fn);
@@ -274,6 +278,19 @@ class nv_gpu_device_hash_map_impl {
 	// then stores its sync words and calls finish_delivery.
 	void apply_delivery(const uint8_t *staging);
 	void finish_delivery();
+	// Plan step S7 (the delivery's thread, the mirror's only writer): the
+	// live (slot, row) pairs of the mirror; false when a slot is claiming
+	// (a claim between its slot and its add: the next delivery reads the
+	// directory again)
+	bool mirror_live_rows(std::vector<std::pair<uint64_t, uint64_t>> &out);
+	// A delivery that skipped the directory: each listed live slot's value
+	// from rows[row] (row < n) where it changed (pass A's form), then the
+	// counters and the count from tail[0..NUM_COUNTERS]; headers, live and
+	// refused unchanged
+	void apply_rows(const std::vector<std::pair<uint64_t, uint64_t>> &live,
+			const uint64_t *rows, uint64_t n, const uint64_t *tail);
+	// the test hook between the count read and the directory read
+	void delivery_count_read_hook(uint64_t count);
 
 	uint64_t *status_word(uint64_t i)
 	{

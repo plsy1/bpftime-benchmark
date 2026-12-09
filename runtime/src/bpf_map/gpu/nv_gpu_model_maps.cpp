@@ -18,6 +18,9 @@
 #include <linux/bpf.h>
 #include <mutex>
 #include <thread>
+#include <memory>
+#include <utility>
+#include <vector>
 #include <unistd.h>
 #include <vector>
 
@@ -347,7 +350,138 @@ $L_next:
 $L_done:
 	ret;
 }
+.visible .entry bpftime_model_hash_count(
+	.param .u64 p_word, .param .u64 p_out)
+{
+	.reg .b64 %rd<4>;
+	ld.param.u64 %rd1, [p_word];
+	ld.param.u64 %rd2, [p_out];
+	cvta.to.global.u64 %rd1, %rd1;
+	ld.acquire.gpu.global.b64 %rd3, [%rd1];
+	st.u64 [%rd2], %rd3;
+	ret;
+}
+.visible .entry bpftime_model_hash_rows(
+	.param .u64 p_block, .param .u64 p_out, .param .u64 p_n,
+	.param .u64 p_r, .param .u64 p_shards, .param .u64 p_rows,
+	.param .u64 p_single, .param .u64 p_counters, .param .u64 p_count)
+{
+	.reg .pred %p<8>;
+	.reg .b32 %r<5>;
+	.reg .b64 %rd<32>;
+	ld.param.u64 %rd1, [p_block];
+	ld.param.u64 %rd2, [p_out];
+	ld.param.u64 %rd3, [p_n];
+	ld.param.u64 %rd5, [p_r];
+	ld.param.u64 %rd6, [p_shards];
+	ld.param.u64 %rd8, [p_rows];
+	ld.param.u64 %rd9, [p_single];
+	ld.param.u64 %rd10, [p_counters];
+	ld.param.u64 %rd11, [p_count];
+	mov.u32 %r1, %ctaid.x;
+	mov.u32 %r2, %ntid.x;
+	mov.u32 %r3, %tid.x;
+	mul.wide.u32 %rd12, %r1, %r2;
+	cvt.u64.u32 %rd13, %r3;
+	add.u64 %rd12, %rd12, %rd13;
+	mov.u32 %r4, %nctaid.x;
+	mul.wide.u32 %rd14, %r4, %r2;
+	add.u64 %rd15, %rd3, 8;
+$L_ritem:
+	setp.ge.u64 %p1, %rd12, %rd15;
+	@%p1 bra $L_rdone;
+	mov.u64 %rd18, 0;
+	setp.lt.u64 %p2, %rd12, %rd3;
+	@!%p2 bra $L_rtail;
+	setp.ge.u64 %p5, %rd12, %rd5;
+	@%p5 bra $L_rsingle;
+	mul.lo.u64 %rd21, %rd12, %rd6;
+	shl.b64 %rd21, %rd21, 3;
+	add.u64 %rd21, %rd21, %rd8;
+	add.u64 %rd21, %rd21, %rd1;
+	cvta.to.global.u64 %rd21, %rd21;
+	mov.u64 %rd22, 0;
+$L_rshard:
+	setp.ge.u64 %p6, %rd22, %rd6;
+	@%p6 bra $L_rstore;
+	shl.b64 %rd23, %rd22, 3;
+	add.u64 %rd23, %rd21, %rd23;
+	ld.relaxed.gpu.global.u64 %rd24, [%rd23];
+	add.u64 %rd18, %rd18, %rd24;
+	add.u64 %rd22, %rd22, 1;
+	bra.uni $L_rshard;
+$L_rsingle:
+	sub.u64 %rd25, %rd12, %rd5;
+	shl.b64 %rd25, %rd25, 3;
+	add.u64 %rd25, %rd25, %rd9;
+	add.u64 %rd25, %rd25, %rd1;
+	cvta.to.global.u64 %rd25, %rd25;
+	ld.relaxed.gpu.global.u64 %rd18, [%rd25];
+	bra.uni $L_rstore;
+$L_rtail:
+	sub.u64 %rd27, %rd12, %rd3;
+	setp.lt.u64 %p3, %rd27, 7;
+	@!%p3 bra $L_rcount;
+	mul.lo.u64 %rd29, %rd27, %rd6;
+	shl.b64 %rd29, %rd29, 3;
+	add.u64 %rd29, %rd29, %rd10;
+	add.u64 %rd29, %rd29, %rd1;
+	cvta.to.global.u64 %rd29, %rd29;
+	mov.u64 %rd22, 0;
+$L_rcshard:
+	setp.ge.u64 %p6, %rd22, %rd6;
+	@%p6 bra $L_rstore;
+	shl.b64 %rd23, %rd22, 3;
+	add.u64 %rd23, %rd29, %rd23;
+	ld.relaxed.gpu.global.u64 %rd24, [%rd23];
+	add.u64 %rd18, %rd18, %rd24;
+	add.u64 %rd22, %rd22, 1;
+	bra.uni $L_rcshard;
+$L_rcount:
+	add.u64 %rd30, %rd11, %rd1;
+	cvta.to.global.u64 %rd30, %rd30;
+	ld.relaxed.gpu.global.u64 %rd18, [%rd30];
+$L_rstore:
+	shl.b64 %rd26, %rd12, 3;
+	add.u64 %rd26, %rd26, %rd2;
+	st.u64 [%rd26], %rd18;
+	add.u64 %rd12, %rd12, %rd14;
+	bra.uni $L_ritem;
+$L_rdone:
+	ret;
+}
 )PTX";
+
+// Plan step S7: the count read first (one thread, ld.acquire.gpu of the
+// block's reservation count into out), and the rows read of a skipped
+// delivery (rows 0 .. n - 1 summed as the snapshot sums them, then the
+// counters and the count, n + 8 words into out).
+CUresult launch_hash_count(CUfunction fn, CUstream stream, uint64_t block,
+			   uint64_t out)
+{
+	uint64_t word = block + bpftime_devhash::ctl_offset(
+					bpftime_devhash::CTL_COUNT);
+	void *args[] = { &word, &out };
+	return cuLaunchKernel(fn, 1, 1, 1, 1, 1, 1, 0, stream, args, nullptr);
+}
+
+CUresult launch_hash_rows(CUfunction fn, CUstream stream, uint64_t block,
+			  uint64_t max_entries, uint64_t shards, uint64_t n,
+			  uint64_t out)
+{
+	const bpftime_devhash::layout l =
+		bpftime_devhash::layout_for(max_entries, shards);
+	uint64_t r = l.r, rows = l.rows, single = l.single,
+		 counters = l.counters,
+		 count = bpftime_devhash::ctl_offset(bpftime_devhash::CTL_COUNT);
+	void *args[] = { &block, &out,	  &n,	     &r,    &shards,
+			 &rows,	 &single, &counters, &count };
+	const uint64_t items = n + bpftime_devhash::NUM_COUNTERS + 1;
+	const unsigned blocks =
+		(unsigned)std::min<uint64_t>((items + 255) / 256, 1024);
+	return cuLaunchKernel(fn, blocks, 1, 1, 256, 1, 1, 0, stream, args,
+			      nullptr);
+}
 
 // One launch of the hash snapshot over a block (generic address) into a
 // staging buffer (a device-visible address).
@@ -417,6 +551,15 @@ struct registered_hash {
 	uint64_t covered_syncs = 0;
 	uint64_t last_sum = 0;
 	uint64_t deliveries = 0, ns_total = 0, ns_max = 0;
+	// plan step S7: the last delivery was full and left no claiming slot
+	// in the mirror (full_known), the count read before its directory
+	// read, the live (slot, row) pairs of the mirror then; deliveries
+	// that skipped the directory
+	bool full_known = false;
+	uint64_t full_count = 0;
+	std::shared_ptr<const std::vector<std::pair<uint64_t, uint64_t>>>
+		live_rows;
+	uint64_t skipped = 0;
 };
 
 struct delivery_state {
@@ -434,6 +577,9 @@ struct delivery_state {
 	// broken flag, so a failure there leaves the arrays' deliveries alone
 	CUmodule hash_module = nullptr;
 	CUfunction hash_fn = nullptr;
+	// plan step S7: the count read and a skipped delivery's rows read
+	CUfunction hash_count_fn = nullptr;
+	CUfunction hash_rows_fn = nullptr;
 	bool hash_broken = false;
 	std::thread thread;
 	std::mutex wake_mutex;
@@ -546,6 +692,9 @@ bool prepare_locked(delivery_state &s, uint64_t deadline_ns, bool stoppable)
 // exit: the exit handler, every map
 // Tests (S5): fail the hash module's load, fail a hash map's registration.
 std::atomic<bool> fail_hash_module_for_test{ false };
+// plan step S7, the control: the count recorded at a full delivery read
+// after its directory read
+std::atomic<bool> count_after_snapshot_for_test{ false };
 std::atomic<bool> fail_hash_registration_for_test{ false };
 
 // nothing left to deliver: every kind broken or without maps
@@ -570,6 +719,12 @@ bool prepare_hash_locked(delivery_state &s, uint64_t deadline_ns,
 	if (r == CUDA_SUCCESS)
 		r = cuModuleGetFunction(&s.hash_fn, s.hash_module,
 					"bpftime_model_hash_snapshot");
+	if (r == CUDA_SUCCESS)
+		r = cuModuleGetFunction(&s.hash_count_fn, s.hash_module,
+					"bpftime_model_hash_count");
+	if (r == CUDA_SUCCESS)
+		r = cuModuleGetFunction(&s.hash_rows_fn, s.hash_module,
+					"bpftime_model_hash_rows");
 	if (r == CUDA_SUCCESS && !s.stream)
 		r = cuStreamCreate(&s.stream, CU_STREAM_NON_BLOCKING);
 	// the first launch compiles the PTX (lazy loading): on a small block
@@ -760,12 +915,62 @@ uint64_t deliver_locked(delivery_state &s, delivery_kind kind,
 			s.hashes[hi].dropped = true;
 			continue;
 		}
-		CUresult r = launch_hash_snapshot(s.hash_fn, s.stream, h.block,
-						  h.max_entries, h.shards,
-						  h.staging_device);
+		// Plan step S7. The count is read first (an acquire, in a kernel
+		// of its own): a claim whose add it includes made its slot
+		// non-empty before, and the directory read (a later kernel of
+		// the stream) sees it. With the count unchanged since a full
+		// delivery that left no claiming slot, no key came live since:
+		// only the known rows are read.
+		const bpftime_devhash::staging_layout stl =
+			bpftime_devhash::staging_for(h.max_entries);
+		uint64_t *const count_first = (uint64_t *)(h.staging + stl.total);
+		const uint64_t *const rows_out =
+			(const uint64_t *)(h.staging + stl.total + 8);
+		const uint64_t count_first_dev = h.staging_device + stl.total;
+		const uint64_t rows_dev = h.staging_device + stl.total + 8;
+		const bool count_after = count_after_snapshot_for_test.load();
+		auto wait = [&]() {
+			return wait_stream(s, deadline_ns,
+					   kind == delivery_kind::drain);
+		};
+		CUresult r = launch_hash_count(s.hash_count_fn, s.stream,
+					       h.block, count_first_dev);
 		if (r == CUDA_SUCCESS)
-			r = wait_stream(s, deadline_ns,
-					kind == delivery_kind::drain);
+			r = wait();
+		uint64_t c = 0, recorded = 0;
+		bool skip = false;
+		if (r == CUDA_SUCCESS) {
+			c = __atomic_load_n(count_first, __ATOMIC_RELAXED);
+			recorded = c;
+			skip = h.full_known && h.live_rows && c == h.full_count;
+			if (!count_after)
+				h.map->delivery_count_read_hook(c);
+		}
+		const uint64_t n = std::min(c, h.max_entries);
+		if (r == CUDA_SUCCESS && skip) {
+			r = launch_hash_rows(s.hash_rows_fn, s.stream, h.block,
+					     h.max_entries, h.shards, n, rows_dev);
+			if (r == CUDA_SUCCESS)
+				r = wait();
+		} else if (r == CUDA_SUCCESS) {
+			r = launch_hash_snapshot(s.hash_fn, s.stream, h.block,
+						 h.max_entries, h.shards,
+						 h.staging_device);
+			if (r == CUDA_SUCCESS)
+				r = wait();
+			// the control (tests only): the recorded count read
+			// after the directory read
+			if (r == CUDA_SUCCESS && count_after) {
+				h.map->delivery_count_read_hook(c);
+				r = launch_hash_count(s.hash_count_fn, s.stream,
+						      h.block, count_first_dev);
+				if (r == CUDA_SUCCESS)
+					r = wait();
+				if (r == CUDA_SUCCESS)
+					recorded = __atomic_load_n(
+						count_first, __ATOMIC_RELAXED);
+			}
+		}
 		if (r == CUDA_ERROR_NOT_READY)
 			return UINT64_MAX;
 		if (r != CUDA_SUCCESS) {
@@ -775,10 +980,22 @@ uint64_t deliver_locked(delivery_state &s, delivery_kind kind,
 			break;
 		}
 		uint64_t sum = 0;
-		for (uint64_t i = 0; i < h.staging_bytes / 8; i++)
-			sum = sum * 0x100000001b3ull +
-			      ((const uint64_t *)h.staging)[i];
-		h.map->apply_delivery(h.staging);
+		bool clean = false;
+		std::shared_ptr<std::vector<std::pair<uint64_t, uint64_t>>> live;
+		if (skip) {
+			for (uint64_t i = 0; i < n + bpftime_devhash::NUM_COUNTERS + 1;
+			     i++)
+				sum = sum * 0x100000001b3ull + rows_out[i];
+			h.map->apply_rows(*h.live_rows, rows_out, n, rows_out + n);
+		} else {
+			for (uint64_t i = 0; i < stl.total / 8; i++)
+				sum = sum * 0x100000001b3ull +
+				      ((const uint64_t *)h.staging)[i];
+			h.map->apply_delivery(h.staging);
+			live = std::make_shared<
+				std::vector<std::pair<uint64_t, uint64_t>>>();
+			clean = h.map->mirror_live_rows(*live);
+		}
 		auto *map = h.map;
 		if (!at_exit)
 			__atomic_store_n(
@@ -812,6 +1029,13 @@ uint64_t deliver_locked(delivery_state &s, delivery_kind kind,
 			sh.ns_total += m1 - m0;
 			sh.ns_max = std::max(sh.ns_max, m1 - m0);
 			next_due = std::min(next_due, sh.next_due_ns);
+			if (skip) {
+				sh.skipped++;
+			} else {
+				sh.full_known = clean;
+				sh.full_count = recorded;
+				sh.live_rows = live;
+			}
 		}
 	}
 	s.deliveries++;
@@ -956,9 +1180,9 @@ void final_delivery_at_exit()
 			m.ns_total / 1000, m.ns_max / 1000, m.covered_syncs);
 	for (auto &h : s.hashes)
 		SPDLOG_INFO(
-			"GPU map delivery: device hash map ({} entries, {} shards): {} deliveries, {} us in all, longest {} us, syncs covered {}{}",
+			"GPU map delivery: device hash map ({} entries, {} shards): {} deliveries, {} us in all, longest {} us, syncs covered {}, {} skipped the directory{}",
 			h.max_entries, h.shards, h.deliveries, h.ns_total / 1000,
-			h.ns_max / 1000, h.covered_syncs,
+			h.ns_max / 1000, h.covered_syncs, h.skipped,
 			h.dropped ? " (dropped: the claim was lost)" : "");
 }
 // In the application's synchronize call (opt-in): the delivery completes
@@ -1018,7 +1242,11 @@ bool register_device_hash(nv_gpu_device_hash_map_impl *map,
 		1000000ull * env_ms("BPFTIME_GPU_DELIVERY_SYNC_GAP_MS", 2);
 	h.next_due_ns = now_ns() + h.busy_ns;
 	h.last_ns = now_ns();
-	h.staging_bytes = bpftime_devhash::staging_for(max_entries).total;
+	// the snapshot's staging, then (plan step S7) the count read first and
+	// a skipped delivery's rows read (max_entries rows, the counters and
+	// the count)
+	h.staging_bytes = bpftime_devhash::staging_for(max_entries).total + 8 +
+			  (max_entries + bpftime_devhash::NUM_COUNTERS + 1) * 8;
 	if (cuMemAllocHost((void **)&h.staging, h.staging_bytes) !=
 		    CUDA_SUCCESS ||
 	    cuMemHostGetDevicePointer(&h.staging_device, h.staging, 0) !=
@@ -1262,6 +1490,21 @@ size_t registered_hash_count_for_test()
 	auto &s = state();
 	std::lock_guard<std::mutex> g(s.reg_mutex);
 	return s.hashes.size();
+}
+
+void set_devhash_count_after_snapshot_for_test(bool on)
+{
+	count_after_snapshot_for_test.store(on);
+}
+
+uint64_t devhash_skipped_deliveries_for_test()
+{
+	auto &s = state();
+	std::lock_guard<std::mutex> g(s.reg_mutex);
+	uint64_t n = 0;
+	for (auto &h : s.hashes)
+		n += h.skipped;
+	return n;
 }
 
 void set_devhash_delivery_failures_for_test(bool module, bool registration)

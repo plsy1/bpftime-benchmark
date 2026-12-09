@@ -187,6 +187,11 @@ void set_devhash_copy_hook_for_test(void (*hook)(nv_gpu_device_hash_map_impl *))
 size_t registered_hash_count_for_test();
 // Tests: fail the hash snapshot module's load, or a hash registration.
 void set_devhash_delivery_failures_for_test(bool module, bool registration);
+// Plan step S7, tests: the control (the count recorded at a full delivery
+// read after its directory read), and the deliveries that skipped the
+// directory, over the registered hash maps.
+void set_devhash_count_after_snapshot_for_test(bool on);
+uint64_t devhash_skipped_deliveries_for_test();
 // The device hash map's snapshot (plan S4; the delivery uses it from S5):
 // its PTX, and one launch of it in the current context over a block
 // (device address) into staging (a device-visible address), synchronized;

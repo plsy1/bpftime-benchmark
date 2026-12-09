@@ -2174,6 +2174,268 @@ int run_s5_e2e()
 	return c.bad == 0 ? 0 : 1;
 }
 
+// Plan step S7: a delivery skips the directory when the reservation count,
+// read first, is the one of the last full delivery and that one left no
+// claiming slot. The runs: a 600-entry map, 20 keys prefilled, the agent's
+// copy; GPU rounds (s5_gpu_inserts: each thread inserts its key, then adds
+// 2 through a lookup) with the application's sync; a round on keys already
+// live inserts nothing (EEXIST) and only adds.
+struct s7_run {
+	std::string name;
+	s5_checks c;
+	nv_gpu_device_hash_map_impl *m = nullptr;
+	CUdeviceptr block = 0;
+	u64 shards = 0, max = 600;
+	std::map<u32, u64> want; // key -> value the mirror must hold
+	s5_agent a;
+	// deliveries only after syncs (no timer): wait for the sync's own
+	// delivery, not D16's "one more"
+	bool sync_only = false;
+	bool wait_delivery(u64 n, u64 d0)
+	{
+		if (!sync_only)
+			return s5_wait_delivery(m, n);
+		const auto end = std::chrono::steady_clock::now() +
+				 std::chrono::seconds(10);
+		while (s5_word(m, DEVHASH_STATUS_SYNCS_COVERED) < n ||
+		       s5_word(m, DEVHASH_STATUS_DELIVERIES) <= d0) {
+			if (std::chrono::steady_clock::now() > end)
+				return false;
+			usleep(1000);
+		}
+		return true;
+	}
+	bool open(const char *tag)
+	{
+		name = s5_segment_name(tag);
+		if (!s5_create_segment(name) ||
+		    !s5_map(S5_HASH_FD, "counts", S5_HASH, 4, 8, (u32)max) ||
+		    !s5_map(S5_COMP_FD, "counts_st", S5_ARRAY, 4, 8, 16))
+			return false;
+		for (u32 k = 1; k <= 20; k++) {
+			u64 v = k;
+			c.expect("prefill",
+				 bpftime_map_update_elem(S5_HASH_FD, &k, &v, BPF_ANY),
+				 0);
+			want[k] = v;
+		}
+		a.open(name);
+		c.expect("init", (u64)a.init(), 0);
+		m = s5_hash(S5_HASH_FD);
+		block = m ? gpu_model::find_device_hash_copy(m, &shards) : 0;
+		return block != 0;
+	}
+	// one GPU round and the delivery that covers its sync
+	void round(u32 nkeys, u32 key_mul, u32 key_add)
+	{
+		const u64 d0 = s5_word(m, DEVHASH_STATUS_DELIVERIES);
+		auto g = s5_gpu_inserts(block, max, shards, nkeys, 1024, key_mul,
+					key_add);
+		for (auto &[k, v] : g.want)
+			want[k] += v;
+		const u64 n = attach::launch_activity().app_sync_count();
+		c.expect_true("delivered", wait_delivery(n, d0));
+	}
+	// one more delivery with nothing new on the GPU
+	void quiet()
+	{
+		const u64 d0 = s5_word(m, DEVHASH_STATUS_DELIVERIES);
+		attach::launch_activity().note_app_sync();
+		const u64 n = attach::launch_activity().app_sync_count();
+		c.expect_true("delivered", wait_delivery(n, d0));
+	}
+	u64 wrong(const char *what)
+	{
+		u64 bad = 0;
+		for (auto &[k, w] : want) {
+			auto v = (const u64 *)bpftime_map_lookup_elem(S5_HASH_FD, &k);
+			if (v == nullptr || *v != w) {
+				if (bad++ < 5)
+					printf("%s: key %u mirror %" PRIu64
+					       ", want %" PRIu64 "\n",
+					       what, k, v ? *v : 0, w);
+			}
+		}
+		return bad;
+	}
+	bool in_mirror(u32 k)
+	{
+		return bpftime_map_lookup_elem(S5_HASH_FD, &k) != nullptr;
+	}
+	~s7_run()
+	{
+		a.ctx.reset();
+		shared_memory_object::remove(name.c_str());
+	}
+};
+
+// a key whose home slot is empty in the block now (and the next one)
+u32 s7_free_key(CUdeviceptr block, u64 max, u64 shards, u32 from)
+{
+	const layout l = layout_for(max, shards);
+	const auto b = s5_read(block, l);
+	for (u32 k = from;; k++) {
+		const u64 h = home_slot(k, l.log_slots);
+		if (b[slot_offset(l, h) / 8] == 0 &&
+		    b[slot_offset(l, (h + 1) & (l.slots - 1)) / 8] == 0)
+			return k;
+	}
+}
+
+// a claim done by hand on the device block: claiming at K's home, then
+// (complete) the count's add, the value at the row, live
+void s7_write(CUdeviceptr a, u64 v)
+{
+	CK(cuMemcpyHtoD(a, &v, 8));
+}
+u64 s7_read_word(CUdeviceptr a)
+{
+	u64 v = 0;
+	CK(cuMemcpyDtoH(&v, a, 8));
+	return v;
+}
+void s7_claim(CUdeviceptr block, u64 max, u64 shards, u32 k)
+{
+	const layout l = layout_for(max, shards);
+	s7_write(block + slot_offset(l, home_slot(k, l.log_slots)),
+		 make_header(k, 0, ST_CLAIMING));
+}
+u64 s7_complete(CUdeviceptr block, u64 max, u64 shards, u32 k, u64 value)
+{
+	const layout l = layout_for(max, shards);
+	const u64 row = s7_read_word(block + ctl_offset(CTL_COUNT));
+	s7_write(block + ctl_offset(CTL_COUNT), row + 1);
+	s7_write(block + value_offset(l, row, 0), value);
+	s7_write(block + slot_offset(l, home_slot(k, l.log_slots)),
+		 make_header(k, row, ST_LIVE));
+	return row;
+}
+
+// the hook of s7-order: once armed, make key K live where it is called
+std::atomic<int> s7_armed{ 0 };
+std::atomic<u32> s7_key{ 0 };
+CUdeviceptr s7_block = 0;
+u64 s7_max = 0, s7_shards = 0;
+void s7_hook(devhash_hook_point p, uint64_t)
+{
+	if (p != devhash_hook_point::delivery_count_read)
+		return;
+	int one = 1;
+	if (!s7_armed.compare_exchange_strong(one, 0))
+		return;
+	s7_claim(s7_block, s7_max, s7_shards, s7_key.load());
+	s7_complete(s7_block, s7_max, s7_shards, s7_key.load(), 777);
+}
+
+int run_s7(const std::string &what)
+{
+	if (!use_primary_context())
+		return 0;
+	// the order tests: deliveries only after the application's syncs (no
+	// timer deliveries), so each quiet() is exactly one delivery
+	if (what == "s7-order" || what == "s7-ctl-order") {
+		setenv("BPFTIME_GPU_DELIVERY_BUSY_MS", "1000000", 1);
+		setenv("BPFTIME_GPU_DELIVERY_IDLE_MS", "1000000", 1);
+	}
+	s7_run r;
+	r.sync_only = what == "s7-order" || what == "s7-ctl-order";
+	if (!r.open(what.c_str())) {
+		printf("no device copy\n");
+		return 3;
+	}
+	const u32 MUL = 7919u, ADD = 1000u;
+	// new keys (count moves), then the same keys (count still)
+	r.round(300, MUL, ADD);
+	const u64 s0 = gpu_model::devhash_skipped_deliveries_for_test();
+	r.round(300, MUL, ADD);
+	r.round(300, MUL, ADD);
+	const u64 s1 = gpu_model::devhash_skipped_deliveries_for_test();
+	r.c.expect("values after the skipped rounds", r.wrong("skip"), 0);
+	printf("RESULT %s: skipped %" PRIu64 " over two rounds of adds\n",
+	       what.c_str(), s1 - s0);
+	if (what == "s7-skip") {
+		r.c.expect_true("at least two skipped deliveries", s1 - s0 >= 2);
+	} else if (what == "s7-newkey") {
+		r.round(50, MUL, 900000u); // 50 new keys
+		const u64 s2 = gpu_model::devhash_skipped_deliveries_for_test();
+		r.c.expect("values after the new keys", r.wrong("newkey"), 0);
+		r.round(50, MUL, 900000u);
+		r.round(50, MUL, 900000u);
+		const u64 s3 = gpu_model::devhash_skipped_deliveries_for_test();
+		r.c.expect("values after their adds", r.wrong("newkey adds"), 0);
+		printf("RESULT %s: skipped %" PRIu64 " after the new keys\n",
+		       what.c_str(), s3 - s2);
+		r.c.expect_true("skips again after the new keys", s3 - s2 >= 2);
+	} else if (what == "s7-held") {
+		// a claim held before its add, seen by a full delivery (one new
+		// key moves the count in the same round)
+		const u32 k = s7_free_key(r.block, r.max, r.shards, 500000u);
+		s7_claim(r.block, r.max, r.shards, k);
+		r.round(1, MUL, 950000u);
+		const u64 s2 = gpu_model::devhash_skipped_deliveries_for_test();
+		r.quiet(); // count unchanged, but not clean: full
+		const u64 s3 = gpu_model::devhash_skipped_deliveries_for_test();
+		r.c.expect("no skip while a claim is held", s3 - s2, 0);
+		r.c.expect_true("the held key not in the mirror", !r.in_mirror(k));
+		// the claim completes: count + 1, value, live
+		s7_complete(r.block, r.max, r.shards, k, 4242);
+		r.want[k] = 4242;
+		r.quiet(); // the count moved: full
+		r.c.expect("values after the claim completed", r.wrong("held"), 0);
+		r.quiet();
+		r.quiet();
+		const u64 s4 = gpu_model::devhash_skipped_deliveries_for_test();
+		printf("RESULT %s: skipped %" PRIu64 " while held, %" PRIu64
+		       " after\n",
+		       what.c_str(), s3 - s2, s4 - s3);
+		r.c.expect_true("skips again after", s4 - s3 >= 1);
+	} else if (what == "s7-order" || what == "s7-ctl-order") {
+		const bool ctl = what == "s7-ctl-order";
+		gpu_model::set_devhash_count_after_snapshot_for_test(ctl);
+		const u32 k = s7_free_key(r.block, r.max, r.shards, 600000u);
+		s7_block = r.block;
+		s7_max = r.max;
+		s7_shards = r.shards;
+		s7_key = k;
+		set_devhash_hook_for_test(s7_hook);
+		s7_armed = 1;
+		// one new key moves the count: a full delivery; the hook makes K
+		// live between its count read and its directory read (the
+		// control: after the directory read)
+		r.round(1, MUL, 960000u);
+		const u64 s2 = gpu_model::devhash_skipped_deliveries_for_test();
+		for (int i = 0; i < 3; i++)
+			r.quiet();
+		const u64 s3 = gpu_model::devhash_skipped_deliveries_for_test();
+		set_devhash_hook_for_test(nullptr);
+		gpu_model::set_devhash_count_after_snapshot_for_test(false);
+		const bool k_in = r.in_mirror(k);
+		u64 kv = 0;
+		if (k_in)
+			kv = *(const u64 *)bpftime_map_lookup_elem(S5_HASH_FD, &k);
+		printf("RESULT %s: hook ran %s, K in the mirror %s (value %" PRIu64
+		       "), skipped %" PRIu64 " of the 3 quiet deliveries\n",
+		       what.c_str(), s7_armed.load() == 0 ? "yes" : "no",
+		       k_in ? "yes" : "no", kv, s3 - s2);
+		if (!ctl) {
+			r.c.expect_true("the hook ran", s7_armed.load() == 0);
+			r.c.expect_true("K delivered", k_in && kv == 777);
+			r.c.expect_true("skips again", s3 - s2 >= 1);
+		} else {
+			// predicted: K never in the mirror, the quiet deliveries
+			// skipped
+			const bool predicted = s7_armed.load() == 0 && !k_in &&
+					       s3 - s2 == 3;
+			printf("control %s: %s\n", what.c_str(),
+			       predicted ? "failed as predicted" :
+					   "NOT as predicted");
+			return predicted ? 0 : 1;
+		}
+	}
+	printf("RESULT %s: %d wrong\n", what.c_str(), r.c.bad);
+	return r.c.bad == 0 ? 0 : 1;
+}
+
 // Test 4, first child: the owner prefills, copies, takes GPU inserts and
 // deliveries, then exits cleanly (the exit delivery).
 int run_s5_owner_exit()
@@ -3344,6 +3606,8 @@ TEST_CASE("Device hash GPU child", "[.devhash-gpu-child]")
 		rc = run_routed();
 	else if (w.rfind("kw-", 0) == 0)
 		rc = run_keyword(w);
+	else if (w.rfind("s7-", 0) == 0)
+		rc = run_s7(w);
 	else if (w == "s5-first")
 		rc = run_s5_first();
 	else if (w == "s5-e2e")
@@ -3582,21 +3846,42 @@ TEST_CASE("The hash snapshot stages headers and live rows and counters",
 
 TEST_CASE("The hash snapshot acquires the headers", "[gpu-devhash-device]")
 {
-	const std::string ptx = gpu_model::hash_snapshot_ptx_for_test();
-	auto count = [&](const std::string &x) {
+	const std::string all = gpu_model::hash_snapshot_ptx_for_test();
+	// one entry's text
+	auto entry = [&](const std::string &name) {
+		const size_t a = all.find(".visible .entry " + name + "(");
+		REQUIRE(a != std::string::npos);
+		const size_t b = all.find(".visible .entry ", a + 1);
+		return all.substr(a, b == std::string::npos ? std::string::npos :
+								     b - a);
+	};
+	auto count = [](const std::string &ptx, const std::string &x) {
 		size_t n = 0;
 		for (size_t p = ptx.find(x); p != std::string::npos;
 		     p = ptx.find(x, p + 1))
 			n++;
 		return n;
 	};
+	const std::string ptx = entry("bpftime_model_hash_snapshot");
 	// the header load: acquire, the pair of the inserts' release
-	CHECK(count("ld.acquire.gpu.global.b64") == 1);
+	CHECK(count(ptx, "ld.acquire.gpu.global.b64") == 1);
 	// rows, single words, counters and the count: strong, relaxed
-	CHECK(count("ld.relaxed.gpu.global.u64") == 4);
+	CHECK(count(ptx, "ld.relaxed.gpu.global.u64") == 4);
 	// nothing else loads from the block
-	CHECK(count("ld.global") == 0);
-	CHECK(count("ld.u64") == 0);
+	CHECK(count(ptx, "ld.global") == 0);
+	CHECK(count(ptx, "ld.u64") == 0);
+	// plan step S7: the count read first is an acquire, alone
+	const std::string cnt = entry("bpftime_model_hash_count");
+	CHECK(count(cnt, "ld.acquire.gpu.global.b64") == 1);
+	CHECK(count(cnt, "ld.relaxed") == 0);
+	CHECK(count(cnt, "ld.global") == 0);
+	// a skipped delivery's rows read: the snapshot's relaxed loads of
+	// rows, single words, counters and the count; no header load
+	const std::string rows = entry("bpftime_model_hash_rows");
+	CHECK(count(rows, "ld.relaxed.gpu.global.u64") == 4);
+	CHECK(count(rows, "ld.acquire") == 0);
+	CHECK(count(rows, "ld.global") == 0);
+	CHECK(count(rows, "ld.u64") == 0);
 }
 
 TEST_CASE("Routed 1533 calls agree with the walk on the GPU",
@@ -3605,6 +3890,27 @@ TEST_CASE("Routed 1533 calls agree with the walk on the GPU",
 	if (!have_gpu())
 		SKIP("no GPU");
 	check_child("routed", std::chrono::seconds(120));
+}
+
+TEST_CASE("A delivery skips the directory when no key arrived",
+	  "[gpu-devhash-device]")
+{
+	if (!have_gpu())
+		SKIP("no GPU");
+	for (const char *what : { "s7-skip", "s7-newkey", "s7-held", "s7-order" }) {
+		SECTION(what)
+		{
+			check_child(what, std::chrono::seconds(120));
+		}
+	}
+}
+
+TEST_CASE("A count read after the directory misses a key as predicted",
+	  "[gpu-devhash-device]")
+{
+	if (!have_gpu())
+		SKIP("no GPU");
+	check_child("s7-ctl-order", std::chrono::seconds(120));
 }
 
 TEST_CASE("Constant keys' words give the walk's pointer for every preset",

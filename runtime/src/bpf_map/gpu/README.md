@@ -81,12 +81,25 @@ decisions D1-D16 there). This file is for tool authors and for whoever changes t
 5. **Size the map above the number of keys, but not far above it.** An insert past `max_entries`
    leaves a refused slot in the directory. Refused slots stay, so a map that receives many more
    distinct keys than it holds fills its directory, and lookups of absent keys then walk all of it
-   (word 11 counts them). In the other direction, every delivery reads and applies the whole
-   directory (2 x `max_entries` slots, rounded up to a power of two), whatever the number of live
-   keys: on the Orin about 0.3 ms per delivery at 512-1,024 entries and 7.8 ms at 262,144. A
-   delivery runs after each of the application's synchronizations (and every 20-200 ms), competing
-   with the application for CPU and GPU, so an oversized map costs the application throughput
-   (S8, results `gpu/hash-build-20261127/s8`).
+   (word 11 counts them). In the other direction, a delivery that follows new keys reads and
+   applies the whole directory (2 x `max_entries` slots, rounded up to a power of two), whatever
+   the number of live keys: on the Orin about 0.3 ms per delivery at 512-1,024 entries and 7.8 ms
+   at 262,144. A delivery runs after each of the application's synchronizations (and every
+   20-200 ms), competing with the application for CPU and GPU, so an oversized map that keeps
+   receiving keys costs the application throughput (S8, results `gpu/hash-build-20261127/s8`).
+   A delivery with no new key since the last full one skips the directory (plan step S7, below).
+
+   **Skipping the directory (plan `gpu/opt-plan-20261207` step S7).**
+   - Every delivery first reads the reservation count with `ld.acquire.gpu`, in a kernel of its
+     own, before any directory read.
+   - When that count equals the one of the last full delivery, and that delivery left no claiming
+     slot in the mirror, no key became live since. The delivery then reads only the known rows'
+     values and the counters, and writes the listed live slots' values into the mirror.
+   - **Why it is safe.** A claim's add on the count follows its slot's CAS; a later directory read
+     sees the slot once the count read included the add; a slot becomes live only after its add.
+   - **Tests.** `[gpu-devhash-device]` "A delivery skips the directory …": skip, new keys, a claim
+     held before its add, the order. Its control reads the count after the directory and misses a
+     key. Results `gpu/s7-build-20261210`.
 
 6. **When GPU programs reach the device map.** Only through constant map fds, and only in modules
    patched after this process made its copy. A map without a copy when the process initialized its

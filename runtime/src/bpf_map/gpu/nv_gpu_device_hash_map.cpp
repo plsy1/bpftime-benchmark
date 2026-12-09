@@ -1404,6 +1404,44 @@ void nv_gpu_device_hash_map_impl::apply_delivery(const uint8_t *staging)
 			 __ATOMIC_RELAXED);
 }
 
+bool nv_gpu_device_hash_map_impl::mirror_live_rows(
+	std::vector<std::pair<uint64_t, uint64_t>> &out)
+{
+	bool clean = true;
+	out.clear();
+	// the only writer: relaxed reads of its own stores
+	for (uint64_t s = 0; s < slots; s++) {
+		const uint64_t h = __atomic_load_n(mhdr() + s, __ATOMIC_RELAXED);
+		if (state_of(h) == ST_CLAIMING)
+			clean = false;
+		else if (state_of(h) == ST_LIVE)
+			out.emplace_back(s, row_of(h));
+	}
+	return clean;
+}
+
+void nv_gpu_device_hash_map_impl::apply_rows(
+	const std::vector<std::pair<uint64_t, uint64_t>> &live,
+	const uint64_t *rows, uint64_t n, const uint64_t *tail)
+{
+	for (const auto &[s, row] : live) {
+		if (row >= n || s >= slots)
+			continue;
+		if (__atomic_load_n(mval() + s, __ATOMIC_RELAXED) != rows[row])
+			__atomic_store_n(mval() + s, rows[row], __ATOMIC_RELAXED);
+	}
+	for (uint32_t c = 0; c < NUM_COUNTERS; c++)
+		__atomic_store_n(status_word(DEVHASH_STATUS_COUNTERS + c), tail[c],
+				 __ATOMIC_RELAXED);
+	__atomic_store_n(status_word(DEVHASH_STATUS_COUNT), tail[NUM_COUNTERS],
+			 __ATOMIC_RELAXED);
+}
+
+void nv_gpu_device_hash_map_impl::delivery_count_read_hook(uint64_t count)
+{
+	call_hook(devhash_hook_point::delivery_count_read, count);
+}
+
 void nv_gpu_device_hash_map_impl::finish_delivery()
 {
 	__atomic_fetch_add(status_word(DEVHASH_STATUS_DELIVERIES), 1,
