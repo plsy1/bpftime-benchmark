@@ -1,0 +1,19 @@
+S5 gate G2 (dumps of the S6 build 9fea623f1 and the S5 build; ptxas sm_87 -O3 -v; cuobjdump -sass)
+  (a) empty_ludi: S6 and S5 modules byte-identical
+  (a) empty_tgk: S6 and S5 modules byte-identical
+  (b) mo1533_ludi: words [('__bpftime_dhk_4_0', '2')]; SASS lines reading c[0x3]: S6 1, S5 5: passes
+  (b) mo1533_tgk: words [('__bpftime_dhk_4_0', '2')]; SASS lines reading c[0x3]: S6 1, S5 5: passes
+  (b) mo1533_ludi-np: words [('__bpftime_dhk_4_0', '0')]; SASS lines reading c[0x3]: S6 1, S5 5: passes
+  (b) mo1533_tgk-np: words [('__bpftime_dhk_4_0', '0')]; SASS lines reading c[0x3]: S6 1, S5 5: passes
+  probed kernels (registers, stack frame, spill stores/loads):
+    mo1533_ludi     S6  34 regs,    0 B, spills 0/0 -> S5  34 regs,    0 B, spills 0/0
+    mo1533_tgk      S6  56 regs,    0 B, spills 0/0 -> S5  56 regs,    0 B, spills 0/0
+    mo1533_ludi-np  S6  34 regs,    0 B, spills 0/0 -> S5  34 regs,    0 B, spills 0/0
+    mo1533_tgk-np   S6  56 regs,    0 B, spills 0/0 -> S5  56 regs,    0 B, spills 0/0
+    mo1533_fsel     S6  48 regs,    0 B, spills 0/0 -> S5  48 regs,    0 B, spills 0/0
+      _ZN5faiss3gpu12l2SelectMinKIifLi32ELi2EL on S6: calculator 48 registers, 10 blocks per SM (128 threads)
+      _ZN5faiss3gpu12l2SelectMinKIifLi32ELi2EL on S5: calculator 48 registers, 10 blocks per SM (128 threads)
+  (c) fsel mo1533: S5 10 blocks per SM, S6 10: passes
+    empty_ludi      S6  34 regs,    0 B, spills 0/0 -> S5  34 regs,    0 B, spills 0/0
+    empty_tgk       S6  56 regs,    0 B, spills 0/0 -> S5  56 regs,    0 B, spills 0/0
+  G2 PASSES

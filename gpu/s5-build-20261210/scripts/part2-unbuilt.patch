@@ -1,0 +1,479 @@
+diff --git a/attach/nv_attach_impl/nv_attach_impl.cpp b/attach/nv_attach_impl/nv_attach_impl.cpp
+index 6009cf34f..dd057a437 100644
+--- a/attach/nv_attach_impl/nv_attach_impl.cpp
++++ b/attach/nv_attach_impl/nv_attach_impl.cpp
+@@ -11,6 +11,7 @@
+ #include "probed_launch_activity.hpp"
+ #include "ptx_compiler/ptx_compiler.hpp"
+ #include "nv_elf_introspect.hpp"
++#include "trampoline/gpu_devhash_layout.h"
+ // #include "spdlog/common.h"
+ #include "spdlog/spdlog.h"
+ #include <asm/unistd.h> // For architecture-specific syscall numbers
+@@ -1101,6 +1102,24 @@ nv_attach_impl::route_thread_local_maps_of_module(const std::string &ptx,
+ 	thread_local_routing_stats st;
+ 	auto out = route_thread_local_maps(ptx, kernels, descs, area, &st, sums,
+ 					   hashes, recs, arrays);
++	// plan step S5, part 2: the words left at 0, for the deliveries to bind
++	// once this module's library is loaded
++	{
++		std::vector<devhash_word> unbound;
++		for (const auto &[sym, w] : st.hash_key_word_list) {
++			if (std::get<2>(w) != 0)
++				continue;
++			for (const auto &d : hashes)
++				if (d.fd == std::get<0>(w))
++					unbound.push_back({ sym, d.fd, std::get<1>(w),
++							    d.base, d.max_entries });
++		}
++		std::lock_guard<std::mutex> guard(devhash_words_mutex);
++		if (unbound.empty())
++			devhash_words_by_ptx.erase(file_name);
++		else
++			devhash_words_by_ptx[file_name] = std::move(unbound);
++	}
+ 	if (st.device_array_lookups > 0) {
+ 		std::lock_guard<std::mutex> guard(device_array_mutex);
+ 		for (const auto &d : arrays) {
+@@ -2530,6 +2549,18 @@ nv_attach_impl::patched_image_for_fatbin(const void *fatbin)
+ 	auto compiled =
+ 		compiler.compile_ptxs(*this, { { *name, patched->at(*name) } });
+ 	preserved_images.push_back(std::move(compiled.at(*name)));
++	{
++		// plan step S5, part 2: the image's unbound constant keys' words
++		// (the passes name the patched PTX "patched.<file>")
++		static const std::string prefix = "patched.";
++		const std::string file = name->rfind(prefix, 0) == 0 ?
++						 name->substr(prefix.size()) :
++						 *name;
++		std::lock_guard<std::mutex> guard(devhash_words_mutex);
++		if (auto w = devhash_words_by_ptx.find(file);
++		    w != devhash_words_by_ptx.end())
++			devhash_words_by_image[&preserved_images.back()] = w->second;
++	}
+ 	return remember(&preserved_images.back());
+ }
+ 
+@@ -2617,6 +2648,67 @@ bool nv_attach_impl::write_trampoline_globals(CUlibrary library)
+ 	});
+ }
+ 
++bool write_device_word(CUdeviceptr ptr, uint64_t value) noexcept
++{
++	CUstreamCaptureMode mode = CU_STREAM_CAPTURE_MODE_RELAXED;
++	cuThreadExchangeStreamCaptureMode(&mode);
++	CUstream st = nullptr;
++	CUresult r = cuStreamCreate(&st, CU_STREAM_NON_BLOCKING);
++	// the host value must stay valid until the copy is done: waited for
++	// below, before it goes out of scope
++	if (r == CUDA_SUCCESS)
++		r = cuMemcpyHtoDAsync(ptr, &value, sizeof(value), st);
++	if (r == CUDA_SUCCESS) {
++		probed_launch_activity::agent_sync_scope agent_call;
++		r = cuStreamSynchronize(st);
++	}
++	if (st != nullptr)
++		cuStreamDestroy(st);
++	cuThreadExchangeStreamCaptureMode(&mode);
++	return r == CUDA_SUCCESS;
++}
++
++int nv_attach_impl::bind_device_hash_words() noexcept
++{
++	namespace dh = bpftime_devhash;
++	int bound = 0, failed = 0;
++	try {
++		std::lock_guard<std::mutex> guard(devhash_words_mutex);
++		if (devhash_unbound_words.empty() || !devhash_live_header)
++			return 0;
++		for (size_t i = 0; i < devhash_unbound_words.size();) {
++			const auto &e = devhash_unbound_words[i];
++			const auto &w = e.word;
++			uint64_t h = devhash_live_header(w.fd, w.base, w.key);
++			if (dh::state_of(h) != dh::ST_LIVE ||
++			    dh::key_of(h) != w.key ||
++			    dh::row_of(h) >= w.max_entries) {
++				i++;
++				continue;
++			}
++			CUdeviceptr ptr = 0;
++			size_t size = 0;
++			if (cuLibraryGetGlobal(&ptr, &size, e.library,
++					       w.symbol.c_str()) != CUDA_SUCCESS ||
++			    size != sizeof(uint64_t) ||
++			    !write_device_word(ptr, h)) {
++				failed++;
++				i++;
++				continue;
++			}
++			bound++;
++			devhash_unbound_words.erase(devhash_unbound_words.begin() + i);
++		}
++	} catch (...) {
++		return bound;
++	}
++	if (bound > 0 || failed > 0)
++		SPDLOG_INFO(
++			"Device hash maps: {} constant keys' words bound at a delivery ({} could not be written)",
++			bound, failed);
++	return bound;
++}
++
+ // A patched image cannot be unloaded (cudart holds the library), so the
+ // last detach switches its probes off: kernels launched afterwards return
+ // from them at once. A later session's probes cannot be patched into it
+@@ -2705,6 +2797,13 @@ CUresult nv_attach_impl::load_library_with_probes(
+ 			matched_probe_kernels.insert(kernel);
+ 		}
+ 	substituted_libraries.push_back(*library);
++	{
++		std::lock_guard<std::mutex> guard(devhash_words_mutex);
++		if (auto w = devhash_words_by_image.find(image);
++		    w != devhash_words_by_image.end())
++			for (const auto &word : w->second)
++				devhash_unbound_words.push_back({ *library, word });
++	}
+ 	SPDLOG_INFO(
+ 		"nv_attach_impl: loaded the patched image of the fatbin at {} ({} bytes; probes on {})",
+ 		fatbin, image->size(), kernels);
+diff --git a/attach/nv_attach_impl/nv_attach_impl.hpp b/attach/nv_attach_impl/nv_attach_impl.hpp
+index 7f71d5ee2..1cdc7b8ac 100644
+--- a/attach/nv_attach_impl/nv_attach_impl.hpp
++++ b/attach/nv_attach_impl/nv_attach_impl.hpp
+@@ -66,6 +66,12 @@ enum class AttachedToFunction {
+ 	CudaMemcpyToSymbol,
+ 	CudaMemcpyToSymbolAsync
+ };
++// Plan step S5, part 2: one 8-byte word of device memory written the
++// agent's way, as the 1533 copy is (a stream of its own, non-blocking;
++// relaxed capture mode; the agent's sync scope). The context must be
++// current. False on any CUDA error.
++bool write_device_word(CUdeviceptr ptr, uint64_t value) noexcept;
++
+ struct CUDARuntimeFunctionHookerContext {
+ 	class nv_attach_impl *impl;
+ 	AttachedToFunction to_function;
+@@ -175,6 +181,12 @@ class nv_attach_impl final : public base_attach_impl {
+ 		return !substitutes_at_load() ||
+ 		       late_path_allowed.load(std::memory_order_acquire);
+ 	}
++	// Plan step S5, part 2: after a delivery of 1533 maps, write the live
++	// header into every constant key's word of a loaded patched library
++	// that was unbound at patch time and whose key the mirror now holds
++	// live. Each word is written once (0 -> header). Returns the words
++	// written; never throws, never takes load_substitution_mutex.
++	int bind_device_hash_words() noexcept;
+ 	// The cuLibraryLoadData hook: load the patched image of a fatbin with
+ 	// probed kernels in its place; anything else, or any failure, loads
+ 	// the original image.
+@@ -352,6 +364,28 @@ class nv_attach_impl final : public base_attach_impl {
+ 			// only be switched off (__bpftime_probes_enabled, a .const
+ 			// word).
+ 			std::vector<CUlibrary> substituted_libraries;
++			// Plan step S5, part 2: constant keys' words left at 0 by the
++			// routing, by PTX file (the passes may run on several
++			// threads), by patched image, and those of loaded libraries
++			// a delivery may bind. Under devhash_words_mutex only.
++			struct devhash_word {
++				std::string symbol;
++				int fd;
++				uint32_t key;
++				uint64_t base;
++				uint64_t max_entries;
++			};
++			struct devhash_library_word {
++				CUlibrary library;
++				devhash_word word;
++			};
++			std::mutex devhash_words_mutex;
++			std::map<std::string, std::vector<devhash_word>>
++				devhash_words_by_ptx;
++			std::map<const std::vector<uint8_t> *,
++				 std::vector<devhash_word>>
++				devhash_words_by_image;
++			std::vector<devhash_library_word> devhash_unbound_words;
+ 			// Kernels of the session's probes, and those found in a
+ 			// patched image (a warning at the last detach names the rest).
+ 			std::set<std::string> probe_kernels;
+diff --git a/runtime/src/attach/bpf_attach_ctx_cuda.cpp b/runtime/src/attach/bpf_attach_ctx_cuda.cpp
+index ff5486a88..0416603d9 100644
+--- a/runtime/src/attach/bpf_attach_ctx_cuda.cpp
++++ b/runtime/src/attach/bpf_attach_ctx_cuda.cpp
+@@ -705,6 +705,12 @@ void bpf_attach_ctx::prepare_device_hash_copies(const handler_manager *manager)
+ 	}
+ 	if (todo.empty())
+ 		return;
++	// plan step S5, part 2: after each delivery of a 1533 map, the active
++	// CUDA attach binds constant keys' words whose key became live
++	gpu_model::set_devhash_delivery_listener([]() {
++		if (auto *nv = attach::nv_attach_get_active_impl())
++			nv->bind_device_hash_words();
++	});
+ 	// the device's primary context (retained by the agent for the
+ 	// process), as the watcher takes it
+ 	CUcontext current = nullptr;
+diff --git a/runtime/src/bpf_map/gpu/nv_gpu_model_maps.cpp b/runtime/src/bpf_map/gpu/nv_gpu_model_maps.cpp
+index 72eb3b45e..7abf9ca0a 100644
+--- a/runtime/src/bpf_map/gpu/nv_gpu_model_maps.cpp
++++ b/runtime/src/bpf_map/gpu/nv_gpu_model_maps.cpp
+@@ -617,10 +617,15 @@ enum class delivery_kind { drain, at_sync, exit };
+ // its synchronize; the hook's count increment follows that return; the
+ // drain thread reads the count before the call that enqueues the snapshot,
+ // whose start synchronizes with the snapshot's start).
++std::atomic<devhash_delivery_listener_fn> devhash_delivery_listener{
++	nullptr
++};
++
+ uint64_t deliver_locked(delivery_state &s, delivery_kind kind,
+ 			uint64_t deadline_ns, int *delivered)
+ {
+ 	const bool at_exit = kind == delivery_kind::exit;
++	bool hash_applied = false;
+ 	std::vector<registered_map> maps;
+ 	std::vector<registered_hash> hashes;
+ 	{
+@@ -779,6 +784,7 @@ uint64_t deliver_locked(delivery_state &s, delivery_kind kind,
+ 			sum = sum * 0x100000001b3ull +
+ 			      ((const uint64_t *)h.staging)[i];
+ 		h.map->apply_delivery(h.staging);
++		hash_applied = true;
+ 		auto *map = h.map;
+ 		if (!at_exit)
+ 			__atomic_store_n(
+@@ -814,6 +820,12 @@ uint64_t deliver_locked(delivery_state &s, delivery_kind kind,
+ 			next_due = std::min(next_due, sh.next_due_ns);
+ 		}
+ 	}
++	if (hash_applied && !at_exit)
++		if (auto fn = devhash_delivery_listener.load()) {
++			// CUDA calls of the agent: no probe of this thread runs
++			attach::attach_callback_suppression_scope quiet;
++			fn();
++		}
+ 	s.deliveries++;
+ 	const uint64_t took = now_ns() - t0;
+ 	s.snapshot_ns_total += took;
+@@ -1317,6 +1329,11 @@ void register_device_array(nv_gpu_device_array_map_impl *map,
+ 		start_delivery(s);
+ }
+ 
++void set_devhash_delivery_listener(devhash_delivery_listener_fn fn)
++{
++	devhash_delivery_listener.store(fn);
++}
++
+ int deliver_now(bool final)
+ {
+ 	auto &s = state();
+diff --git a/runtime/src/bpf_map/gpu/nv_gpu_model_maps.hpp b/runtime/src/bpf_map/gpu/nv_gpu_model_maps.hpp
+index e64eaf395..e68e91381 100644
+--- a/runtime/src/bpf_map/gpu/nv_gpu_model_maps.hpp
++++ b/runtime/src/bpf_map/gpu/nv_gpu_model_maps.hpp
+@@ -162,6 +162,11 @@ void register_device_array(nv_gpu_device_array_map_impl *map,
+ // One delivery of every registered map now, on the calling thread; final
+ // marks the maps' status. Returns the number of maps delivered.
+ int deliver_now(bool final);
++// Plan step S5, part 2: called on the delivering thread (its context
++// current) after a delivery that applied at least one device hash map,
++// except the exit delivery; the agent binds constant keys' words there.
++using devhash_delivery_listener_fn = void (*)();
++void set_devhash_delivery_listener(devhash_delivery_listener_fn fn);
+ // Delivery of a device hash map (1533; plan S5): every snapshot runs while
+ // this process still holds the map's claim, then writes the mirror
+ // (apply_delivery), the status words and the companion's values (D12;
+diff --git a/runtime/unit-test/cuda/test_gpu_devhash_device.cpp b/runtime/unit-test/cuda/test_gpu_devhash_device.cpp
+index 2c992df61..c792d1343 100644
+--- a/runtime/unit-test/cuda/test_gpu_devhash_device.cpp
++++ b/runtime/unit-test/cuda/test_gpu_devhash_device.cpp
+@@ -1467,6 +1467,167 @@ int run_keyword(const std::string &what)
+ 	return bad == 0 ? 0 : 1;
+ }
+ 
++// Plan step S5, part 2: a kernel loops on the constant-key lookup (and the
++// walk) while the host writes the word, 0 -> K's live header, the agent's
++// way (attach::write_device_word). Every iteration's two pointers must be
++// equal; the kernel must still run when the write returns; afterwards, with
++// K's slot emptied, the written word must answer.
++const char KEYWORD_LOOP[] = R"PTX(
++.visible .global .align 8 .u64 test_bad;
++.visible .global .align 8 .u64 test_iters;
++.visible .entry kw_loop(.param .u64 n, .param .u64 iters)
++{
++	.reg .pred 	%p<3>;
++	.reg .b32 	%r<5>;
++	.reg .b64 	%rd<12>;
++	ld.param.u64 	%rd1, [n];
++	ld.param.u64 	%rd8, [iters];
++	mov.u32 	%r1, %ctaid.x;
++	mov.u32 	%r2, %ntid.x;
++	mov.u32 	%r3, %tid.x;
++	mad.lo.u32 	%r4, %r1, %r2, %r3;
++	cvt.u64.u32 	%rd2, %r4;
++	setp.ge.u64 	%p1, %rd2, %rd1;
++	@%p1 bra 	$L_end;
++	mov.u64 	%rd9, 0;
++$L_loop:
++	call __retprobe_func__kw_k;
++	ld.global.u64 	%rd3, [test_out];
++	mul.lo.u64 	%rd4, %rd2, 16;
++	add.u64 	%rd4, %rd3, %rd4;
++	ld.u64 	%rd5, [%rd4];
++	ld.u64 	%rd6, [%rd4+8];
++	setp.ne.u64 	%p2, %rd5, %rd6;
++	@%p2 red.global.add.u64 	[test_bad], 1;
++	add.u64 	%rd9, %rd9, 1;
++	setp.lt.u64 	%p1, %rd9, %rd8;
++	@%p1 bra 	$L_loop;
++	red.global.add.u64 	[test_iters], %rd9;
++$L_end:
++	ret;
++}
++)PTX";
++
++int run_keyword_race()
++{
++	if (!use_primary_context())
++		return 0;
++	const u64 max = 600;
++	const layout l = layout_for(max, SHARDS);
++	const u64 kw_row = 550;
++	std::vector<u64> blk(l.total / 8, 0);
++	const u64 live = make_header(KW_KEY, kw_row, ST_LIVE);
++	blk[slot_offset(l, home_slot(KW_KEY, l.log_slots)) / 8] = live;
++	blk[value_offset(l, kw_row, 0) / 8] = 550000;
++	blk[ctl_offset(CTL_COUNT) / 8] = 600;
++	std::string probe = KEYWORD_PROBE;
++	auto put = [&](const std::string &w, u64 v) {
++		for (size_t at; (at = probe.find(w)) != std::string::npos;)
++			probe.replace(at, w.size(), std::to_string(v));
++	};
++	put("KW_KEY", KW_KEY);
++	put("KW_MAX", max);
++	put("KW_SHARDS", SHARDS);
++	CUdeviceptr d_block, d_out;
++	CK(cuMemAlloc(&d_block, l.total));
++	CK(cuMemcpyHtoD(d_block, blk.data(), l.total));
++	attach::hash_map_desc h;
++	h.fd = 14;
++	h.base = d_block;
++	h.max_entries = max;
++	h.shards = SHARDS;
++	// unbound at patch time: the word starts at 0
++	attach::thread_local_routing_stats st;
++	std::string routed = attach::route_thread_local_maps(
++		".version 7.8\n.target " + cuda_test::device_sm_arch() +
++			"\n.address_size 64\n" + probe + KEYWORD_LOOP,
++		{ "kw_k" }, {}, 0, &st, {}, { h });
++	if (st.hash_lookups != 1 || st.hash_key_words != 1 ||
++	    st.hash_key_words_bound != 0) {
++		printf("RESULT race: lookups %d, words %d, bound %d\n",
++		       st.hash_lookups, st.hash_key_words,
++		       st.hash_key_words_bound);
++		return 4;
++	}
++	routed.erase(0, routed.find(".address_size 64\n") +
++				strlen(".address_size 64\n"));
++	cuda_test::test_module mod(routed.c_str());
++	const u64 n = 1024;
++	CK(cuMemAlloc(&d_out, 16 * n));
++	auto global = [&](const char *name) {
++		CUdeviceptr g;
++		size_t size;
++		CK(cuModuleGetGlobal(&g, &size, mod.module, name));
++		return g;
++	};
++	auto set_global = [&](const char *name, u64 v) {
++		CK(cuMemcpyHtoD(global(name), &v, 8));
++	};
++	set_global("test_out", d_out);
++	set_global("test_base", d_block);
++	set_global("test_bad", 0);
++	set_global("test_iters", 0);
++	const std::string word = "__bpftime_dhk_14_" + std::to_string(KW_KEY);
++	const CUdeviceptr wptr = global(word.c_str());
++	CUfunction loop;
++	CK(cuModuleGetFunction(&loop, mod.module, "kw_loop"));
++	CUstream ks;
++	CK(cuStreamCreate(&ks, CU_STREAM_NON_BLOCKING));
++	u64 iters = 20000;
++	bool running_at_write = false;
++	for (int attempt = 0; attempt < 4 && !running_at_write; attempt++) {
++		// test_bad keeps every attempt's mismatches; the iterations
++		// are the last attempt's
++		set_global("test_iters", 0);
++		set_global(word.c_str(), 0);
++		u64 nn = n;
++		void *args[] = { &nn, &iters };
++		CK(cuLaunchKernel(loop, (unsigned)(n / 256), 1, 1, 256, 1, 1, 0,
++				  ks, args, nullptr));
++		usleep(20000);
++		const bool wrote = attach::write_device_word(wptr, live);
++		running_at_write = wrote && cuStreamQuery(ks) == CUDA_ERROR_NOT_READY;
++		CK(cuStreamSynchronize(ks));
++		if (!wrote) {
++			printf("RESULT race: the write failed\n");
++			return 5;
++		}
++		if (!running_at_write)
++			iters *= 4; // the kernel ended before the write: longer
++	}
++	u64 bad = 0, done = 0, wv = 0;
++	CK(cuMemcpyDtoH(&bad, global("test_bad"), 8));
++	CK(cuMemcpyDtoH(&done, global("test_iters"), 8));
++	CK(cuMemcpyDtoH(&wv, wptr, 8));
++	// the written word answers: K's slot emptied
++	const u64 zero = 0;
++	CK(cuMemcpyHtoD(d_block + slot_offset(l, home_slot(KW_KEY, l.log_slots)),
++			&zero, 8));
++	CK(cuMemsetD8(d_out, 0, 16 * n));
++	mod.launch("kw_k", (unsigned)(n / 256), 256, { n });
++	std::vector<u64> out(2 * n);
++	CK(cuMemcpyDtoH(out.data(), d_out, 16 * n));
++	const u64 want = d_block + value_offset(l, kw_row, 0);
++	u64 not_k = 0;
++	for (u64 i = 0; i < n; i++)
++		not_k += out[2 * i] != want;
++	printf("RESULT race: iterations %" PRIu64 " (%" PRIu64
++	       " per thread), mismatches %" PRIu64
++	       ", kernel running when the write returned %s, word %#" PRIx64
++	       " (want %#" PRIx64 "), after the slot emptied: not K's address %" PRIu64
++	       " of %" PRIu64 "\n",
++	       done, iters, bad, running_at_write ? "yes" : "no", wv, live,
++	       not_k, n);
++	cuStreamDestroy(ks);
++	cuMemFree(d_out);
++	cuMemFree(d_block);
++	fflush(stdout);
++	return bad == 0 && running_at_write && wv == live && not_k == 0 &&
++			       done == n * iters ?
++		       0 :
++		       1;
++}
++
+ // The shipped text called as the routing pass will call it (S3.9).
+ const char ABI_KERNELS[] = R"PTX(
+ .visible .entry devhash_abi_insert(
+@@ -3342,6 +3503,8 @@ TEST_CASE("Device hash GPU child", "[.devhash-gpu-child]")
+ 		rc = run_hash_snapshot();
+ 	else if (w == "routed")
+ 		rc = run_routed();
++	else if (w == "kw-race")
++		rc = run_keyword_race();
+ 	else if (w.rfind("kw-", 0) == 0)
+ 		rc = run_keyword(w);
+ 	else if (w == "s5-first")
+@@ -3626,6 +3789,14 @@ TEST_CASE("Constant keys' words: the controls fail as predicted",
+ 	check_child("kw-ctl-nokey", std::chrono::seconds(120));
+ }
+ 
++TEST_CASE("A constant key's word written while kernels read it",
++	  "[gpu-devhash-device]")
++{
++	if (!have_gpu())
++		SKIP("no GPU");
++	check_child("kw-race", std::chrono::seconds(300));
++}
++
+ // ---- S5: the copy and the delivery in the agent (plan S5 tests)
+ 
+ TEST_CASE("S5: the first copy and later links keep its base",

@@ -1,0 +1,19 @@
+// S5 variant (0d1ee3987), lud_internal with mo1533 prefilled; dump bb256b0e8d2f6fa2a2fbdfeb5f63ee18fb96d21557bddfef52f926824f363d8a.ptx
+.visible .const .align 8 .b64 __bpftime_dhk_4_0 = 2;
+...
+	.reg .b64 	%bph_kk0, %bph_x0, %bph_a0, %bph_h0, %bph_v0, %bph_b0, %bph_m0, %bph_n0;
+	mov.u32 	%bph_k0, %r1;
+	cvt.u64.u32 	%bph_kk0, %bph_k0;
+	ld.const.b64 	%bph_h0, [__bpftime_dhk_4_0];
+	and.b64 	%bph_x0, %bph_h0, 7;
+	shr.u64 	%bph_v0, %bph_h0, 32;
+	cvt.u32.u64 	%bph_hk0, %bph_v0;
+	setp.eq.u64 	%bph_p0, %bph_x0, 2;
+	setp.eq.and.u32 	%bph_p0, %bph_hk0, 0, %bph_p0;
+	@%bph_p0 bra 	$Lbph_hit_0;
+	xor.b64 	%bph_x0, %bph_kk0, 2685821657736338717;
+	mul.lo.u64 	%bph_x0, %bph_x0, -7046029254386353131;
+	shr.u64 	%bph_x0, %bph_x0, 57;
+	shl.b64 	%bph_x0, %bph_x0, 3;
+	add.u64 	%bph_a0, %bph_x0, 6962764032;
+	cvta.to.global.u64 	%bph_a0, %bph_a0;
