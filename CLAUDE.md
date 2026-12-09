@@ -673,6 +673,11 @@ Details: `attach/nv_attach_impl/README.md`, "CUDA Attach: Effects On The Applica
   merges a description's adjacent locks), never only a line's start.
 - GPU tests run each configuration in a child process under a deadline; Catch test names must
   not contain commas.
+- A constant key gets a `.const` word only when it is live at patch time (a live header never
+  changes in a block's life); never give other keys a word to bind later (every miss would read
+  it). A delivery reads the reservation count (acquire, its own kernel) before any directory
+  read, and skips the directory only when that count equals the last full delivery's and that
+  delivery left no claiming slot: keep both orders.
 
 Details: `runtime/src/bpf_map/gpu/README.md`, "GPU Device Hash Map (1533)".
 
