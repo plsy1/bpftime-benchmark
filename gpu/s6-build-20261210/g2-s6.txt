@@ -1,0 +1,26 @@
+S6 gate G2 (dumps of the S3 build 6fb19426b and the S6 build; ptxas sm_87 -O3 -v; cuobjdump -sass)
+  (a) empty_ludi: S3 and S6 modules byte-identical
+  (a) empty_tgk: S3 and S6 modules byte-identical
+  (a) empty_ropek: S3 and S6 modules byte-identical
+  probed kernels (registers, stack frame, spill stores/loads):
+    mo1534_ludi  S3  34 regs,  592 B, spills 0/0 -> S6  34 regs,  592 B, spills 0/0
+      kernel section (with its subroutines), S6 - S3: IMAD.U32 +5, UIADD3 +4, IMAD.MOV.U32 +3, MOV +3, UIADD3.X +3, UMOV +3, IADD3 +2, LEA -2, LOP3.LUT -2, NOP +2, S2R -2, S2UR +2, SHF.L.U32 -2, ULOP3.LUT +2, USHF.L.U32 +2, BRA +1, HFMA2.MMA +1, IADD3.X +1, IMAD.WIDE.U32 +1, IMAD.X -1, ISETP.EQ.U32.AND +1, ISETP.GE.U32.AND +1, ISETP.GE.U32.OR.EX +1, LDG.E.64.STRONG.GPU +1, RED.E.ADD.64.STRONG.GPU +1, RET.REL.NODEC +1, SEL +1, SHF.R.U32.HI +1, SHF.R.U64 +1, UFLO.U32 +1, UIMAD.WIDE.U32 +1, ULDC.64 +1, UPOPC +1, VOTEU.ANY +1
+      S3 / S6: VOTEU.ANY 0 / 1, UFLO.U32 0 / 1, UPOPC 0 / 1, RED 2 / 3, LDG.E.64.STRONG.GPU 1 / 2, CALL.REL.NOINC 2 / 2
+  (b) mo1534_ludi: passes
+    mo1534_tgk   S3  56 regs,  592 B, spills 0/0 -> S6  56 regs,  592 B, spills 0/0
+      kernel section (with its subroutines), S6 - S3: IMAD.U32 +7, NOP +5, UIADD3 +4, UIADD3.X +3, UMOV +3, HFMA2.MMA +2, IADD3 +2, IADD3.X +2, IMAD.X -2, LEA -2, LOP3.LUT -2, MOV -2, S2R -2, S2UR +2, ULDC.64 +2, ULOP3.LUT +2, USHF.L.U32 +2, BRA +1, IMAD.SHL.U32 -1, IMAD.WIDE.U32 +1, ISETP.EQ.U32.AND +1, ISETP.GE.U32.AND +1, ISETP.GE.U32.OR.EX +1, LDG.E.64.STRONG.GPU +1, RED.E.ADD.64.STRONG.GPU +1, RET.REL.NODEC +1, SEL +1, SHF.L.U32 -1, SHF.R.U32.HI +1, SHF.R.U64 +1, UFLO.U32 +1, UIMAD.WIDE.U32 +1, UPOPC +1, VOTEU.ANY +1, YIELD +1
+      S3 / S6: VOTEU.ANY 0 / 1, UFLO.U32 0 / 1, UPOPC 0 / 1, RED 2 / 3, LDG.E.64.STRONG.GPU 1 / 2, CALL.REL.NOINC 12 / 12
+  (b) mo1534_tgk: passes
+    k_p_w        S3  24 regs,  592 B, spills 0/0 -> S6  24 regs,  592 B, spills 0/0
+      kernel section (with its subroutines), S6 - S3: NOP -7, IADD3 +5, IMAD.MOV.U32 +5, IMAD.U32 +4, MOV +4, UIADD3 +4, IMAD.IADD -3, UIADD3.X +3, UMOV +3, IADD3.X -2, IMAD.X +2, LEA -2, LOP3.LUT -2, S2R -2, S2UR +2, ULDC.64 +2, ULOP3.LUT +2, USHF.L.U32 +2, BRA +1, HFMA2.MMA -1, IMAD.SHL.U32 -1, IMAD.WIDE.U32 +1, ISETP.EQ.U32.AND +1, ISETP.GE.U32.AND +1, ISETP.GE.U32.OR.EX +1, LDG.E.64.STRONG.GPU +1, RED.E.ADD.64.STRONG.GPU +1, RET.REL.NODEC +1, SEL +1, SHF.L.U32 -1, SHF.R.U32.HI +1, SHF.R.U64 +1, UFLO.U32 +1, UIMAD.WIDE.U32 +1, UPOPC +1, VOTEU.ANY +1
+      S3 / S6: VOTEU.ANY 0 / 1, UFLO.U32 0 / 1, UPOPC 0 / 1, RED 2 / 3, LDG.E.64.STRONG.GPU 1 / 2, CALL.REL.NOINC 10 / 10
+    mo1534_fsel  S3  48 regs,  592 B, spills 0/0 -> S6  48 regs,  592 B, spills 0/0
+      kernel section (with its subroutines), S6 - S3: IMAD.U32 +9, UIADD3 +4, UIADD3.X +3, UMOV +3, IADD3 +2, IMAD.MOV.U32 -2, IMAD.SHL.U32 -2, LEA -2, LOP3.LUT -2, S2R -2, S2UR +2, ULOP3.LUT +2, USHF.L.U32 +2, BRA +1, IADD3.X +1, IMAD.WIDE.U32 +1, IMAD.X -1, ISETP.EQ.U32.AND +1, ISETP.GE.U32.AND +1, ISETP.GE.U32.OR.EX +1, LDG.E.64.STRONG.GPU +1, NOP -1, RED.E.ADD.64.STRONG.GPU +1, RET.REL.NODEC +1, SEL +1, SHF.R.U32.HI +1, SHF.R.U64 +1, UFLO.U32 +1, UIMAD.WIDE.U32 +1, ULDC.64 +1, UPOPC +1, VOTEU.ANY +1
+      S3 / S6: VOTEU.ANY 0 / 1, UFLO.U32 0 / 1, UPOPC 0 / 1, RED 2 / 3, LDG.E.64.STRONG.GPU 1 / 2, CALL.REL.NOINC 201 / 201
+      _ZN5faiss3gpu12l2SelectMinKIifLi32ELi2EL on S3: calculator 48 registers, 10 blocks per SM (128 threads)
+      _ZN5faiss3gpu12l2SelectMinKIifLi32ELi2EL on S6: calculator 48 registers, 10 blocks per SM (128 threads)
+  (c) fsel mo1534: S6 10 blocks per SM, S3 10: passes
+    empty_ludi   S3  34 regs,    0 B, spills 0/0 -> S6  34 regs,    0 B, spills 0/0
+    empty_tgk    S3  56 regs,    0 B, spills 0/0 -> S6  56 regs,    0 B, spills 0/0
+    empty_ropek  S3  17 regs,    0 B, spills 0/0 -> S6  17 regs,    0 B, spills 0/0
+  G2 PASSES

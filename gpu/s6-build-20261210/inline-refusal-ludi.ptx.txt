@@ -1,0 +1,47 @@
+// S6 build (9fea623f1), lud_internal with mo1534 (optck/bpf/mo1534_ludi), dump 21a998d747d3dd1e39fe7df90c2a9e76fc4f5ddf0d82ac1c51d07083fd418c55.ptx, lines 2814-2859
+	// bpftime record stream output, map 4: emit, the refusal inline
+	{
+	.reg .pred 	%bprs0_p<2>;
+	.reg .b32 	%bprs0_s<1>;
+	.reg .b64 	%bprs0_q<5>;
+	mov.u64 	%bprs0_q0, 6962814976;
+	cvta.to.global.u64 	%bprs0_q0, %bprs0_q0;
+	ld.relaxed.gpu.global.b64 	%bprs0_q1, [%bprs0_q0+128];
+	and.b64 	%bprs0_q2, %bprs0_q1, 2;
+	setp.ne.s64 	%bprs0_p0, %bprs0_q2, 0;
+	shr.u64 	%bprs0_q2, %bprs0_q1, 6;
+	setp.ge.or.u64 	%bprs0_p1, %bprs0_q2, 32768, %bprs0_p0;
+	@!%bprs0_p1 bra 	$Lbprs_call_0;
+	mov.u32 	%bprs0_s0, %smid;
+	and.b32 	%bprs0_s0, %bprs0_s0, 7;
+	mul.wide.u32 	%bprs0_q3, %bprs0_s0, 256;
+	selp.u64 	%bprs0_q4, 2560, 512, %bprs0_p0;
+	add.u64 	%bprs0_q3, %bprs0_q3, %bprs0_q4;
+	add.u64 	%bprs0_q3, %bprs0_q0, %bprs0_q3;
+	red.relaxed.gpu.global.add.u64 	[%bprs0_q3], 1;
+	selp.u64 	%rd8, -11, -28, %bprs0_p0;
+	bra.uni 	$Lbprs_done_0;
+$Lbprs_call_0:
+	{
+	.param .b64 	bprs0_a0;
+	st.param.b64 	[bprs0_a0], 6962814976;
+	.param .b64 	bprs0_a1;
+	st.param.b64 	[bprs0_a1], 1103806627840;
+	.param .b64 	bprs0_a2;
+	st.param.b64 	[bprs0_a2], %rd4;
+	.param .b64 	bprs0_r;
+	call (bprs0_r), __bpftime_recstream_emit, (bprs0_a0, bprs0_a1, bprs0_a2);
+	ld.param.b64 	%rd8, [bprs0_r];
+	}
+$Lbprs_done_0:
+	}
+	ret;
+
+}
+
+
+
+
+
+
+
