@@ -1,0 +1,39 @@
+K11 nsys pass (k11-s1-20261209-163216)
+  empty           VALID
+  empty-aa        VALID
+  mo1532          VALID
+  o1532-faithful  VALID
+  o1532-r48       VALID
+  o1532-nowarn    VALID
+  o1532-nohost    VALID
+  o1532-bare      VALID
+
+  launch classes from empty: long = duration >= 4.707 ms (half of empty's longest 9.415): 34 long, 34 short
+  empty durations: long median 9.228 ms, short median 0.454 ms
+
+  item                  T ms    long ms   short ms        T/F   long/F  short/F   blocks predicted /F (waves, rounds)
+  empty              332.371    315.190     17.181     0.9959   0.9989   0.9436   10     1.000, 1.000
+  empty-aa           333.183    315.595     17.588     0.9983   1.0002   0.9660   10     1.000, 1.000
+  mo1532             372.394    355.515     16.879     1.1158   1.1267   0.9271   9      1.111, 1.143
+  o1532-faithful     333.750    315.543     18.207     1.0000   1.0000   1.0000   10     1.000, 1.000
+  o1532-r48          298.440    279.170     19.270     0.8942   0.8847   1.0584   12     0.833, 0.857
+  o1532-nowarn       333.628    315.622     18.007     0.9996   1.0002   0.9890   10     1.000, 1.000
+  o1532-nohost       374.445    357.432     17.013     1.1219   1.1328   0.9344   9      1.111, 1.143
+  o1532-bare         335.803    317.581     18.222     1.0062   1.0065   1.0008   10     1.000, 1.000
+  resolution (|empty - empty-aa|): T 0.813 ms, long 0.405 ms, short 0.407 ms
+
+  differences against faithful (ms per run): T / long / short; "beyond" = exceeds the A/A in that column
+  empty             -1.380 (beyond)    -0.354 (within)    -1.026 (beyond)   ratio in [waves, rounds]+-0.02: long yes, short no
+  empty-aa          -0.567 (within)    +0.052 (within)    -0.619 (beyond)   ratio in [waves, rounds]+-0.02: long yes, short no
+  mo1532           +38.644 (beyond)   +39.972 (beyond)    -1.328 (beyond)   ratio in [waves, rounds]+-0.02: long yes, short no
+  o1532-r48        -35.310 (beyond)   -36.373 (beyond)    +1.063 (beyond)   ratio in [waves, rounds]+-0.02: long no, short no
+  o1532-nowarn      -0.122 (within)    +0.078 (within)    -0.201 (within)   ratio in [waves, rounds]+-0.02: long yes, short yes
+  o1532-nohost     +40.695 (beyond)   +41.888 (beyond)    -1.194 (beyond)   ratio in [waves, rounds]+-0.02: long yes, short no
+  o1532-bare        +2.053 (beyond)    +2.038 (beyond)    +0.015 (within)   ratio in [waves, rounds]+-0.02: long yes, short yes
+
+  mo1532 - faithful, long launches: 1175.6 us per launch on average, 12.67% of faithful's long launch time
+  mo1532 - faithful, short launches: -39.1 us per launch on average, -7.29% of faithful's short launch time
+  added time: neither (fractions long/short 12.67% / -7.29%; per launch 1175.6 / -39.1 us)
+  T_mo1532 - T_faithful = 38.644 ms per run (11.58% of faithful's kernel time)
+  timed dispatch part, pass 1: 41.346 ms per run; nsys / timed 0.93 -> within a factor of 1.5: the cost sits in the probed kernel's own time
+  timed dispatch part, pass 2: 32.664 ms per run; nsys / timed 1.18 -> within a factor of 1.5: the cost sits in the probed kernel's own time

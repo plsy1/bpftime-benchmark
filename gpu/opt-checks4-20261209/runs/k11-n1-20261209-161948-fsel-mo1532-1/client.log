@@ -1,0 +1,58 @@
+ncu_target: uid=0 cwd=/home/jetson/src/bpftime-gpu-work/proto/tools LD_PRELOAD(victim)=/home/jetson/src/bpftime-proto-70f7/build-cuda/runtime/agent/libbpftime-agent.so
+[2026-12-09 16:19:50][info][2310983] Setting BPFTIME_SHM_MEMORY_MB to: 256
+==WARNING== Note: Running with unmodified GPU clocks. If not controlled otherwise, profiling results may be inconsistent.
+==PROF== Connected to process 2310983 (/home/jetson/src/bpftime-gpu-work/proto/mbench/faiss/mb_faiss)
+[2026-12-09 16:19:52][info][2310983] Registered shared memory with CUDA: addr=0xffff40ba0000 size=268435456
+[2026-12-09 16:19:52][info][2310983] Global shm constructed. shm_open_type 1 for bpftime_gpu_k11-n1-20261209-161948-fsel-mo1532-1
+[2026-12-09 16:19:52][info][2310983] Global shm initialized
+[2026-12-09 16:19:52][info][2310983] bpf_attach_ctx constructed
+[2026-12-09 16:19:52][info][2310983] Initializing CUDA shared memory
+[2026-12-09 16:19:52][info][2310983] CommSharedMem host 0xffff40c9cab8 mapped to device 0x1022c1ab8
+[2026-12-09 16:19:52][info][2310983] CUDA context created
+[2026-12-09 16:19:52][info][2310983] Register attach-impl defined helper bpf_get_func_arg, index 183
+[2026-12-09 16:19:52][info][2310983] Register attach-impl defined helper bpf_get_func_ret_id, index 184
+[2026-12-09 16:19:52][info][2310983] Register attach-impl defined helper bpf_get_retval, index 186
+[2026-12-09 16:19:52][info][2310983] Starting nv_attach_impl
+[2026-12-09 16:19:52][info][2310983] nv_attach_impl: patching fatbins as cudart loads them
+[2026-12-09 16:19:52][info][2310983] Parsing bundled libraries: /home/jetson/src/bpftime-proto-70f7/build-cuda/attach/nv_attach_impl/pass/ptxpass_kprobe_entry/libptxpass_kprobe_entry.so:/home/jetson/src/bpftime-proto-70f7/build-cuda/attach/nv_attach_impl/pass/ptxpass_kretprobe/libptxpass_kretprobe.so:/home/jetson/src/bpftime-proto-70f7/build-cuda/attach/nv_attach_impl/pass/ptxpass_kprobe_memcapture/libptxpass_kprobe_memcapture.so
+[2026-12-09 16:19:52][info][2310983] Found path: /home/jetson/src/bpftime-proto-70f7/build-cuda/attach/nv_attach_impl/pass/ptxpass_kprobe_entry/libptxpass_kprobe_entry.so, executing..
+[2026-12-09 16:19:52][info][2310983] Retrived config of /home/jetson/src/bpftime-proto-70f7/build-cuda/attach/nv_attach_impl/pass/ptxpass_kprobe_entry/libptxpass_kprobe_entry.so
+[2026-12-09 16:19:52][info][2310983] Found path: /home/jetson/src/bpftime-proto-70f7/build-cuda/attach/nv_attach_impl/pass/ptxpass_kretprobe/libptxpass_kretprobe.so, executing..
+[2026-12-09 16:19:52][info][2310983] Retrived config of /home/jetson/src/bpftime-proto-70f7/build-cuda/attach/nv_attach_impl/pass/ptxpass_kretprobe/libptxpass_kretprobe.so
+[2026-12-09 16:19:52][info][2310983] Found path: /home/jetson/src/bpftime-proto-70f7/build-cuda/attach/nv_attach_impl/pass/ptxpass_kprobe_memcapture/libptxpass_kprobe_memcapture.so, executing..
+[2026-12-09 16:19:52][info][2310983] Retrived config of /home/jetson/src/bpftime-proto-70f7/build-cuda/attach/nv_attach_impl/pass/ptxpass_kprobe_memcapture/libptxpass_kprobe_memcapture.so
+[2026-12-09 16:19:53][info][2310983] Initializing agent..
+[2026-12-09 16:19:53][info][2310983] bpftime: shm epoch_seq = 2
+[2026-12-09 16:19:53][info][2310983] Instantiating bpf link 16 and the corresponding program cuda__out_kx is cuda program
+[2026-12-09 16:19:53][info][2310983] Skipping nv attach handler 16 since we are not handling nv handles
+[2026-12-09 16:19:53][info][2310983] Instantiating bpf link 16 and the corresponding program cuda__out_kx is cuda program
+[2026-12-09 16:19:53][info][2310983] Handling link to CUDA program: 16, recording it..
+[2026-12-09 16:19:53][info][2310983] Loaded 13 instructions (original) for cuda ebpf program
+[2026-12-09 16:19:53][info][2310983] GPU device array map (1532): 524288 bytes of device memory at 19f872000, 1 shards
+[2026-12-09 16:19:53][info][2310983] Copying map fd 4 to device, key size=4, value size=8, max ent=1, map_type = 1532, gpu_buffer = 19f872000
+[2026-12-09 16:19:53][info][2310983] Cached shared_mem_ptr at 1022c1ab8
+[2026-12-09 16:19:53][info][2310983] Recorded pass /home/jetson/src/bpftime-proto-70f7/build-cuda/attach/nv_attach_impl/pass/ptxpass_kretprobe/libptxpass_kretprobe.so for func _ZN5faiss3gpu12l2SelectMinKIifLi32ELi2ELi128EEEvNS0_6TensorIT0_Li2ELb1ElNS0_6traits16DefaultPtrTraitsEEENS2_IS3_Li1ELb1ElS5_EES6_NS2_IlLi2ELb1ElS5_EEiS3_
+[2026-12-09 16:19:53][info][2310983] nv_attach_impl: _ZN5faiss3gpu12l2SelectMinKIifLi32ELi2ELi128EEEvNS0_6TensorIT0_Li2ELb1ElNS0_6traits16DefaultPtrTraitsEEENS2_IS3_Li1ELb1ElS5_EES6_NS2_IlLi2ELb1ElS5_EEiS3_ will be patched when cudart loads its module
+[2026-12-09 16:19:53][info][2310983] agent ipc: listening (abstract) for pid 2310983
+[2026-12-09 16:19:53][info][2310983] Attach successfully
+[2026-12-09 16:19:53][info][2311002] GPU map delivery 1: 1 us (launch 0, wait 0, copy 0), 0 application syncs covered
+MB-PHASE warm-up done
+==PROF== Profiling "_ZN5faiss3gpu12l2SelectMinKIifLi32ELi2ELi128EEEvNS0_6TensorIT0_Li2ELb1ElNS0_6traits16DefaultPtrTraitsEEENS2_IS3_Li1ELb1ElS5_EES6_NS2_IlLi2ELb1ElS5_EEiS3_": 0%....50%....100% - 35 passes
+[2026-12-09 16:20:01][info][2311002] GPU map delivery 2: 7805607 us (launch 7804974, wait 537, copy 93), 0 application syncs covered
+==PROF== Profiling "_ZN5faiss3gpu12l2SelectMinKIifLi32ELi2ELi128EEEvNS0_6TensorIT0_Li2ELb1ElNS0_6traits16DefaultPtrTraitsEEENS2_IS3_Li1ELb1ElS5_EES6_NS2_IlLi2ELb1ElS5_EEiS3_": 0%..[2026-12-09 16:20:02][info][2311002] GPU map delivery 3: 1 us (launch 0, wait 0, copy 0), 0 application syncs covered
+..50%....100% - 35 passes
+[2026-12-09 16:20:04][info][2311002] GPU map delivery 4: 879000 us (launch 878426, wait 478, copy 91), 0 application syncs covered
+==PROF== Profiling "_ZN5faiss3gpu12l2SelectMinKIifLi32ELi2ELi128EEEvNS0_6TensorIT0_Li2ELb1ElNS0_6traits16DefaultPtrTraitsEEENS2_IS3_Li1ELb1ElS5_EES6_NS2_IlLi2ELb1ElS5_EEiS3_": 0%....50%....100% - 35 passes
+[2026-12-09 16:20:08][info][2311002] GPU map delivery 6: 1529930 us (launch 1529359, wait 474, copy 92), 0 application syncs covered
+MB-PHASE region done
+MB-METRIC ms=15537.266113 qps=1054.496968
+checksum 224501.770602
+[2026-12-09 16:20:09][info][2310983] Detaching..
+[2026-12-09 16:20:09][warning][2310983] nv_attach_impl: the probe on _ZN5faiss3gpu12l2SelectMinKIifLi32ELi2ELi128EEEvNS0_6TensorIT0_Li2ELb1ElNS0_6traits16DefaultPtrTraitsEEENS2_IS3_Li1ELb1ElS5_EES6_NS2_IlLi2ELb1ElS5_EEiS3_ never ran: no module with that kernel was loaded while it was attached
+[2026-12-09 16:20:09][info][2310983] nv_attach_impl: last entry detached; disabling CUDA launch replacement
+[2026-12-09 16:20:09][info][2310983] GPU map delivery 8 (exit): 1000 us (launch 288, wait 617, copy 92), 0 application syncs covered
+[2026-12-09 16:20:09][info][2310983] GPU map delivery: exit delivery of 1 maps; 8 deliveries in all, 10215544 us of snapshots, 59335 us of set-up, 0 waits given up, 0 application syncs
+[2026-12-09 16:20:09][info][2310983] GPU map delivery: map (65536 words, 1 shards): 4 deliveries, 10215532 us in all, longest 7805605 us, syncs covered 0
+[2026-12-09 16:20:09][info][2311001] Exiting CUDA watcher thread
+==PROF== Disconnected from process 2310983
+==PROF== Report: /tmp/claude-2002/-home-jetson-src/548cc3e6-4b28-4a87-b830-6e00c1ee829e/scratchpad/ncu/k11-n1-20261209-161948-fsel-mo1532-1.ncu-rep

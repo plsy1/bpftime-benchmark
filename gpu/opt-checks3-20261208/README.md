@@ -96,6 +96,10 @@ is a signal; the lookup's 6% should not be read as one.
 kernel's exit, and on the 1532 path the dispatch executes a few compares and branches. A few
 instructions per thread cannot take 0.5 ms per launch (about 29% of a launch of about 1.7 ms,
 K9's estimate). So the dispatch part acts through how the whole kernel runs.
+(12-09 correction, K11 in `gpu/opt-checks4-20261209`: the 68 launches are 34 long ones of about
+9.2 ms and 34 short ones of about 0.45 ms, so "per launch" here and in the tables is an average
+over unlike launches. In nsys the cost is +1.18 ms per long launch, +12.7%; K11 replaces the
+"half of the +29%" arithmetic below.)
 
 **The kernel's own code (entry to `EXIT`), compared statically after K10's runs:**
 - `faithful`'s is `empty`'s plus 3 instructions around the probe call and `inl`'s is `empty`'s
