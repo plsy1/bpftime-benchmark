@@ -89,7 +89,7 @@ The CUTLASS override, made from that PTX with `.version 9.2` as in `mbench`, app
   - Frozen builds: S7 (agent 491220e4, server ed74953b) and S8 (agent 98a51984, server 4d35a8e0).
   - The probe: 1534 (`mo1534_<cell>`) with a consumer.
   - Two passes, all 156 processes VALID: right build, rc 0, csg's override, every accounting
-    identity. All 336 clock lines fixed.
+    identity. All 312 clock lines of the two passes fixed.
 - **Medians** below are pass 1 / pass 2. Lower is better.
 
 | cell (metric) | S7 (m7) | S7 again (ma7) | S8 (m8) | S8 - S7 | resolution (A/A) | reading |
@@ -117,18 +117,27 @@ The CUTLASS override, made from that PTX with `.version 9.2` as in `mbench`, app
 
 ## Open
 
-- **Where hot's +0.2-0.6 ms comes from.**
-  - It is not measured.
-  - S8's extra passes (16 against 10 per run) follow the held call, which returns as the region
-    ends.
-  - Passes before the region may also move, because S7's wall guard after the first pass no
-    longer applies.
-  - A per-pass timeline against the region's start and end, on both builds, would settle it.
+- **Where hot's +0.2-0.6 ms comes from: not found** (amendment A4, `analysis-c.txt`).
+  - **Not the extra passes**, read from data already taken. S8's extra passes (16 against 10 per
+    run) follow the held call. That call returns with the application's `cudaMemcpy`, and
+    `Region-ms` is printed right after that copy, so the passes fall after the region.
+  - **Not the passes before the region.** In G1 passes 1-4 were placed by the 200 ms base
+    cadence; the guard was 0.1-0.8 ms there, so counting CPU time does not move them.
+  - **Not shown as a build-level shift.** Identical PTX has timed differently between agent builds
+    before (S6 on ppk, S5 on tg). The control ran hot with the empty probe, where the changed code
+    never runs, on both frozen builds, 5 processes per item per pass. S8 - S7 was +0.13 / -0.20 ms
+    against an A/A of 0.34 / 0.31: within, with opposite signs.
+  - **The cause stays open.** A per-pass timeline against the region's start and end, on both
+    builds with 1534, would be the next measurement. Statement 4 and the verdict are unchanged.
+  - Aside: 1534 with a consumer costs hot about 5 ms of its 1,722 ms region on both builds.
 - **Not built (findings, not fixed per finding).**
-  - **A:** the agent's own launches go through bpftime's launch replacement and meet
-    `load_substitution_mutex` at each kernel's first launch. That covers 1534's two kernels,
-    1531's set-up (3.68 s on csg in G1) and 1533's count and rows kernels (S7). Bypassing the
-    replacement for agent kernels would remove the wait itself.
+  - **A:** the agent's own launches go through bpftime's launch replacement and, at each
+    kernel's first launch, can meet `load_substitution_mutex`.
+    - Observed on a stack: 1534's switch kernel only (D1).
+    - Read from the code path (the early path), not observed: 1534's scan kernel, 1531's
+      set-up kernels (G1 timed that set-up at 3.68 s on csg, without a stack) and 1533's count
+      and rows kernels (S7).
+    - Bypassing the replacement for agent kernels would remove the wait itself.
   - **hot:** a pass with no launch.
   - **The rate:** the period.
 - **P12's statement needs correcting.** It says passes are "at least 4 x the last pass's CPU work
@@ -137,7 +146,7 @@ The CUTLASS override, made from that PTX with `.version 9.2` as in `mbench`, app
 ## Files
 
 - **Rules and analyses:** `RULES-s8.md`, `analysis-d1.txt` (D1, D2, lud), `analysis-s8.txt`,
-  `g2-s8.txt`.
+  `analysis-c.txt` (A4's control), `g2-s8.txt`.
 - **`scripts/`:**
   - `run_s8.sh` and `passes_s8.sh`: diagnostic runs;
   - `run_s8t.sh` and `passes_s8t.sh`: timed runs;

@@ -60,14 +60,16 @@ for unit in $ORDER; do
   esac
   v=${var#x}
   case $v in
-    m7|ma7) BB=$B7; BL=s7 ;;
-    m8) BB=$B8; BL=s8 ;;
+    m7|ma7|e7|ea7) BB=$B7; BL=s7 ;;
+    m8|e8) BB=$B8; BL=s8 ;;
     7) BB=$B7; BL=s7 ;;
     8) BB=$B8; BL=s8 ;;
     *) echo "unknown item $unit"; continue ;;
   esac
   LDR="./pt_loader_srec"; EXD=$SR
   OBJ=mo1534_$K; OF=$MB/bpf/$OBJ.bpf.o
+  # A4: the empty probe (no 1534 map), the plain loader, no consumer
+  case $v in e7|ea7|e8) LDR="./pt_loader"; EXD=$W/proto/tools; DRU=0; OBJ=empty_$K; OF=$MB/bpf/$OBJ.bpf.o ;; esac
   DOBJ=$OBJ
   [ -f $OF ] || { echo "===== UNIT $unit: no object $OF"; continue; }
   N=s7-$PASS-$STAMP-$cell-$var-$rep

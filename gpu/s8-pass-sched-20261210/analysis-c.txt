@@ -1,0 +1,18 @@
+S8 amendment A4 control (2026-12-10 06:40-06:49): hot with the empty probe (empty_hot, no 1534 map),
+5 processes per item per pass, all 30 VALID (rc 0, right build md5s, no override). Region-ms, medians:
+
+pass c1: e7 1722.214  ea7 1722.555  e8 1722.346   A/A +0.341   e8 - e7 +0.132   within (res 0.341)
+pass c2: e7 1722.676  ea7 1722.362  e8 1722.476   A/A -0.314   e8 - e7 -0.200   within (res 0.314)
+
+Per process (ms):
+  c1 e7  1722.214 1721.321 1723.357 1723.519 1720.769
+  c1 ea7 1723.123 1722.842 1721.064 1722.555 1722.194
+  c1 e8  1722.275 1722.790 1722.443 1720.978 1722.346
+  c2 e7  1722.676 1722.745 1722.837 1722.139 1721.685
+  c2 ea7 1722.362 1722.258 1722.191 1722.542 1722.629
+  c2 e8  1722.476 1721.750 1722.617 1722.052 1724.382
+
+By A4's reading: e8 - e7 is within resolution in both passes and changes sign, so (c), a build-level
+shift without the changed code running, is not shown. hot's +0.637 / +0.184 ms with 1534 stays
+unexplained; statement 4 and the verdict (S8 not kept as built) are unchanged.
+(Aside: 1534 with a consumer costs hot about 5 ms of its 1,722 ms region on both builds.)

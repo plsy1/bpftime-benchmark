@@ -8,6 +8,7 @@ for p in "$@"; do
     g2) timeout -k 30 1800 flock -o $LOCK bash $G/run_s8t.sh g2 csg:x7 csg:x8 hot:x7 hot:x8 ludi:x7 ludi:x8 tg:x7 tg:x8 ;;
     pre) PRE=1 timeout -k 30 1800 flock -o $LOCK bash $G/run_s8t.sh pre $T ;;
     p1|p2) timeout -k 30 3600 flock -o $LOCK bash $G/run_s8t.sh $p $T ;;
+    c1|c2) timeout -k 30 1200 flock -o $LOCK bash $G/run_s8t.sh $p hot:e7 hot:ea7 hot:e8 ;;
     *) echo "unknown pass $p"; continue ;;
   esac
   echo "pass $p exit $?"

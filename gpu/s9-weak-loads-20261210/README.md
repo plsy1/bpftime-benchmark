@@ -40,8 +40,14 @@ All quotations are from the local copy of the PTX ISA.
      morally strong operations are performed with single-copy atomicity. When a read R and a write
      W are morally strong, then the following two communications cannot both exist … R reads any
      byte from W. R reads any byte from any write W' which precedes W in coherence order" (8.10.3).
-   - For a weak read in a race, the model therefore allows the eight bytes to come from different
-     writes. The read can be torn.
+   - The axiom is stated byte by byte ("R reads any byte from W"), so the model reasons about the
+     bytes of a read, and it rules out a read mixing two writes' bytes only for morally strong
+     pairs. Chapter 8's opening ("each read operation returns the value committed by some write
+     operation to the same memory location") does not close the gap: it is the axiom 8.10.3 that
+     makes an 8-byte read one write's, and only for morally strong operations.
+   - So for a weak read in a race the model does not guarantee a whole value: its eight bytes may
+     come from different writes (a torn read). The safety argument needs that guarantee, so it
+     fails; whether the Orin ever tears such a load is a separate question (item 6).
 4. **1533's header, torn, can name another key's live slot.**
    - The header is `key << 32 | row << 3 | state` (`gpu_devhash_layout.h`). A slot's header goes
      through 0 → claiming(K, row 0) → live(K, row).

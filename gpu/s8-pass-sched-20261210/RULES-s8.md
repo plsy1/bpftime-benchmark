@@ -206,3 +206,21 @@ and S8, the measurement agent (no diagnostic patch), consumer as G1's cells (`PT
   them with records. Statement 2 now reads: hot's **records** equal S7's in every valid process
   (no mid-run delivery), its region within resolution; its DELIVERIES are reported, not
   predicted. Nothing else changes.
+
+## Amendment A4 (2026-12-10 06:39, after p1/p2 and the reading; statement 4 stands)
+
+The reading (`analysis-s8.txt`): statement 4 holds (hot +0.637 / +0.184 ms beyond its A/A
+resolution of 0.599 / 0.080), so S8 is not kept as built. This amendment adds a control that
+does not change that verdict; it only says where hot's difference can come from.
+- Candidates read from data already taken: (a) S8's extra passes on hot follow the held call,
+  which returns with the application's copy, after which the region timer stops at once
+  (`Region-ms` is printed right after `cudaMemcpy`): they fall after the region. (b) Passes before
+  the region: in G1 passes 1-4 were placed by the 200 ms base cadence (guard 0.1-0.8 ms), so a
+  CPU guard does not move them. Both fall; what remains is (c) a build-level shift, identical PTX
+  timing differently between agent builds (seen in S6 on ppk and S5 on tg).
+- **Control, pass `c1`, `c2`:** hot with the empty probe (`empty_hot`, no 1534 map: the changed
+  code never runs) on S7 twice (e7, ea7) and S8 (e8), 5 processes each per pass, as hot's items.
+- **Reading:** e8 - e7 against |ea7 - e7| per pass. If e8 - e7 is beyond resolution in both
+  passes with the same sign as m8 - m7 and at least half its size, hot's difference is reported
+  as a build-level shift seen without the changed code running; otherwise (c) is not shown and
+  the cause stays open. Either way statement 4 and the verdict are unchanged.
