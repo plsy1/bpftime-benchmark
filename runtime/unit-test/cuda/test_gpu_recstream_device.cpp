@@ -167,6 +167,8 @@ const wconfig WCONFIGS[] = {
 	// controls: a plain reservation (load, then store), F1 uncounted
 	{ "ctl1", RECSTREAM_TEST_PTX_FAULT1, 1000, 16, 2, 4096, 4, 0, true },
 	{ "ctl2", RECSTREAM_TEST_PTX_FAULT2, 1000, 16, 2, 4096, 4, 0, true },
+	// plan step S6: F1/F2 on the (SM, lane) slot, not the SM group's word
+	{ "ctl3", RECSTREAM_TEST_PTX_FAULT3, 1000, 16, 2, 4096, 4, 0, true },
 };
 
 const wconfig *find_wconfig(const std::string &name)
@@ -241,6 +243,14 @@ int run_writers(const wconfig &c)
 	      adds + rows[CTR_FULL] + rows[CTR_CLOSED] != attempts);
 	for (u32 r = CTR_SIZE; r < NUM_CTR_ROWS; r++)
 		v.add("a refusal row the writer never counts", rows[r]);
+	// plan step S6: the hint's counts on the first word of an SM group
+	// (counter_shard_sm), so a warp's lanes add to one word
+	u64 off_word = 0;
+	for (u32 r : { (u32)CTR_FULL, (u32)CTR_CLOSED })
+		for (u32 sh = 0; sh < CTR_SHARDS; sh++)
+			if (sh % CTR_LANES != 0)
+				off_word += b[counter_offset(r, sh) / 8];
+	v.add("a hint count off its SM group's word", off_word);
 	if (c.ptx == RECSTREAM_TEST_PTX_NOHINT)
 		v.add("a hint row counted without a hint",
 		      rows[CTR_FULL] + rows[CTR_CLOSED]);
@@ -1552,14 +1562,91 @@ $L_end:
 }
 )PTX";
 
-int run_routed()
+// The routed probe's configurations (plan step S6 added all but "routed"):
+// the word preset before the launch, CAP, threads, and a change to the
+// routed text. A control must fail exactly as RULES-s6.md predicts.
+enum routed_mutation { RM_NONE, RM_NOCOUNT, RM_ROWS, RM_LANE };
+struct routed_config {
+	const char *name;
+	u64 cap, n, preset;
+	routed_mutation mut;
+};
+const routed_config ROUTED[] = {
+	{ "routed", 1024, 512, 0, RM_NONE },
+	// every emit attempt refused at the inline hint
+	{ "routed-full", 1024, 512, make_word(1024, 0, false, 0), RM_NONE },
+	{ "routed-closed", 1024, 512, make_word(0, 0, true, 0), RM_NONE },
+	// closed is tested first
+	{ "routed-closed-full", 1024, 512, make_word(1024, 0, true, 0),
+	  RM_NONE },
+	// the word fills while the probes run
+	{ "routed-race", 64, 16384, 0, RM_NONE },
+	// controls: the inline add deleted, the rows swapped, the lane added
+	{ "routed-full-ctl-nocount", 1024, 512, make_word(1024, 0, false, 0),
+	  RM_NOCOUNT },
+	{ "routed-closed-ctl-nocount", 1024, 512, make_word(0, 0, true, 0),
+	  RM_NOCOUNT },
+	{ "routed-full-ctl-rows", 1024, 512, make_word(1024, 0, false, 0),
+	  RM_ROWS },
+	{ "routed-closed-ctl-rows", 1024, 512, make_word(0, 0, true, 0),
+	  RM_ROWS },
+	{ "routed-full-ctl-lane", 1024, 512, make_word(1024, 0, false, 0),
+	  RM_LANE },
+};
+
+const routed_config *find_routed(const std::string &name)
+{
+	for (const auto &c : ROUTED)
+		if (name == c.name)
+			return &c;
+	return nullptr;
+}
+
+// the control's change to the routed text of the emit site (bprs0)
+void mutate_routed(std::string &t, routed_mutation m)
+{
+	auto replace = [&](const std::string &a, const std::string &b) {
+		const size_t at = t.find(a);
+		if (at == std::string::npos ||
+		    t.find(a, at + 1) != std::string::npos) {
+			printf("mutation text not found once: %s\n", a.c_str());
+			fflush(stdout);
+			_exit(98);
+		}
+		t.replace(at, a.size(), b);
+	};
+	const std::string red = "\tred.relaxed.gpu.global.add.u64 \t[%bprs0_q3], 1;\n";
+	const std::string full = std::to_string(counter_offset(CTR_FULL, 0)),
+			  closed = std::to_string(counter_offset(CTR_CLOSED, 0));
+	switch (m) {
+	case RM_NOCOUNT:
+		replace(red, "");
+		break;
+	case RM_ROWS:
+		replace("\tselp.u64 \t%bprs0_q4, " + closed + ", " + full + ", ",
+			"\tselp.u64 \t%bprs0_q4, " + full + ", " + closed + ", ");
+		break;
+	case RM_LANE:
+		replace(red, "\t{\n\t.reg .b32 \t%ctl_l;\n\t.reg .b64 \t%ctl_w;\n"
+			     "\tmov.u32 \t%ctl_l, %laneid;\n"
+			     "\tmul.wide.u32 \t%ctl_w, %ctl_l, 8;\n"
+			     "\tadd.u64 \t%bprs0_q3, %bprs0_q3, %ctl_w;\n\t}\n" +
+				     red);
+		break;
+	default:
+		break;
+	}
+}
+
+int run_routed(const routed_config &c)
 {
 	if (!primary_context()) {
 		printf("no GPU\n");
 		return 92;
 	}
-	constexpr u64 cap = 1024, s = 16, n = 512;
+	const u64 cap = c.cap, s = 16, n = c.n;
 	dev_mem block(device_bytes(cap, s));
+	CK(cuMemcpyHtoD(block.p + WORD_OFF, &c.preset, 8));
 	bpftime::attach::rec_stream_desc d;
 	d.fd = 21;
 	d.base = block.p;
@@ -1574,9 +1661,12 @@ int run_routed()
 	if (st.rec_emits != 1 || st.rec_counts != 1 || st.rec_unrouted != 1 ||
 	    !st.recstream_text_inserted)
 		return 4;
+	if (routed.find("emit, the refusal inline\n") == std::string::npos)
+		return 5;
 	// the trampoline brings its own header
 	routed.erase(0, routed.find(".address_size 64\n") +
 				strlen(".address_size 64\n"));
+	mutate_routed(routed, c.mut);
 	cuda_test::test_module mod(routed.c_str());
 	bpftime::attach::MapBasicInfo info{};
 	info.enabled = true;
@@ -1599,41 +1689,112 @@ int run_routed()
 	mod.launch("rec_k", (unsigned)((n + 255) / 256), 256, { n });
 	const auto o = out.read<u64>();
 	const auto b = block.read<u64>();
-	u64 bad_ret = 0, bad_rec = 0;
-	for (u64 t = 0; t < n; t++)
-		bad_ret += o[3 * t] != (u64)RET_OK ||
-			   o[3 * t + 1] != (u64)RET_EOPNOTSUPP ||
+	// the emit call's returns, and the other two calls'
+	u64 ok = 0, nospc = 0, again = 0, other = 0, bad_ret = 0;
+	for (u64 t = 0; t < n; t++) {
+		const u64 r = o[3 * t];
+		(r == (u64)RET_OK		? ok :
+		 r == (u64)RET_ENOSPC	? nospc :
+		 r == (u64)RET_EAGAIN	? again :
+					  other)++;
+		bad_ret += o[3 * t + 1] != (u64)RET_EOPNOTSUPP ||
 			   o[3 * t + 2] != (u64)RET_E2BIG;
-	// every thread's record once, whole, committed in buffer 0, lap 0
-	std::vector<char> seen(n, 0);
-	for (u64 i = 0; i < n; i++) {
-		const u64 *slot = &b[slot_offset(cap, s, 0, i) / 8];
-		const u64 a = slot[1];
-		if (slot[0] != make_commit(0, 2, i) || a >= n || seen[a]++ ||
-		    slot[2] != record_word(a, 1))
-			bad_rec++;
 	}
-	u64 rows[NUM_CTR_ROWS] = {};
+	u64 rows[NUM_CTR_ROWS] = {}, off[NUM_CTR_ROWS] = {};
 	for (u32 r = 0; r < NUM_CTR_ROWS; r++)
-		for (u32 c = 0; c < CTR_SHARDS; c++)
-			rows[r] += b[counter_offset(r, c) / 8];
-	const u64 count = count_of(b[WORD_OFF / 8]);
-	printf("RESULT routed: count %llu, bad returns %llu, bad records %llu, "
-	       "SIZE %llu, UNROUTED %llu, FULL %llu, ALIGN %llu\n",
-	       (unsigned long long)count, (unsigned long long)bad_ret,
-	       (unsigned long long)bad_rec, (unsigned long long)rows[CTR_SIZE],
+		for (u32 sh = 0; sh < CTR_SHARDS; sh++) {
+			rows[r] += b[counter_offset(r, sh) / 8];
+			if (sh % CTR_LANES != 0)
+				off[r] += b[counter_offset(r, sh) / 8];
+		}
+	const u64 w = b[WORD_OFF / 8], c0 = count_of(c.preset);
+	const u64 adds = count_of(w) - c0;
+	// the committed records (an open word): slots [c0, min(count, CAP))
+	u64 bad_rec = 0, recs = 0;
+	std::vector<char> seen(n, 0);
+	if (!is_closed(c.preset)) {
+		const u64 top = count_of(w) < cap ? count_of(w) : cap;
+		for (u64 i = c0; i < top; i++) {
+			const u64 *slot = &b[slot_offset(cap, s, 0, i) / 8];
+			const u64 a = slot[1];
+			recs++;
+			if (slot[0] != make_commit(0, 2, i) || a >= n || seen[a]++ ||
+			    slot[2] != record_word(a, 1) || o[3 * a] != (u64)RET_OK)
+				bad_rec++;
+		}
+	}
+	printf("RESULT %s: n %llu, word adds %llu, OK %llu, ENOSPC %llu, "
+	       "EAGAIN %llu, other %llu, bad returns %llu, records %llu, bad "
+	       "records %llu, FULL %llu (off the SM word %llu), CLOSED %llu "
+	       "(%llu), SIZE %llu (%llu), UNROUTED %llu, ALIGN %llu, NORING "
+	       "%llu\n",
+	       c.name, (unsigned long long)n, (unsigned long long)adds,
+	       (unsigned long long)ok, (unsigned long long)nospc,
+	       (unsigned long long)again, (unsigned long long)other,
+	       (unsigned long long)bad_ret, (unsigned long long)recs,
+	       (unsigned long long)bad_rec, (unsigned long long)rows[CTR_FULL],
+	       (unsigned long long)off[CTR_FULL],
+	       (unsigned long long)rows[CTR_CLOSED],
+	       (unsigned long long)off[CTR_CLOSED],
+	       (unsigned long long)rows[CTR_SIZE],
+	       (unsigned long long)off[CTR_SIZE],
 	       (unsigned long long)rows[CTR_UNROUTED],
-	       (unsigned long long)rows[CTR_FULL],
-	       (unsigned long long)rows[CTR_ALIGN]);
+	       (unsigned long long)rows[CTR_ALIGN],
+	       (unsigned long long)rows[CTR_NORING]);
 	fflush(stdout);
-	return count == n && bad_ret == 0 && bad_rec == 0 &&
-			       rows[CTR_SIZE] == n && rows[CTR_UNROUTED] == n &&
-			       rows[CTR_FULL] + rows[CTR_CLOSED] +
-					       rows[CTR_ALIGN] +
-					       rows[CTR_NORING] ==
-				       0 ?
-		       0 :
-		       1;
+	const bool closed = is_closed(c.preset), full = !closed && c0 >= cap;
+	if (c.mut != RM_NONE) {
+		// the control's predicted outcome (RULES-s6.md)
+		bool predicted = false;
+		if (c.mut == RM_NOCOUNT)
+			predicted = rows[CTR_FULL] == 0 && rows[CTR_CLOSED] == 0 &&
+				    adds == 0 && (closed ? again : nospc) == n;
+		else if (c.mut == RM_ROWS)
+			predicted = closed ? rows[CTR_CLOSED] == 0 &&
+						     rows[CTR_FULL] == n && again == n :
+					     rows[CTR_FULL] == 0 &&
+						     rows[CTR_CLOSED] == n && nospc == n;
+		else if (c.mut == RM_LANE)
+			predicted = full && rows[CTR_FULL] == n &&
+				    off[CTR_FULL] == n - n / CTR_LANES && nospc == n;
+		printf("control %s: %s\n", c.name,
+		       predicted ? "failed as predicted" : "NOT as predicted");
+		return predicted ? 0 : 1;
+	}
+	violations v;
+	v.add("bad returns of the unrouted or the size call", bad_ret);
+	v.add("other returns", other);
+	v.add("SIZE != n", rows[CTR_SIZE] != n);
+	v.add("UNROUTED != n", rows[CTR_UNROUTED] != n);
+	v.add("ALIGN or NORING counted", rows[CTR_ALIGN] + rows[CTR_NORING]);
+	v.add("a count off its SM group's word",
+	      off[CTR_FULL] + off[CTR_CLOSED] + off[CTR_SIZE]);
+	v.add("attempts != word adds + FULL + CLOSED",
+	      adds + rows[CTR_FULL] + rows[CTR_CLOSED] != n);
+	v.add("bad records", bad_rec);
+	if (closed) {
+		v.add("a closed word: not every attempt EAGAIN", again != n);
+		v.add("a closed word: CLOSED != n", rows[CTR_CLOSED] != n);
+		v.add("a closed word counted FULL", rows[CTR_FULL]);
+		v.add("a closed word added to", adds);
+	} else if (full) {
+		v.add("a full word: not every attempt ENOSPC", nospc != n);
+		v.add("a full word: FULL != n", rows[CTR_FULL] != n);
+		v.add("a full word added to", adds);
+	} else {
+		const u64 room = cap - c0;
+		const u64 want_ok = n < room ? n : room;
+		v.add("OK returns != min(n, room)", ok != want_ok);
+		v.add("ENOSPC != the rest", nospc != n - ok);
+		v.add("EAGAIN on an open word", again);
+		v.add("records != OK returns", recs != ok);
+		if (n > room)
+			v.add("no attempt refused at the inline hint",
+			      rows[CTR_FULL] == 0);
+		else
+			v.add("FULL counted below CAP", rows[CTR_FULL]);
+	}
+	return v.total == 0 ? 0 : 1;
 }
 
 // ------------------------------------------------- children
@@ -1732,8 +1893,8 @@ TEST_CASE("Record stream GPU child", "[.recstream-gpu-child]")
 		rc = run_reader(*rc_);
 	else if (w.rfind("a-", 0) == 0)
 		rc = run_agent(w);
-	else if (w == "routed")
-		rc = run_routed();
+	else if (const routed_config *r = find_routed(w))
+		rc = run_routed(*r);
 	else {
 		printf("unknown configuration %s\n", what);
 		rc = 99;
@@ -1763,7 +1924,7 @@ TEST_CASE("Record stream writers on the GPU: the controls fail their checks",
 {
 	if (!have_gpu())
 		SKIP("no GPU");
-	for (const char *what : { "ctl1", "ctl2" }) {
+	for (const char *what : { "ctl1", "ctl2", "ctl3" }) {
 		SECTION(what)
 		{
 			check_child(what, std::chrono::seconds(60));
@@ -2307,7 +2468,12 @@ TEST_CASE("Record stream output calls routed by the pass run on the GPU",
 {
 	if (!have_gpu())
 		SKIP("no GPU");
-	check_child("routed", std::chrono::seconds(60));
+	for (const auto &c : ROUTED) {
+		SECTION(c.name)
+		{
+			check_child(c.name, std::chrono::seconds(60));
+		}
+	}
 }
 
 TEST_CASE("Record stream delivery on the GPU: a failed reader stops its "

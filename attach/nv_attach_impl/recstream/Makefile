@@ -12,7 +12,7 @@
 #                          agent loads
 # ../recstream_test_ptx.h  whole modules of the test kernels
 #                          (recstream_harness.cu), one per build: the shipped
-#                          functions, controls 1 and 2, no hint (W1 skipped:
+#                          functions, controls 1-3, no hint (W1 skipped:
 #                          every attempt reaches W2) and STALL (a chosen
 #                          slot's writer waits before W4); the reader's
 #                          controls 1-3
@@ -23,7 +23,8 @@ CFLAGS = $(DEVICE_ONLY_FLAGS) --cuda-gpu-arch=$(ARCH) -O2 -S -Wno-unknown-cuda-v
 DEPS = recstream.cu ../trampoline/gpu_recstream_layout.h Makefile
 # name:flags, the flags joined with +
 VARIANTS = BASE: FAULT1:-DBPFTIME_RECSTREAM_FAULT=1 \
-	FAULT2:-DBPFTIME_RECSTREAM_FAULT=2 NOHINT:-DBPFTIME_RECSTREAM_TEST_NO_HINT \
+	FAULT2:-DBPFTIME_RECSTREAM_FAULT=2 FAULT3:-DBPFTIME_RECSTREAM_FAULT=3 \
+	NOHINT:-DBPFTIME_RECSTREAM_TEST_NO_HINT \
 	STALL:-DBPFTIME_RECSTREAM_TEST_STALL
 READER_VARIANTS = FAULT1:-DBPFTIME_RECSTREAM_READER_FAULT=1 \
 	FAULT2:-DBPFTIME_RECSTREAM_READER_FAULT=2 \

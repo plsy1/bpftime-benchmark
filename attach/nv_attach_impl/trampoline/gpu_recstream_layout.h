@@ -36,7 +36,7 @@
 //                              kernel's fault counts, the layout fingerprint
 //   word line   [128, 256)     the reservation word at 128
 //   reader st.  [256, 512)     rs words (only reader kernels touch them)
-//   counters    [512, 16896)   ctr[row][c], 8 rows x 256 (SM, lane) shards
+//   counters    [512, 16896)   ctr[row][c], 8 rows x 256 (SM group, lane) slots
 //   buffers     [16896, ...)   two buffers of E slots of SLOT = 8 + S bytes
 // A counters-only block (a process without buffers) is the first 16,896 B,
 // with the word closed.
@@ -176,7 +176,13 @@ RECSTREAM_HD constexpr uint64_t geom_rec_words(uint64_t g)
 }
 
 // --------------------------------------------------------- counter rows
-// ctr[row][c], c = (%smid & 7) << 5 | %laneid; every row counts attempts.
+// ctr[row][c], c = (%smid & 7) << 5 | lane: 8 SM groups of 32 slots; every
+// row counts attempts, and readers sum all 256 slots (the reader kernel each
+// group's 32, the host the groups). The device functions (recstream.cu) and
+// the routing pass's inline refusal count on their SM group's first slot,
+// counter_shard_sm (plan gpu/opt-plan-20261207 step S6: a warp's lanes add to
+// one word, combined into one atomic); the trampoline's UNROUTED count keeps
+// the lane.
 enum : uint32_t {
 	CTR_FULL = 0, // refused at the hint: COUNT >= CAP (F1, -ENOSPC)
 	CTR_CLOSED = 1, // refused at the hint: word closed (F2, -EAGAIN)
@@ -192,6 +198,10 @@ enum : uint32_t {
 RECSTREAM_HD constexpr uint32_t counter_shard(uint32_t smid, uint32_t laneid)
 {
 	return ((smid & (CTR_SM_GROUPS - 1)) << 5) | (laneid & (CTR_LANES - 1));
+}
+RECSTREAM_HD constexpr uint32_t counter_shard_sm(uint32_t smid)
+{
+	return counter_shard(smid, 0);
 }
 
 // Returns of the device functions (negative errno, 3.3).

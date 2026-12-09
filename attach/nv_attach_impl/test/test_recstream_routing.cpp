@@ -263,8 +263,77 @@ TEST_CASE("Record stream output calls refused at patch time count their row",
 		CHECK(m.args[0] == std::to_string((long long)BASE));
 		CHECK(m.args[1] == std::to_string(c.row));
 		CHECK(st.recstream_text_inserted == 1);
+		// a patch-time refusal is a count call, never the inline hint
+		CHECK_FALSE(has(out, "the refusal inline"));
+		CHECK_FALSE(has(out, "ld.relaxed.gpu.global.b64 \t%bprs"));
 		CHECK(ptxas(out) == "");
 	}
+}
+
+// Plan step S6: before each emit call, emit's hint inline (the word's
+// strong relaxed load; closed, then COUNT >= CAP), the refusal counted on
+// the row's word of the SM group and answered as emit answers it; the call
+// behind a branch. Immediates from the layout header.
+TEST_CASE("An emit call sits behind its refusal inline", "[recstream-routing]")
+{
+	thread_local_routing_stats st;
+	const std::string in =
+		HEAD + DECL + func(out_call(20, "%rd52", "%rd51", "%rd60", "%rd55") +
+				   out_call(21, "21", "%rd51", "16", "%rd56") +
+				   out_call(22, "21", "%rd51", "8", "%rd57"));
+	const std::string out = route(in, { r21() }, st);
+	REQUIRE(st.rec_emits == 3);
+	CHECK(count(out, "emit, the refusal inline\n") == 3);
+	for (int n = 0; n < 3; n++) {
+		INFO("site " << n);
+		const std::string N = std::to_string(n), q = "%bprs" + N + "_q",
+				  p = "%bprs" + N + "_p", w = "%bprs" + N + "_s";
+		const std::string ret = "%rd5" + std::to_string(5 + n);
+		const std::string block =
+			"\t{\n"
+			"\t.reg .pred \t" + p + "<2>;\n"
+			"\t.reg .b32 \t" + w + "<1>;\n"
+			"\t.reg .b64 \t" + q + "<5>;\n"
+			"\tmov.u64 \t" + q + "0, " + std::to_string((long long)BASE) + ";\n"
+			"\tcvta.to.global.u64 \t" + q + "0, " + q + "0;\n"
+			"\tld.relaxed.gpu.global.b64 \t" + q + "1, [" + q + "0+" +
+			std::to_string(WORD_OFF) + "];\n"
+			"\tand.b64 \t" + q + "2, " + q + "1, " + std::to_string(W_CLOSED) + ";\n"
+			"\tsetp.ne.s64 \t" + p + "0, " + q + "2, 0;\n"
+			"\tshr.u64 \t" + q + "2, " + q + "1, " + std::to_string(W_COUNT_SHIFT) + ";\n"
+			"\tsetp.ge.or.u64 \t" + p + "1, " + q + "2, " + std::to_string(E) + ", " + p + "0;\n"
+			"\t@!" + p + "1 bra \t$Lbprs_call_" + N + ";\n"
+			"\tmov.u32 \t" + w + "0, %smid;\n"
+			"\tand.b32 \t" + w + "0, " + w + "0, " + std::to_string(CTR_SM_GROUPS - 1) + ";\n"
+			"\tmul.wide.u32 \t" + q + "3, " + w + "0, " + std::to_string(CTR_LANES * 8) + ";\n"
+			"\tselp.u64 \t" + q + "4, " + std::to_string(counter_offset(CTR_CLOSED, 0)) + ", " +
+			std::to_string(counter_offset(CTR_FULL, 0)) + ", " + p + "0;\n"
+			"\tadd.u64 \t" + q + "3, " + q + "3, " + q + "4;\n"
+			"\tadd.u64 \t" + q + "3, " + q + "0, " + q + "3;\n"
+			"\tred.relaxed.gpu.global.add.u64 \t[" + q + "3], 1;\n"
+			"\tselp.u64 \t" + ret + ", " + std::to_string(RET_EAGAIN) + ", " +
+			std::to_string(RET_ENOSPC) + ", " + p + "0;\n"
+			"\tbra.uni \t$Lbprs_done_" + N + ";\n"
+			"$Lbprs_call_" + N + ":\n"
+			"\t{\n";
+		CHECK(has(out, block));
+		// the emit call between the two labels, the result as before
+		const size_t a = out.find("$Lbprs_call_" + N + ":\n"),
+			     b = out.find("$Lbprs_done_" + N + ":\n");
+		REQUIRE(a != std::string::npos);
+		REQUIRE(b != std::string::npos);
+		const std::string between = out.substr(a, b - a);
+		CHECK(count(between, "call (bprs" + N + "_r), __bpftime_recstream_emit, (") == 1);
+		CHECK(has(between, "ld.param.b64 \t" + ret + ", [bprs" + N + "_r];"));
+		CHECK(count(out, "$Lbprs_call_" + N + ":") == 1);
+		CHECK(count(out, "$Lbprs_done_" + N + ":") == 1);
+	}
+	// the SM group's word as count_row's: the row's start + group x 32 slots
+	CHECK(counter_offset(CTR_FULL, counter_shard_sm(5)) ==
+	      counter_offset(CTR_FULL, 0) + 5 * CTR_LANES * 8);
+	CHECK(counter_offset(CTR_CLOSED, counter_shard_sm(9)) ==
+	      counter_offset(CTR_CLOSED, 0) + 1 * CTR_LANES * 8);
+	CHECK(ptxas(out) == "");
 }
 
 TEST_CASE("Other output calls stay for the trampoline", "[recstream-routing]")

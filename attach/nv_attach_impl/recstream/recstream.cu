@@ -25,12 +25,17 @@
 // (closed or i >= CAP: counted by the word itself); W3 the record's words,
 // generic 8-byte loads from the caller, weak 8-byte stores into the slot this
 // thread alone holds in this lap; W4 the commit word with st.release. F1 and
-// F2 are one red.relaxed each on the (SM, lane) shard of their counter row.
-// Every attempt performs exactly one count: W2's add or one counter add.
+// F2 are one red.relaxed each on their counter row's word of the SM group
+// (counter_shard_sm; plan step S6), and so are __bpftime_recstream_count's
+// rows. Every attempt performs exactly one count: W2's add or one counter add.
+// The routing pass puts W1 (the hint, F1, F2) inline before the emit call
+// (rec_output); emit keeps its own W1 for the word filling or closing between
+// the two.
 //
 // Controls for the tests (BPFTIME_RECSTREAM_FAULT): 1 W2 as a relaxed load
 // and a later relaxed store (reservations lost and slots handed out twice);
-// 2 F1 returns without counting. BPFTIME_RECSTREAM_TEST_NO_HINT (tests
+// 2 F1 returns without counting; 3 counts on the (SM, lane) slot instead of
+// the SM group's word. BPFTIME_RECSTREAM_TEST_NO_HINT (tests
 // only): no W1, every attempt reaches W2, as a hint read before the word
 // filled or closed (C3's stale hint). BPFTIME_RECSTREAM_TEST_STALL (tests
 // only): the first writer of a chosen slot of a chosen buffer (up to two
@@ -137,7 +142,11 @@ static __device__ __forceinline__ u32 laneid()
 }
 static __device__ __forceinline__ void count_row(u64 g, u32 row)
 {
+#if BPFTIME_RECSTREAM_FAULT == 3
 	red_add(g + counter_offset(row, counter_shard(smid(), laneid())), 1);
+#else
+	red_add(g + counter_offset(row, counter_shard_sm(smid())), 1);
+#endif
 }
 } // namespace recstream_impl
 

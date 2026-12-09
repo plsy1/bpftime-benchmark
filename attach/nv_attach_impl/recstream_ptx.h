@@ -14,7 +14,7 @@ static const char RECSTREAM_PTX[] = R"PTX(
 )
 {
 	.reg .pred 	%p<8>;
-	.reg .b32 	%r<15>;
+	.reg .b32 	%r<7>;
 	.reg .b64 	%rd<72>;
 
 	ld.param.u64 	%rd24, [__bpftime_recstream_emit_param_0];
@@ -99,15 +99,9 @@ $L__BB0_2:
 	// begin inline asm
 	mov.u32 %r1, %smid;
 	// end inline asm
-	// begin inline asm
-	mov.u32 %r2, %laneid;
-	// end inline asm
-	shl.b32 	%r3, %r1, 5;
-	and.b32  	%r4, %r3, 224;
-	and.b32  	%r5, %r2, 31;
-	or.b32  	%r6, %r4, %r5;
-	shl.b32 	%r7, %r6, 3;
-	cvt.u64.u32 	%rd31, %r7;
+	shl.b32 	%r2, %r1, 8;
+	and.b32  	%r3, %r2, 1792;
+	cvt.u64.u32 	%rd31, %r3;
 	add.s64 	%rd32, %rd23, %rd31;
 	add.s64 	%rd28, %rd32, 2560;
 	mov.u64 	%rd29, 1;
@@ -118,17 +112,11 @@ $L__BB0_2:
 	bra.uni 	$L__BB0_11;
 $L__BB0_4:
 	// begin inline asm
-	mov.u32 %r8, %smid;
+	mov.u32 %r4, %smid;
 	// end inline asm
-	// begin inline asm
-	mov.u32 %r9, %laneid;
-	// end inline asm
-	shl.b32 	%r10, %r8, 5;
-	and.b32  	%r11, %r10, 224;
-	and.b32  	%r12, %r9, 31;
-	or.b32  	%r13, %r11, %r12;
-	shl.b32 	%r14, %r13, 3;
-	cvt.u64.u32 	%rd37, %r14;
+	shl.b32 	%r5, %r4, 8;
+	and.b32  	%r6, %r5, 1792;
+	cvt.u64.u32 	%rd37, %r6;
 	add.s64 	%rd38, %rd23, %rd37;
 	add.s64 	%rd34, %rd38, 512;
 	mov.u64 	%rd35, 1;
@@ -148,7 +136,7 @@ $L__BB0_11:
 )
 {
 	.reg .pred 	%p<8>;
-	.reg .b32 	%r<8>;
+	.reg .b32 	%r<4>;
 	.reg .b64 	%rd<19>;
 
 	mov.u64 	%rd18, -7;
@@ -182,17 +170,11 @@ $L__BB1_6:
 	// begin inline asm
 	mov.u32 %r1, %smid;
 	// end inline asm
-	// begin inline asm
-	mov.u32 %r2, %laneid;
-	// end inline asm
-	shl.b32 	%r3, %r1, 5;
-	and.b32  	%r4, %r3, 224;
-	and.b32  	%r5, %r2, 31;
-	or.b32  	%r6, %r4, %r5;
+	shl.b32 	%r2, %r1, 8;
+	and.b32  	%r3, %r2, 1792;
 	shl.b64 	%rd13, %rd4, 11;
 	and.b64  	%rd14, %rd13, 8796093020160;
-	shl.b32 	%r7, %r6, 3;
-	cvt.u64.u32 	%rd15, %r7;
+	cvt.u64.u32 	%rd15, %r3;
 	add.s64 	%rd16, %rd9, %rd14;
 	add.s64 	%rd17, %rd16, %rd15;
 	add.s64 	%rd11, %rd17, 512;

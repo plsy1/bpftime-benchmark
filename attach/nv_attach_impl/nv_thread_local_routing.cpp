@@ -1011,11 +1011,55 @@ std::string rec_output(const rec_routing &rr, const std::string &fbody,
 	if (!info_has_buffers(d.packed))
 		return count(CTR_NORING, "no buffers here (-ENOBUFS)");
 	st.rec_emits++;
-	return head + "emit\n" +
-	       devhash_call("__bpftime_recstream_emit", tag,
-			    { base, imm64(make_geom(e, s / 8, (uint64_t)size / 8)),
-			      ptr },
-			    rm[1].str());
+	// Plan step S6: emit's hint inline (W1; closed tested first, then
+	// COUNT >= CAP), the refusal counted on the row's word of the SM group
+	// (counter_shard_sm, as count_row) and answered as emit answers it; the
+	// call only for an open word below CAP (emit keeps its own hint for a
+	// word that fills or closes in between).
+	static_assert(counter_offset(CTR_FULL, counter_shard_sm(7)) ==
+			      counter_offset(CTR_FULL, 0) + 7 * CTR_LANES * 8,
+		      "the SM group's word: the row's start + group x 32 slots");
+	const std::string N = std::to_string(n);
+	const std::string p = "%" + tag + "_p", q = "%" + tag + "_q",
+			  w = "%" + tag + "_s";
+	std::ostringstream o;
+	o << head << "emit, the refusal inline\n"
+	  << "\t{\n"
+	  << "\t.reg .pred \t" << p << "<2>;\n"
+	  << "\t.reg .b32 \t" << w << "<1>;\n"
+	  << "\t.reg .b64 \t" << q << "<5>;\n"
+	  << "\tmov.u64 \t" << q << "0, " << base << ";\n"
+	  << "\tcvta.to.global.u64 \t" << q << "0, " << q << "0;\n"
+	  << "\tld.relaxed.gpu.global.b64 \t" << q << "1, [" << q << "0+"
+	  << WORD_OFF << "];\n"
+	  << "\tand.b64 \t" << q << "2, " << q << "1, " << W_CLOSED << ";\n"
+	  << "\tsetp.ne.s64 \t" << p << "0, " << q << "2, 0;\n"
+	  << "\tshr.u64 \t" << q << "2, " << q << "1, " << W_COUNT_SHIFT
+	  << ";\n"
+	  << "\tsetp.ge.or.u64 \t" << p << "1, " << q << "2, " << e << ", "
+	  << p << "0;\n"
+	  << "\t@!" << p << "1 bra \t$Lbprs_call_" << N << ";\n"
+	  << "\tmov.u32 \t" << w << "0, %smid;\n"
+	  << "\tand.b32 \t" << w << "0, " << w << "0, " << (CTR_SM_GROUPS - 1)
+	  << ";\n"
+	  << "\tmul.wide.u32 \t" << q << "3, " << w << "0, " << CTR_LANES * 8
+	  << ";\n"
+	  << "\tselp.u64 \t" << q << "4, " << counter_offset(CTR_CLOSED, 0)
+	  << ", " << counter_offset(CTR_FULL, 0) << ", " << p << "0;\n"
+	  << "\tadd.u64 \t" << q << "3, " << q << "3, " << q << "4;\n"
+	  << "\tadd.u64 \t" << q << "3, " << q << "0, " << q << "3;\n"
+	  << "\tred.relaxed.gpu.global.add.u64 \t[" << q << "3], 1;\n"
+	  << "\tselp.u64 \t" << rm[1].str() << ", " << RET_EAGAIN << ", "
+	  << RET_ENOSPC << ", " << p << "0;\n"
+	  << "\tbra.uni \t$Lbprs_done_" << N << ";\n"
+	  << "$Lbprs_call_" << N << ":\n"
+	  << devhash_call("__bpftime_recstream_emit", tag,
+			  { base, imm64(make_geom(e, s / 8, (uint64_t)size / 8)),
+			    ptr },
+			  rm[1].str())
+	  << "$Lbprs_done_" << N << ":\n"
+	  << "\t}\n";
+	return o.str();
 }
 
 // A constant-fd lookup of a 1533 map with a device copy (plan S6): the key's
