@@ -1,0 +1,44 @@
+// S1 build (efbc0cad3), RoPE-K module (mo1532_ropek), dump 372b764177ed0b194490e7efc184ba698416e694a8167a9df46530af0f863700.ptx, lines 2614-2656
+	mov.u32 	%r1, 0;
+	st.local.u32 	[%rd3+508], %r1;
+	add.s64 	%rd4, %rd2, 508;
+	mov.u64 	%rd5, 4;
+	{ // bpftime device-array lookup, map 4
+	.reg .pred 	%bpda0_p<2>;
+	.reg .b32 	%bpda0_r<6>;
+	.reg .b64 	%bpda0_a<3>;
+	mov.u32 	%bpda0_r0, %r1;
+	setp.lt.u32 	%bpda0_p0, %bpda0_r0, 1;
+	mov.u32 	%bpda0_r1, %tid.z;
+	mov.u32 	%bpda0_r2, %ntid.y;
+	mov.u32 	%bpda0_r3, %tid.y;
+	mad.lo.u32 	%bpda0_r1, %bpda0_r1, %bpda0_r2, %bpda0_r3;
+	mov.u32 	%bpda0_r3, %ntid.x;
+	mov.u32 	%bpda0_r4, %tid.x;
+	mad.lo.u32 	%bpda0_r1, %bpda0_r1, %bpda0_r3, %bpda0_r4;
+	mul.lo.u32 	%bpda0_r2, %bpda0_r3, %bpda0_r2;
+	mov.u32 	%bpda0_r3, %ntid.z;
+	mul.lo.u32 	%bpda0_r2, %bpda0_r2, %bpda0_r3;
+	mov.u32 	%bpda0_r3, %ctaid.z;
+	mov.u32 	%bpda0_r4, %nctaid.y;
+	mov.u32 	%bpda0_r5, %ctaid.y;
+	mad.lo.u32 	%bpda0_r3, %bpda0_r3, %bpda0_r4, %bpda0_r5;
+	mov.u32 	%bpda0_r4, %nctaid.x;
+	mul.wide.u32 	%bpda0_a0, %bpda0_r3, %bpda0_r4;
+	mov.u32 	%bpda0_r5, %ctaid.x;
+	cvt.u64.u32 	%bpda0_a1, %bpda0_r5;
+	add.u64 	%bpda0_a0, %bpda0_a0, %bpda0_a1;
+	cvt.u64.u32 	%bpda0_a1, %bpda0_r2;
+	cvt.u64.u32 	%bpda0_a2, %bpda0_r1;
+	mad.lo.u64 	%bpda0_a0, %bpda0_a0, %bpda0_a1, %bpda0_a2;
+	setp.lt.and.u64 	%bpda0_p1, %bpda0_a0, 524288, %bpda0_p0;
+	cvt.u64.u32 	%bpda0_a1, %bpda0_r0;
+	mul.lo.u64 	%bpda0_a1, %bpda0_a1, 524288;
+	add.u64 	%bpda0_a1, %bpda0_a1, %bpda0_a0;
+	mul.lo.u64 	%bpda0_a1, %bpda0_a1, 8;
+	add.u64 	%bpda0_a1, %bpda0_a1, 6962749440;
+	selp.b64 	%rd9, %bpda0_a1, 0, %bpda0_p1;
+} // bpftime device-array lookup
+	setp.eq.s64 	%p1, %rd9, 0;
+	@%p1 bra 	$L__BB0_2;
+	ld.u32 	%rd10, [%rd9];

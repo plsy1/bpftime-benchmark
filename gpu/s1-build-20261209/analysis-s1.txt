@@ -1,0 +1,133 @@
+== builds: S2 agent 011ee02a server 52e2a7d6; S1 agent 9476c935 server d342d2b7
+
+== fsel (ms per run, FAISS region timer; lower is better)
+  s1f-p1-20261209-201843
+    fsel:e2#1    984.206787  VALID
+    fsel:e2#3    983.887939  VALID
+    fsel:ea2#4   983.871094  VALID
+    fsel:m2#2    1019.944824  VALID
+    fsel:e1#5    986.361816  VALID
+    fsel:m1#1    984.323975  VALID
+    fsel:e1#1    983.872070  VALID
+    fsel:e1#3    984.040771  VALID
+    fsel:e2#4    984.492920  VALID
+    fsel:e2#5    983.798828  VALID
+    fsel:m2#5    1018.047852  VALID
+    fsel:m2#4    1018.318848  VALID
+    fsel:m1#2    984.616943  VALID
+    fsel:m2#3    1021.427979  VALID
+    fsel:ea2#3   984.142090  VALID
+    fsel:ea2#2   983.959961  VALID
+    fsel:m1#4    984.568115  VALID
+    fsel:m1#3    986.421875  VALID
+    fsel:m1#5    985.970947  VALID
+    fsel:ea2#1   986.077148  VALID
+    fsel:e1#4    983.270996  VALID
+    fsel:e2#2    985.643066  VALID
+    fsel:ea2#5   985.270996  VALID
+    fsel:e1#2    986.101074  VALID
+    fsel:m2#1    1017.947998  VALID
+  s1f-p2-20261209-210042
+    fsel:ea2#2   983.489014  VALID
+    fsel:m2#4    1020.405029  VALID
+    fsel:ea2#4   984.184082  VALID
+    fsel:e2#5    983.637207  VALID
+    fsel:m1#5    984.577148  VALID
+    fsel:e2#1    985.244141  VALID
+    fsel:m1#2    984.337158  VALID
+    fsel:m1#4    984.470947  VALID
+    fsel:e1#3    984.046143  VALID
+    fsel:e2#2    984.975830  VALID
+    fsel:m1#1    984.593994  VALID
+    fsel:e1#4    984.024170  VALID
+    fsel:ea2#3   984.103027  VALID
+    fsel:m1#3    984.132080  VALID
+    fsel:e1#5    983.526855  VALID
+    fsel:e2#3    983.479980  VALID
+    fsel:m2#1    1018.559082  VALID
+    fsel:ea2#1   985.004150  VALID
+    fsel:e1#2    984.142090  VALID
+    fsel:ea2#5   984.236084  VALID
+    fsel:e1#1    984.357178  VALID
+    fsel:e2#4    984.062012  VALID
+    fsel:m2#3    1018.562988  VALID
+    fsel:m2#2    1018.334961  VALID
+    fsel:m2#5    1018.435059  VALID
+  medians, pass 1 | pass 2 | shift
+    e2      984.207 |    984.062 | 0.145
+    ea2     984.142 |    984.184 | 0.042
+    m2     1018.319 |   1018.559 | 0.240
+    e1      984.041 |    984.046 | 0.005
+    m1      984.617 |    984.471 | 0.146
+  cost on S2   m2 - e2           +34.112 / +34.497  (resolution 0.240 / 0.240) BEYOND (+)
+  cost on S1   m1 - e1           +0.576 / +0.425  (resolution 0.146 / 0.146) BEYOND (+)
+  empty        e1 - e2           -0.166 / -0.016  (resolution 0.145 / 0.145) within
+  S1 against S2, 1532  m1 - m2   -33.702 / -34.088  (resolution 0.240 / 0.240) BEYOND (-)
+  A/A          ea2 - e2          -0.065 / +0.122  (resolution 0.145 / 0.145) within
+  statements:
+   1. empty unchanged: yes
+   2. S1 gains: yes
+   3. P14 removed (m1 - e1 within): no
+   4. regression (m1 worse than m2 beyond): none
+  plan bound: about all of P14 (3.4-3.6% in K10)
+  pass 1: cost on S2 3.47%, on S1 0.06% of e
+  pass 2: cost on S2 3.51%, on S1 0.04% of e
+  (two-level check after the runs: see the per-run list; levels are reported in the README)
+
+== tg / pp (tokens/s, llama-bench samples; drop % of the first against the second)
+  s1l-p1-20261209-205323
+    tg:e2    66.25 66.65 66.63 66.63 66.61  VALID
+    pp:e2    2451.92 2501.47 2502.18 2503.03 2502.81  VALID
+    tg:m1    55.23 55.43 55.42 55.41 55.43  VALID
+    pp:m2    2201.49 2252.91 2254.96 2256.43 2256.57  VALID
+    pp:ea2   2434.15 2499.31 2501.30 2501.25 2502.39  VALID
+    tg:m2    50.25 50.38 50.40 50.39 50.39  VALID
+    tg:e1    65.94 66.13 66.30 66.30 66.30  VALID
+    pp:m1    2416.98 2481.80 2483.20 2483.74 2480.05  VALID
+    tg:ea2   66.04 66.18 66.18 66.16 66.33  VALID
+    pp:e1    2452.48 2501.76 2502.85 2503.19 2503.51  VALID
+  s1l-p2-20261209-213523
+    tg:e1    66.31 66.63 66.63 66.63 66.60  VALID
+    tg:m2    50.05 50.26 50.24 50.27 50.29  VALID
+    pp:m1    2435.56 2481.65 2482.55 2483.22 2481.21  VALID
+    pp:e2    2450.63 2497.96 2498.25 2499.44 2500.41  VALID
+    tg:e2    66.37 66.62 66.59 66.58 66.59  VALID
+    pp:ea2   2431.46 2495.57 2498.53 2499.44 2499.06  VALID
+    tg:m1    55.31 55.48 55.47 55.48 55.47  VALID
+    tg:ea2   66.18 66.49 66.48 66.47 66.50  VALID
+    pp:e1    2433.83 2495.88 2498.04 2516.50 2516.77  VALID
+    pp:m2    2197.74 2252.08 2253.09 2253.57 2253.16  VALID
+
+  tg medians [samples 3-5 spread %], pass 1 | pass 2
+    e2   66.63 [0.04%]  |  66.59 [0.03%]
+    ea2  66.18 [0.26%]  |  66.48 [0.04%]
+    m2   50.39 [0.02%]  |  50.26 [0.09%]
+    e1   66.30 [0.01%]  |  66.63 [0.04%]
+    m1   55.42 [0.04%]  |  55.47 [0.02%]
+  cost on S2   m2 - e2           +24.378 / +24.529  (resolution 0.668 / 0.257) BEYOND (+)
+  cost on S1   m1 - e1           +16.400 / +16.742  (resolution 0.668 / 0.499) BEYOND (+)
+  empty        e1 - e2           +0.496 / -0.058  (resolution 0.668 / 0.499) within
+  S1 against S2, 1532  m1 - m2   -10.000 / -10.382  (resolution 0.668 / 0.257) BEYOND (-)
+  A/A          ea2 - e2          +0.668 / +0.167  (resolution 0.668 / 0.447) within
+  statements:
+   1. empty unchanged: yes
+   2. S1 gains: yes
+   4. regression (m1 worse than m2 beyond): none
+  plan bound: about 8-9 points of 24.8% (dispatch, index and bounds, call; rec-cost 5b)
+
+  pp medians [samples 3-5 spread %], pass 1 | pass 2
+    e2   2502.18 [0.03%]  |  2498.25 [0.09%]
+    ea2  2501.25 [0.05%]  |  2498.53 [0.04%]
+    m2   2254.96 [0.07%]  |  2253.09 [0.02%]
+    e1   2502.85 [0.03%]  |  2498.04 [0.75%]
+    m1   2481.80 [0.15%]  |  2481.65 [0.08%]
+  cost on S2   m2 - e2           +9.880 / +9.813  (resolution 0.157 / 0.157) BEYOND (+)
+  cost on S1   m1 - e1           +0.841 / +0.656  (resolution 0.192 / 0.750) within
+  empty        e1 - e2           -0.027 / +0.008  (resolution 0.192 / 0.750) within
+  S1 against S2, 1532  m1 - m2   -10.060 / -10.144  (resolution 0.157 / 0.157) BEYOND (-)
+  A/A          ea2 - e2          +0.037 / -0.011  (resolution 0.157 / 0.157) within
+  statements:
+   1. empty unchanged: yes
+   2. S1 gains: yes
+   4. regression (m1 worse than m2 beyond): none
+  plan bound: about 9 of 9.7-9.9% (the warp-adjacent index; rec-cost 5b)
