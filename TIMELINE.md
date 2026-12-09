@@ -822,6 +822,12 @@ and fp16 convolution.
   tools' default 262,144-entry map a delivery fell from 7.1 ms to 0.5 ms and llama.cpp tg ran
   409-534 us per token faster (52-68 ms per tg128 run); a 64-entry map is unchanged within
   resolution. A test control that reads the count after the directory misses a key, as predicted.
+- GPU map model, 12-10: plan step S9 (weak loads) closed by argument, not built (results
+  `gpu/s9-weak-loads-20261210`). Under the PTX memory model a plain load racing the maps' strong
+  writes has no single-copy atomicity, so it may read a torn word: a device hash map header could
+  read as another key's live slot, a record stream word as a count that never existed. The
+  measured speed-up (K5) would need an argument from the Orin's hardware instead, which is the
+  user's call.
 - Open: Gum's per-function usage counter under many threads; the agent's own load time (about
   9 ms); the CUDA late path (`bpftime attach` to a running GPU process; 5–9 µs per launch slower
   than official's); fixes not yet offered upstream.
