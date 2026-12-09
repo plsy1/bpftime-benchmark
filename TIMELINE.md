@@ -766,6 +766,18 @@ and fp16 convolution.
   built the kernel's own code is compiled differently (registers, order). Which piece carries it
   is not separated yet. ptxas does not inline helper 1 (a subroutine called once; K9's wording
   corrected).
+- GPU map model, 12-09: check K11 (`gpu/opt-checks4-20261209`, rules first) found what in the
+  dispatch part costs 1532 on FAISS k-selection: the number of blocks an SM can hold. As built
+  the probe raises `l2SelectMinK` from 48 to 49 registers, so an SM holds 9 blocks instead of 10,
+  and the kernel's long launches take about one ninth more (+12.7% measured in nsys, 11.1-14.3%
+  predicted). Four PTX rungs timed in two passes: without the host-call path (still 9 blocks) the
+  cost stays; without the `vprintf` sites, or without both (10 blocks), it goes; the as-built
+  probe capped at 48 registers (compiled to 33, 12 blocks, all its code kept) runs below the
+  hand-written helper. The host-call path and the dispatch chain are ruled out; the `vprintf`
+  sites are not the main carrier (a part up to the capped rung's shortfall against its
+  prediction, about 9 ms of 40, is not excluded). Nsight Compute could not be used (the load hook is bypassed under it); nsys and the
+  driver's occupancy calculator replaced it. K10's "0.5 ms of a 1.7 ms launch" averaged unlike
+  launches (34 of about 9.2 ms, 34 of about 0.45 ms) and is replaced.
 - Open: Gum's per-function usage counter under many threads; the agent's own load time (about
   9 ms); the CUDA late path (`bpftime attach` to a running GPU process; 5–9 µs per launch slower
   than official's); fixes not yet offered upstream.
