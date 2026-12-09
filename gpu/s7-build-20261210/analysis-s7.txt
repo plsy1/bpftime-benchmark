@@ -1,0 +1,48 @@
+== builds: S5 variant agent 91032b59 server ec546a27; S7 agent 491220e4 server ed74953b
+
+== tg (us per token, 1e6 / median of samples 3-5; lower is better)
+  s7-p1-20261210-044735
+    tg:b7#1  62.30 62.80 62.76 62.75 62.78  VALID  [262144 entries: 1519 deliveries, 497.3 us each, longest 24514 us, skipped 1518]
+    tg:e5#1  66.44 66.68 66.69 66.67 66.69  VALID
+    tg:ea5#1 66.03 66.19 65.99 66.16 66.17  VALID
+    tg:e7#1  66.02 66.21 66.22 66.18 66.54  VALID
+    tg:b5#1  60.55 60.74 60.72 60.73 60.78  VALID  [262144 entries: 1153 deliveries, 7095.3 us each, longest 13851 us, skipped None]
+    tg:s5#1  62.70 62.81 62.82 62.82 62.84  VALID  [64 entries: 1531 deliveries, 233.4 us each, longest 16962 us, skipped None]
+    tg:s7#1  62.75 62.88 62.87 62.86 62.89  VALID  [64 entries: 1522 deliveries, 498.5 us each, longest 29257 us, skipped 1521]
+  s7-p2-20261210-045425
+    tg:e7#1  65.78 66.25 66.21 66.25 66.26  VALID
+    tg:b7#1  62.34 62.44 62.44 62.42 62.41  VALID  [262144 entries: 1699 deliveries, 491.6 us each, longest 23618 us, skipped 1698]
+    tg:ea5#1 66.04 66.23 66.22 66.23 66.23  VALID
+    tg:b5#1  60.67 60.86 60.86 60.86 60.88  VALID  [262144 entries: 1154 deliveries, 7091.6 us each, longest 13836 us, skipped None]
+    tg:e5#1  66.12 66.22 66.26 66.28 66.27  VALID
+    tg:s5#1  62.71 62.84 62.85 62.84 62.84  VALID  [64 entries: 1518 deliveries, 252.5 us each, longest 17049 us, skipped None]
+    tg:s7#1  62.71 62.81 62.84 62.82 62.80  VALID  [64 entries: 1523 deliveries, 471.2 us each, longest 1686 us, skipped 1522]
+  per token, pass 1 | pass 2 | shift   [samples 3-5 spread]
+    e5    14995.359 |  15089.739 | 94.380   [5.49 | 3.64]
+    ea5   15114.096 |  15098.715 | 15.381   [42.03 | 2.67]
+    e7    15100.152 |  15093.314 | 6.837   [80.84 | 10.10]
+    b5    16466.652 |  16430.398 | 36.254   [17.69 | 4.83]
+    b7    15932.954 |  16021.636 | 88.681   [7.03 | 7.73]
+    s5    15918.067 |  15913.228 | 4.838   [4.79 | 3.65]
+    s7    15904.927 |  15917.686 | 12.760   [6.45 | 8.64]
+  large map on S5   b5 - e5      +1471.293 / +1340.659  (resolution 118.737 / 94.380) BEYOND (+)
+  large map on S7   b7 - e7      +832.802 / +928.321  (resolution 118.737 / 94.380) BEYOND (+)
+  small map on S5   s5 - e5      +922.708 / +823.490  (resolution 118.737 / 94.380) BEYOND (+)
+  small map on S7   s7 - e7      +804.775 / +824.372  (resolution 118.737 / 94.380) BEYOND (+)
+  empty        e7 - e5           +104.793 / +3.576  (resolution 118.737 / 94.380) within
+  large map S7 - S5  b7 - b5     -533.698 / -408.762  (resolution 118.737 / 94.380) BEYOND (-)
+  small map S7 - S5  s7 - s5     -13.140 / +4.458  (resolution 118.737 / 94.380) within
+  A/A          ea5 - e5          +118.737 / +8.977  (resolution 118.737 / 94.380) within
+  pass 1: large map gain 533.7 us per token (36.3% of its cost on S5, 1471.3); as a difference of costs 638.5; small map -13.1
+  pass 2: large map gain 408.8 us per token (30.5% of its cost on S5, 1340.7); as a difference of costs 412.3; small map +4.5
+  per delivery (us), pass 1 | pass 2:
+    b5  1153 deliveries, 7095.3 us each, skipped None | 1154 deliveries, 7091.6 us each, skipped None
+    b7  1519 deliveries, 497.3 us each, skipped 1518 | 1699 deliveries, 491.6 us each, skipped 1698
+    s5  1531 deliveries, 233.4 us each, skipped None | 1518 deliveries, 252.5 us each, skipped None
+    s7  1522 deliveries, 498.5 us each, skipped 1521 | 1523 deliveries, 471.2 us each, skipped 1522
+  statements:
+   1. empty unchanged (e7 - e5 within): yes
+   2. S7 gains on the large map (b7 below b5 beyond): yes
+   3. the small map (s7 - s5, reported): within
+   4. regression: none
+  bound: about 0.05-0.07 s per tg128 run on the large map; per delivery 7.2-7.8 ms toward 0.3-0.5 ms
