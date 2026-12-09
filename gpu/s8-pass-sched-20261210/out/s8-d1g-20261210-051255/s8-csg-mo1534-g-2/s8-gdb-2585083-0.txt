@@ -1,0 +1,322 @@
+[2026-12-10 05:13:34][info][2585116] Setting BPFTIME_SHM_MEMORY_MB to: 256
+[2026-12-10 05:13:34][info][2585116] Registered shared memory with CUDA: addr=0xffff8e9d0000 size=268435456
+[2026-12-10 05:13:34][info][2585116] Global shm constructed. shm_open_type 1 for bpftime_gpu_s8-d1g-20261210-051255-csg-mo1534-2-g-2
+[2026-12-10 05:13:34][info][2585116] Global shm initialized
+[2026-12-10 05:13:34][info][2585116] bpf_attach_ctx constructed
+[2026-12-10 05:13:34][info][2585116] Initializing CUDA shared memory
+[2026-12-10 05:13:34][info][2585116] CommSharedMem host 0xffff8eaccab8 mapped to device 0x1022c0ab8
+[2026-12-10 05:13:34][info][2585116] CUDA context created
+[2026-12-10 05:13:34][info][2585116] Register attach-impl defined helper bpf_get_func_arg, index 183
+[2026-12-10 05:13:34][info][2585116] Register attach-impl defined helper bpf_get_func_ret_id, index 184
+[2026-12-10 05:13:34][info][2585116] Register attach-impl defined helper bpf_get_retval, index 186
+[2026-12-10 05:13:34][info][2585116] Starting nv_attach_impl
+[2026-12-10 05:13:34][info][2585116] nv_attach_impl: patching fatbins as cudart loads them
+[2026-12-10 05:13:34][info][2585116] Parsing bundled libraries: /home/jetson/src/bpftime-proto-70f7/build-cuda/attach/nv_attach_impl/pass/ptxpass_kprobe_entry/libptxpass_kprobe_entry.so:/home/jetson/src/bpftime-proto-70f7/build-cuda/attach/nv_attach_impl/pass/ptxpass_kretprobe/libptxpass_kretprobe.so:/home/jetson/src/bpftime-proto-70f7/build-cuda/attach/nv_attach_impl/pass/ptxpass_kprobe_memcapture/libptxpass_kprobe_memcapture.so
+[2026-12-10 05:13:34][info][2585116] Found path: /home/jetson/src/bpftime-proto-70f7/build-cuda/attach/nv_attach_impl/pass/ptxpass_kprobe_entry/libptxpass_kprobe_entry.so, executing..
+[2026-12-10 05:13:34][info][2585116] Retrived config of /home/jetson/src/bpftime-proto-70f7/build-cuda/attach/nv_attach_impl/pass/ptxpass_kprobe_entry/libptxpass_kprobe_entry.so
+[2026-12-10 05:13:34][info][2585116] Found path: /home/jetson/src/bpftime-proto-70f7/build-cuda/attach/nv_attach_impl/pass/ptxpass_kretprobe/libptxpass_kretprobe.so, executing..
+[2026-12-10 05:13:34][info][2585116] Retrived config of /home/jetson/src/bpftime-proto-70f7/build-cuda/attach/nv_attach_impl/pass/ptxpass_kretprobe/libptxpass_kretprobe.so
+[2026-12-10 05:13:34][info][2585116] Found path: /home/jetson/src/bpftime-proto-70f7/build-cuda/attach/nv_attach_impl/pass/ptxpass_kprobe_memcapture/libptxpass_kprobe_memcapture.so, executing..
+[2026-12-10 05:13:34][info][2585116] Retrived config of /home/jetson/src/bpftime-proto-70f7/build-cuda/attach/nv_attach_impl/pass/ptxpass_kprobe_memcapture/libptxpass_kprobe_memcapture.so
+[2026-12-10 05:13:34][info][2585116] Initializing agent..
+[2026-12-10 05:13:34][info][2585116] GPU record stream: a counters-only block of 16896 bytes at 19f042000 (E 32768, S 8)
+[2026-12-10 05:13:34][info][2585116] bpftime: shm epoch_seq = 2
+[2026-12-10 05:13:34][info][2585116] Instantiating bpf link 16 and the corresponding program cuda__out_kx is cuda program
+[2026-12-10 05:13:34][info][2585116] Skipping nv attach handler 16 since we are not handling nv handles
+[2026-12-10 05:13:34][info][2585116] Instantiating bpf link 16 and the corresponding program cuda__out_kx is cuda program
+[2026-12-10 05:13:34][info][2585116] Handling link to CUDA program: 16, recording it..
+[2026-12-10 05:13:34][info][2585116] Loaded 12 instructions (original) for cuda ebpf program
+[2026-12-10 05:13:34][info][2585116] Copying map fd 4 to device, key size=4, value size=8, max ent=1, map_type = 1534, gpu_buffer = 19f042000
+[2026-12-10 05:13:34][info][2585116] Cached shared_mem_ptr at 1022c0ab8
+[2026-12-10 05:13:34][info][2585116] Recorded pass /home/jetson/src/bpftime-proto-70f7/build-cuda/attach/nv_attach_impl/pass/ptxpass_kretprobe/libptxpass_kretprobe.so for func _ZN7cutlass6KernelINS_4gemm6kernel4GemmINS1_11threadblock12MmaPipelinedINS1_9GemmShapeILi128ELi128ELi8EEENS_9transform11threadblock22PredicatedTileIteratorINS_11MatrixShapeILi128ELi8EEEfNS_6layout8RowMajorELi1ENS8_30PitchLinearStripminedThreadMapINS_16PitchLinearShapeILi8ELi128EEELi256ELi1EEELi1ELb0ENSD_9NoPermuteEEENS9_19RegularTileIteratorISC_fNSD_11ColumnMajorELi1ENS8_33TransposePitchLinearThreadMapSimtISI_EELi4EEENSA_INSB_ILi8ELi128EEEfSE_Li0ENSF_INSG_ILi128ELi8EEELi256ELi1EEELi1ELb0ESJ_EENSL_ISQ_fSE_Li0ESS_Li4EEEfSE_NS4_9MmaPolicyINS1_4warp7MmaSimtINS6_ILi32ELi64ELi8EEEfSM_fSE_fSE_NSW_13MmaSimtPolicyINSB_ILi4ELi8EEENSD_19RowMajorInterleavedILi2EEENS6_ILi4ELi4ELi1EEEEELi1ELNS_16ComplexTransformE0ELS15_0EbEENSB_ILi4ELi0EEENSB_ILi0ELi0EEELi1EEENS_21NumericArrayConverterIffLi4ELNS_15FloatRoundStyleE2ENS8_6thread14UnaryTransform8IdentityEEES1F_bEENS_8epilogue11threadblock8EpilogueIS7_S16_Li1ENS1I_22PredicatedTileIteratorINS1I_26OutputTileOptimalThreadMapINS1I_15OutputTileShapeILi128ELi1ELi4ELi4ELi1EEENS1M_ILi1ELi4ELi2ELi1ELi8EEELi256ELi1ELi32EEEfLb0ESJ_Lb0EEENS1H_4warp20FragmentIteratorSimtISY_NS1_6thread3MmaINS6_ILi8ELi8ELi1EEEfSM_fSE_fSE_NS_4arch13OpMultiplyAddEbEESE_S14_EENS1R_16TileIteratorSimtISY_S1Y_fSE_S14_EENS1I_18SharedLoadIteratorINS1P_18CompactedThreadMapEfLi4EEENS1H_6thread17LinearCombinationIfLi1EffLNS25_9ScaleType4KindE0ELS1B_2EfEENSB_ILi0ELi17EEELi1ELi1EEENS4_30GemmIdentityThreadblockSwizzleILi1EEELb0EEEEEvNT_6ParamsE
+[2026-12-10 05:13:34][info][2585116] nv_attach_impl: _ZN7cutlass6KernelINS_4gemm6kernel4GemmINS1_11threadblock12MmaPipelinedINS1_9GemmShapeILi128ELi128ELi8EEENS_9transform11threadblock22PredicatedTileIteratorINS_11MatrixShapeILi128ELi8EEEfNS_6layout8RowMajorELi1ENS8_30PitchLinearStripminedThreadMapINS_16PitchLinearShapeILi8ELi128EEELi256ELi1EEELi1ELb0ENSD_9NoPermuteEEENS9_19RegularTileIteratorISC_fNSD_11ColumnMajorELi1ENS8_33TransposePitchLinearThreadMapSimtISI_EELi4EEENSA_INSB_ILi8ELi128EEEfSE_Li0ENSF_INSG_ILi128ELi8EEELi256ELi1EEELi1ELb0ESJ_EENSL_ISQ_fSE_Li0ESS_Li4EEEfSE_NS4_9MmaPolicyINS1_4warp7MmaSimtINS6_ILi32ELi64ELi8EEEfSM_fSE_fSE_NSW_13MmaSimtPolicyINSB_ILi4ELi8EEENSD_19RowMajorInterleavedILi2EEENS6_ILi4ELi4ELi1EEEEELi1ELNS_16ComplexTransformE0ELS15_0EbEENSB_ILi4ELi0EEENSB_ILi0ELi0EEELi1EEENS_21NumericArrayConverterIffLi4ELNS_15FloatRoundStyleE2ENS8_6thread14UnaryTransform8IdentityEEES1F_bEENS_8epilogue11threadblock8EpilogueIS7_S16_Li1ENS1I_22PredicatedTileIteratorINS1I_26OutputTileOptimalThreadMapINS1I_15OutputTileShapeILi128ELi1ELi4ELi4ELi1EEENS1M_ILi1ELi4ELi2ELi1ELi8EEELi256ELi1ELi32EEEfLb0ESJ_Lb0EEENS1H_4warp20FragmentIteratorSimtISY_NS1_6thread3MmaINS6_ILi8ELi8ELi1EEEfSM_fSE_fSE_NS_4arch13OpMultiplyAddEbEESE_S14_EENS1R_16TileIteratorSimtISY_S1Y_fSE_S14_EENS1I_18SharedLoadIteratorINS1P_18CompactedThreadMapEfLi4EEENS1H_6thread17LinearCombinationIfLi1EffLNS25_9ScaleType4KindE0ELS1B_2EfEENSB_ILi0ELi17EEELi1ELi1EEENS4_30GemmIdentityThreadblockSwizzleILi1EEELb0EEEEEvNT_6ParamsE will be patched when cudart loads its module
+[2026-12-10 05:13:34][info][2585116] agent ipc: listening (abstract) for pid 2585116
+[2026-12-10 05:13:34][info][2585116] Attach successfully
+[2026-12-10 05:13:34][info][2585125] Setting BPFTIME_SHM_MEMORY_MB to: 256
+[2026-12-10 05:13:34][info][2585125] Registered shared memory with CUDA: addr=0xffff9b8a0000 size=268435456
+[2026-12-10 05:13:34][info][2585125] Global shm constructed. shm_open_type 1 for bpftime_gpu_s8-d1g-20261210-051255-csg-mo1534-2-g-2
+[2026-12-10 05:13:34][info][2585125] Global shm initialized
+[2026-12-10 05:13:34][info][2585125] bpf_attach_ctx constructed
+[2026-12-10 05:13:34][info][2585125] Initializing CUDA shared memory
+[2026-12-10 05:13:34][info][2585125] CommSharedMem host 0xffff9b99cab8 mapped to device 0x1022c0ab8
+[2026-12-10 05:13:34][info][2585125] CUDA context created
+[2026-12-10 05:13:34][info][2585125] Register attach-impl defined helper bpf_get_func_arg, index 183
+[2026-12-10 05:13:34][info][2585125] Register attach-impl defined helper bpf_get_func_ret_id, index 184
+[2026-12-10 05:13:34][info][2585125] Register attach-impl defined helper bpf_get_retval, index 186
+[2026-12-10 05:13:34][info][2585125] Starting nv_attach_impl
+[2026-12-10 05:13:34][info][2585125] nv_attach_impl: patching fatbins as cudart loads them
+[2026-12-10 05:13:34][info][2585125] Parsing bundled libraries: /home/jetson/src/bpftime-proto-70f7/build-cuda/attach/nv_attach_impl/pass/ptxpass_kprobe_entry/libptxpass_kprobe_entry.so:/home/jetson/src/bpftime-proto-70f7/build-cuda/attach/nv_attach_impl/pass/ptxpass_kretprobe/libptxpass_kretprobe.so:/home/jetson/src/bpftime-proto-70f7/build-cuda/attach/nv_attach_impl/pass/ptxpass_kprobe_memcapture/libptxpass_kprobe_memcapture.so
+[2026-12-10 05:13:34][info][2585125] Found path: /home/jetson/src/bpftime-proto-70f7/build-cuda/attach/nv_attach_impl/pass/ptxpass_kprobe_entry/libptxpass_kprobe_entry.so, executing..
+[2026-12-10 05:13:34][info][2585125] Retrived config of /home/jetson/src/bpftime-proto-70f7/build-cuda/attach/nv_attach_impl/pass/ptxpass_kprobe_entry/libptxpass_kprobe_entry.so
+[2026-12-10 05:13:34][info][2585125] Found path: /home/jetson/src/bpftime-proto-70f7/build-cuda/attach/nv_attach_impl/pass/ptxpass_kretprobe/libptxpass_kretprobe.so, executing..
+[2026-12-10 05:13:34][info][2585125] Retrived config of /home/jetson/src/bpftime-proto-70f7/build-cuda/attach/nv_attach_impl/pass/ptxpass_kretprobe/libptxpass_kretprobe.so
+[2026-12-10 05:13:34][info][2585125] Found path: /home/jetson/src/bpftime-proto-70f7/build-cuda/attach/nv_attach_impl/pass/ptxpass_kprobe_memcapture/libptxpass_kprobe_memcapture.so, executing..
+[2026-12-10 05:13:34][info][2585125] Retrived config of /home/jetson/src/bpftime-proto-70f7/build-cuda/attach/nv_attach_impl/pass/ptxpass_kprobe_memcapture/libptxpass_kprobe_memcapture.so
+[2026-12-10 05:13:34][info][2585125] Initializing agent..
+[2026-12-10 05:13:34][info][2585125] GPU record stream: a counters-only block of 16896 bytes at 19f042000 (E 32768, S 8)
+[2026-12-10 05:13:34][info][2585125] bpftime: shm epoch_seq = 2
+[2026-12-10 05:13:34][info][2585125] Instantiating bpf link 16 and the corresponding program cuda__out_kx is cuda program
+[2026-12-10 05:13:34][info][2585125] Skipping nv attach handler 16 since we are not handling nv handles
+[2026-12-10 05:13:34][info][2585125] Instantiating bpf link 16 and the corresponding program cuda__out_kx is cuda program
+[2026-12-10 05:13:34][info][2585125] Handling link to CUDA program: 16, recording it..
+[2026-12-10 05:13:34][info][2585125] Loaded 12 instructions (original) for cuda ebpf program
+[2026-12-10 05:13:34][info][2585125] Copying map fd 4 to device, key size=4, value size=8, max ent=1, map_type = 1534, gpu_buffer = 19f042000
+[2026-12-10 05:13:34][info][2585125] Cached shared_mem_ptr at 1022c0ab8
+[2026-12-10 05:13:34][info][2585125] Recorded pass /home/jetson/src/bpftime-proto-70f7/build-cuda/attach/nv_attach_impl/pass/ptxpass_kretprobe/libptxpass_kretprobe.so for func _ZN7cutlass6KernelINS_4gemm6kernel4GemmINS1_11threadblock12MmaPipelinedINS1_9GemmShapeILi128ELi128ELi8EEENS_9transform11threadblock22PredicatedTileIteratorINS_11MatrixShapeILi128ELi8EEEfNS_6layout8RowMajorELi1ENS8_30PitchLinearStripminedThreadMapINS_16PitchLinearShapeILi8ELi128EEELi256ELi1EEELi1ELb0ENSD_9NoPermuteEEENS9_19RegularTileIteratorISC_fNSD_11ColumnMajorELi1ENS8_33TransposePitchLinearThreadMapSimtISI_EELi4EEENSA_INSB_ILi8ELi128EEEfSE_Li0ENSF_INSG_ILi128ELi8EEELi256ELi1EEELi1ELb0ESJ_EENSL_ISQ_fSE_Li0ESS_Li4EEEfSE_NS4_9MmaPolicyINS1_4warp7MmaSimtINS6_ILi32ELi64ELi8EEEfSM_fSE_fSE_NSW_13MmaSimtPolicyINSB_ILi4ELi8EEENSD_19RowMajorInterleavedILi2EEENS6_ILi4ELi4ELi1EEEEELi1ELNS_16ComplexTransformE0ELS15_0EbEENSB_ILi4ELi0EEENSB_ILi0ELi0EEELi1EEENS_21NumericArrayConverterIffLi4ELNS_15FloatRoundStyleE2ENS8_6thread14UnaryTransform8IdentityEEES1F_bEENS_8epilogue11threadblock8EpilogueIS7_S16_Li1ENS1I_22PredicatedTileIteratorINS1I_26OutputTileOptimalThreadMapINS1I_15OutputTileShapeILi128ELi1ELi4ELi4ELi1EEENS1M_ILi1ELi4ELi2ELi1ELi8EEELi256ELi1ELi32EEEfLb0ESJ_Lb0EEENS1H_4warp20FragmentIteratorSimtISY_NS1_6thread3MmaINS6_ILi8ELi8ELi1EEEfSM_fSE_fSE_NS_4arch13OpMultiplyAddEbEESE_S14_EENS1R_16TileIteratorSimtISY_S1Y_fSE_S14_EENS1I_18SharedLoadIteratorINS1P_18CompactedThreadMapEfLi4EEENS1H_6thread17LinearCombinationIfLi1EffLNS25_9ScaleType4KindE0ELS1B_2EfEENSB_ILi0ELi17EEELi1ELi1EEENS4_30GemmIdentityThreadblockSwizzleILi1EEELb0EEEEEvNT_6ParamsE
+[2026-12-10 05:13:34][info][2585125] nv_attach_impl: _ZN7cutlass6KernelINS_4gemm6kernel4GemmINS1_11threadblock12MmaPipelinedINS1_9GemmShapeILi128ELi128ELi8EEENS_9transform11threadblock22PredicatedTileIteratorINS_11MatrixShapeILi128ELi8EEEfNS_6layout8RowMajorELi1ENS8_30PitchLinearStripminedThreadMapINS_16PitchLinearShapeILi8ELi128EEELi256ELi1EEELi1ELb0ENSD_9NoPermuteEEENS9_19RegularTileIteratorISC_fNSD_11ColumnMajorELi1ENS8_33TransposePitchLinearThreadMapSimtISI_EELi4EEENSA_INSB_ILi8ELi128EEEfSE_Li0ENSF_INSG_ILi128ELi8EEELi256ELi1EEELi1ELb0ESJ_EENSL_ISQ_fSE_Li0ESS_Li4EEEfSE_NS4_9MmaPolicyINS1_4warp7MmaSimtINS6_ILi32ELi64ELi8EEEfSM_fSE_fSE_NSW_13MmaSimtPolicyINSB_ILi4ELi8EEENSD_19RowMajorInterleavedILi2EEENS6_ILi4ELi4ELi1EEEEELi1ELNS_16ComplexTransformE0ELS15_0EbEENSB_ILi4ELi0EEENSB_ILi0ELi0EEELi1EEENS_21NumericArrayConverterIffLi4ELNS_15FloatRoundStyleE2ENS8_6thread14UnaryTransform8IdentityEEES1F_bEENS_8epilogue11threadblock8EpilogueIS7_S16_Li1ENS1I_22PredicatedTileIteratorINS1I_26OutputTileOptimalThreadMapINS1I_15OutputTileShapeILi128ELi1ELi4ELi4ELi1EEENS1M_ILi1ELi4ELi2ELi1ELi8EEELi256ELi1ELi32EEEfLb0ESJ_Lb0EEENS1H_4warp20FragmentIteratorSimtISY_NS1_6thread3MmaINS6_ILi8ELi8ELi1EEEfSM_fSE_fSE_NS_4arch13OpMultiplyAddEbEESE_S14_EENS1R_16TileIteratorSimtISY_S1Y_fSE_S14_EENS1I_18SharedLoadIteratorINS1P_18CompactedThreadMapEfLi4EEENS1H_6thread17LinearCombinationIfLi1EffLNS25_9ScaleType4KindE0ELS1B_2EfEENSB_ILi0ELi17EEELi1ELi1EEENS4_30GemmIdentityThreadblockSwizzleILi1EEELb0EEEEEvNT_6ParamsE will be patched when cudart loads its module
+[2026-12-10 05:13:34][info][2585125] agent ipc: listening (abstract) for pid 2585125
+[2026-12-10 05:13:34][info][2585125] Attach successfully
+[New LWP 2585150]
+[New LWP 2585149]
+[New LWP 2585148]
+[New LWP 2585147]
+[New LWP 2585146]
+[New LWP 2585145]
+[New LWP 2585091]
+[New LWP 2585090]
+[New LWP 2585089]
+[New LWP 2585088]
+[New LWP 2585087]
+[New LWP 2585086]
+[New LWP 2585085]
+[New LWP 2585084]
+[Thread debugging using libthread_db enabled]
+Using host libthread_db library "/lib/aarch64-linux-gnu/libthread_db.so.1".
+0x0000ffffb13f1d6c in __futex_abstimed_wait_common64 (private=128, cancel=true, abstime=0x0, op=265, expected=2585150, futex_word=0xffff6d7ab990) at ./nptl/futex-internal.c:57
+
+warning: 57	./nptl/futex-internal.c: No such file or directory
+  Id   Target Id                                             Frame 
+* 1    Thread 0xffffb70a98c0 (LWP 2585083) "mb_cutlass"      0x0000ffffb13f1d6c in __futex_abstimed_wait_common64 (private=128, cancel=true, abstime=0x0, op=265, expected=2585150, futex_word=0xffff6d7ab990) at ./nptl/futex-internal.c:57
+  2    Thread 0xffff6d7ab8c0 (LWP 2585150) "mb_cutlass"      0x0000ffffb13f1d6c in __futex_abstimed_wait_common64 (private=0, cancel=true, abstime=0x0, op=393, expected=0, futex_word=0xaaaacfb12000) at ./nptl/futex-internal.c:57
+  3    Thread 0xffff6dfbb8c0 (LWP 2585149) "mb_cutlass"      0x0000ffffb13f1d6c in __futex_abstimed_wait_common64 (private=0, cancel=true, abstime=0x0, op=393, expected=0, futex_word=0xaaaacfb12000) at ./nptl/futex-internal.c:57
+  4    Thread 0xffff6e7cb8c0 (LWP 2585148) "mb_cutlass"      0x0000ffffb13f1d6c in __futex_abstimed_wait_common64 (private=0, cancel=true, abstime=0x0, op=393, expected=0, futex_word=0xaaaacfb12000) at ./nptl/futex-internal.c:57
+  5    Thread 0xffff6efdb8c0 (LWP 2585147) "mb_cutlass"      0x0000ffffb13f1d6c in __futex_abstimed_wait_common64 (private=0, cancel=true, abstime=0x0, op=393, expected=0, futex_word=0xaaaacfb12000) at ./nptl/futex-internal.c:57
+  6    Thread 0xffff6f7eb8c0 (LWP 2585146) "mb_cutlass"      0x0000ffffb13f1d6c in __futex_abstimed_wait_common64 (private=0, cancel=true, abstime=0x0, op=393, expected=0, futex_word=0xaaaacfb12000) at ./nptl/futex-internal.c:57
+  7    Thread 0xffff6fffb8c0 (LWP 2585145) "mb_cutlass"      0x0000ffff761b4d78 in libnvptxcompiler_static_2c8cd793f5bc9f90bd673883a6e332a90e6abdae () from /home/jetson/src/bpftime-proto-70f7/build-cuda/attach/nv_attach_impl/ptx_compiler/libnv_attach_impl_ptx_compiler.so
+  8    Thread 0xffff758ab8c0 (LWP 2585091) "mb_cutlass"      0x0000ffffb145de94 in accept4 (fd=48, addr=..., addr_len=0x0, flags=524288) at ../sysdeps/unix/sysv/linux/accept4.c:31
+  9    Thread 0xffff8c94b8c0 (LWP 2585090) "mb_cutlass"      0x0000ffffb1451148 in __GI___libc_read (nbytes=16, buf=0xffff8c94afa8, fd=3) at ../sysdeps/unix/sysv/linux/read.c:26
+  10   Thread 0xffff8d15b8c0 (LWP 2585089) "bpftime-s8w"     0x0000ffffb1447a34 in __GI___wait4 (pid=2585107, stat_loc=0x0, options=0, usage=0x0) at ../sysdeps/unix/sysv/linux/wait4.c:30
+  11   Thread 0xffff8d96b8c0 (LWP 2585088) "bpftime-rec"     futex_wait (private=0, expected=2, futex_word=0xaaaad0a8faf0) at ../sysdeps/nptl/futex-internal.h:146
+  12   Thread 0xffff998eb8c0 (LWP 2585087) "bpftime-watch"   0x0000ffffb13f1d6c in __futex_abstimed_wait_common64 (private=0, cancel=true, abstime=0xffff998eadd8, op=137, expected=0, futex_word=0xffff84000d78) at ./nptl/futex-internal.c:57
+  13   Thread 0xffff9a0fb8c0 (LWP 2585086) "mb_cutlass"      0x0000ffffb1450adc in __GI___poll (fds=0xaaaad08cded0, nfds=2, timeout=<optimized out>) at ../sysdeps/unix/sysv/linux/poll.c:41
+  14   Thread 0xffff9a90b8c0 (LWP 2585085) "cuda-EvtHandlr"  0x0000ffffb1450adc in __GI___poll (fds=0xffff88000c20, nfds=10, timeout=<optimized out>) at ../sysdeps/unix/sysv/linux/poll.c:41
+  15   Thread 0xffff9b19b8c0 (LWP 2585084) "cuda00001800007" 0x0000ffffb1450adc in __GI___poll (fds=0xaaaacfb35da0, nfds=2, timeout=<optimized out>) at ../sysdeps/unix/sysv/linux/poll.c:41
+
+Thread 15 (Thread 0xffff9b19b8c0 (LWP 2585084) "cuda00001800007"):
+#0  0x0000ffffb1450adc in __GI___poll (fds=0xaaaacfb35da0, nfds=2, timeout=<optimized out>) at ../sysdeps/unix/sysv/linux/poll.c:41
+#1  0x0000ffffab873e80 in ?? () from /opt/nvidia/l4t-gpu-libs/nvgpu/libcuda.so.1
+#2  0x0000ffffab91f460 in ?? () from /opt/nvidia/l4t-gpu-libs/nvgpu/libcuda.so.1
+#3  0x0000ffffab865a54 in ?? () from /opt/nvidia/l4t-gpu-libs/nvgpu/libcuda.so.1
+#4  0x0000ffffb13f582c in start_thread (arg=0xffffb70aa000) at ./nptl/pthread_create.c:447
+#5  0x0000ffffb145ba0c in thread_start () at ../sysdeps/unix/sysv/linux/aarch64/clone3.S:76
+
+Thread 14 (Thread 0xffff9a90b8c0 (LWP 2585085) "cuda-EvtHandlr"):
+#0  0x0000ffffb1450adc in __GI___poll (fds=0xffff88000c20, nfds=10, timeout=<optimized out>) at ../sysdeps/unix/sysv/linux/poll.c:41
+#1  0x0000ffffab873e80 in ?? () from /opt/nvidia/l4t-gpu-libs/nvgpu/libcuda.so.1
+#2  0x0000ffffab91f460 in ?? () from /opt/nvidia/l4t-gpu-libs/nvgpu/libcuda.so.1
+#3  0x0000ffffab865a54 in ?? () from /opt/nvidia/l4t-gpu-libs/nvgpu/libcuda.so.1
+#4  0x0000ffffb13f582c in start_thread (arg=0xffffb70aa000) at ./nptl/pthread_create.c:447
+#5  0x0000ffffb145ba0c in thread_start () at ../sysdeps/unix/sysv/linux/aarch64/clone3.S:76
+
+Thread 13 (Thread 0xffff9a0fb8c0 (LWP 2585086) "mb_cutlass"):
+#0  0x0000ffffb1450adc in __GI___poll (fds=0xaaaad08cded0, nfds=2, timeout=<optimized out>) at ../sysdeps/unix/sysv/linux/poll.c:41
+#1  0x0000ffffab873e80 in ?? () from /opt/nvidia/l4t-gpu-libs/nvgpu/libcuda.so.1
+#2  0x0000ffffab91f460 in ?? () from /opt/nvidia/l4t-gpu-libs/nvgpu/libcuda.so.1
+#3  0x0000ffffab865a54 in ?? () from /opt/nvidia/l4t-gpu-libs/nvgpu/libcuda.so.1
+#4  0x0000ffffb13f582c in start_thread (arg=0xffffb70aa000) at ./nptl/pthread_create.c:447
+#5  0x0000ffffb145ba0c in thread_start () at ../sysdeps/unix/sysv/linux/aarch64/clone3.S:76
+
+Thread 12 (Thread 0xffff998eb8c0 (LWP 2585087) "bpftime-watch"):
+#0  0x0000ffffb13f1d6c in __futex_abstimed_wait_common64 (private=0, cancel=true, abstime=0xffff998eadd8, op=137, expected=0, futex_word=0xffff84000d78) at ./nptl/futex-internal.c:57
+#1  __futex_abstimed_wait_common (cancel=true, private=0, abstime=0xffff998eadd8, clockid=-2080371336, expected=0, futex_word=0xffff84000d78) at ./nptl/futex-internal.c:87
+#2  __GI___futex_abstimed_wait_cancelable64 (futex_word=futex_word@entry=0xffff84000d78, expected=expected@entry=0, clockid=clockid@entry=1, abstime=abstime@entry=0xffff998eadd8, private=private@entry=0) at ./nptl/futex-internal.c:139
+#3  0x0000ffffb13f5010 in __pthread_cond_wait_common (abstime=0xffff998eadd8, clockid=1, mutex=0xffff84000d20, cond=0xffff84000d50) at ./nptl/pthread_cond_wait.c:503
+#4  ___pthread_cond_clockwait64 (abstime=0xffff998eadd8, clockid=1, mutex=0xffff84000d20, cond=0xffff84000d50) at ./nptl/pthread_cond_wait.c:691
+#5  ___pthread_cond_clockwait64 (cond=0xffff84000d50, mutex=0xffff84000d20, clockid=1, abstime=0xffff998eadd8) at ./nptl/pthread_cond_wait.c:679
+#6  0x0000ffffb2070c14 in std::__condvar::wait_until (__abs_time=..., __clock=1, __m=..., this=0xffff84000d50) at /usr/include/c++/13/bits/std_mutex.h:137
+#7  std::condition_variable::__wait_until_impl<std::chrono::duration<long, std::ratio<1l, 1000000000l> > > (__lock=..., __atime=..., this=0xffff84000d50) at /usr/include/c++/13/condition_variable:203
+#8  std::condition_variable::wait_until<std::chrono::duration<long, std::ratio<1l, 1000000000l> > > (__atime=..., __lock=..., this=0xffff84000d50) at /usr/include/c++/13/condition_variable:113
+#9  std::condition_variable::wait_until<std::chrono::_V2::steady_clock, std::chrono::duration<long int, std::ratio<1, 1000000000> >, bpftime::attach::probed_launch_activity::wait_for_note(uint64_t, std::chrono::microseconds)::<lambda()> > (__p=..., __atime=..., __lock=..., this=0xffff84000d50) at /usr/include/c++/13/condition_variable:154
+#10 std::condition_variable::wait_for<long int, std::ratio<1, 1000000>, bpftime::attach::probed_launch_activity::wait_for_note(uint64_t, std::chrono::microseconds)::<lambda()> > (__p=..., __rtime=<synthetic pointer>std::chrono::duration = { <optimized out>us }, __lock=..., this=0xffff84000d50) at /usr/include/c++/13/condition_variable:177
+#11 bpftime::attach::probed_launch_activity::wait_for_note (this=0xffff84000cf0, seen=0, timeout=...) at /home/jetson/src/bpftime-proto-70f7/attach/nv_attach_impl/probed_launch_activity.cpp:79
+#12 0x0000ffffb213dcc0 in operator() (__closure=0xaaaacfb226a8) at /usr/include/c++/13/bits/chrono.h:573
+#13 0x0000ffffb1651ae0 in ?? () from /lib/aarch64-linux-gnu/libstdc++.so.6
+#14 0x0000ffffb13f582c [PAC] in start_thread (arg=0xffffb70aa000) at ./nptl/pthread_create.c:447
+#15 0x0000ffffb145ba0c in thread_start () at ../sysdeps/unix/sysv/linux/aarch64/clone3.S:76
+
+Thread 11 (Thread 0xffff8d96b8c0 (LWP 2585088) "bpftime-rec"):
+#0  futex_wait (private=0, expected=2, futex_word=0xaaaad0a8faf0) at ../sysdeps/nptl/futex-internal.h:146
+#1  __GI___lll_lock_wait (futex=futex@entry=0xaaaad0a8faf0, private=private@entry=0) at ./nptl/lowlevellock.c:49
+#2  0x0000ffffb13f8b44 in lll_mutex_lock_optimized (mutex=0xaaaad0a8faf0) at ./nptl/pthread_mutex_lock.c:48
+#3  ___pthread_mutex_lock (mutex=0xaaaad0a8faf0) at ./nptl/pthread_mutex_lock.c:93
+#4  0x0000ffffb2013ddc in __gthread_mutex_lock (__mutex=0xaaaad0a8faf0) at /usr/include/aarch64-linux-gnu/c++/13/bits/gthr-default.h:749
+#5  std::mutex::lock (this=0xaaaad0a8faf0) at /usr/include/c++/13/bits/std_mutex.h:113
+#6  std::lock_guard<std::mutex>::lock_guard (__m=..., this=<synthetic pointer>) at /usr/include/c++/13/bits/std_mutex.h:249
+#7  bpftime::attach::nv_attach_impl::runs_probed_code (this=this@entry=0xaaaad0a8f850, f=f@entry=0xaaaad0aafa40) at /home/jetson/src/bpftime-proto-70f7/attach/nv_attach_impl/nv_attach_impl.cpp:1753
+#8  0x0000ffffb2014084 in bpftime::attach::nv_attach_impl::note_launch_if_probed (this=this@entry=0xaaaad0a8f850, function=function@entry=0xaaaad0aafa40, stream=stream@entry=0xaaaad09bf670) at /home/jetson/src/bpftime-proto-70f7/attach/nv_attach_impl/nv_attach_impl.cpp:1773
+#9  0x0000ffffb2057a80 in cu_launch_kernel_common_inner (extra=0x0, kernel_params=0xffff8d96ab50, stream=0xaaaad09bf670, shared_mem_bytes=0, block_dim_z=1, block_dim_y=1, block_dim_x=96, grid_dim_z=1, grid_dim_y=1, grid_dim_x=1, func=0xaaaad0aafa40, original_fn_ptr=0xffffb1369830, impl=0xaaaad0a8f850) at /home/jetson/src/bpftime-proto-70f7/attach/nv_attach_impl/nv_attach_impl_frida_setup.cpp:634
+#10 cu_launch_kernel_common (extra=0x0, kernel_params=0xffff8d96ab50, stream=0xaaaad09bf670, shared_mem_bytes=0, block_dim_z=1, block_dim_y=1, block_dim_x=96, grid_dim_z=1, grid_dim_y=1, grid_dim_x=1, func=0xaaaad0aafa40, original_fn_ptr=0xffffb1369830, impl=0xaaaad0a8f850) at /home/jetson/src/bpftime-proto-70f7/attach/nv_attach_impl/nv_attach_impl_frida_setup.cpp:596
+#11 cuda_driver_function__cuLaunchKernel (func=0xaaaad0aafa40, gridDimX=1, gridDimY=1, gridDimZ=1, blockDimX=96, blockDimY=1, blockDimZ=1, sharedMemBytes=0, hStream=0xaaaad09bf670, kernelParams=0xffff8d96ab50, extra=0x0) at /home/jetson/src/bpftime-proto-70f7/attach/nv_attach_impl/nv_attach_impl_frida_setup.cpp:756
+#12 0x0000ffffb136980c in ?? ()
+#13 0x0000ffff70000cf0 in ?? ()
+Backtrace stopped: previous frame inner to this frame (corrupt stack?)
+
+Thread 10 (Thread 0xffff8d15b8c0 (LWP 2585089) "bpftime-s8w"):
+#0  0x0000ffffb1447a34 in __GI___wait4 (pid=2585107, stat_loc=0x0, options=0, usage=0x0) at ../sysdeps/unix/sysv/linux/wait4.c:30
+#1  0x0000ffffb216eb2c in bpftime::recstream_agent::(anonymous namespace)::s8_gdb (dir=dir@entry=0xfffff7e6aea7 "/home/jetson/src/bpftime-gpu-work/proto/s8/out/s8-d1g-20261210-051255/s8-csg-mo1534-g-2", n=n@entry=0) at /home/jetson/src/bpftime-proto-70f7/runtime/src/bpf_map/gpu/nv_gpu_record_stream_agent.cpp:176
+#2  0x0000ffffb216fc34 in bpftime::recstream_agent::(anonymous namespace)::s8_watch () at /home/jetson/src/bpftime-proto-70f7/runtime/src/bpf_map/gpu/nv_gpu_record_stream_agent.cpp:210
+#3  0x0000ffffb1651ae0 in ?? () from /lib/aarch64-linux-gnu/libstdc++.so.6
+#4  0x0000ffffb13f582c [PAC] in start_thread (arg=0xffffb70aa000) at ./nptl/pthread_create.c:447
+#5  0x0000ffffb145ba0c in thread_start () at ../sysdeps/unix/sysv/linux/aarch64/clone3.S:76
+
+Thread 9 (Thread 0xffff8c94b8c0 (LWP 2585090) "mb_cutlass"):
+#0  0x0000ffffb1451148 in __GI___libc_read (nbytes=16, buf=0xffff8c94afa8, fd=3) at ../sysdeps/unix/sysv/linux/read.c:26
+#1  __GI___libc_read (fd=3, buf=0xffff8c94afa8, nbytes=16) at ../sysdeps/unix/sysv/linux/read.c:24
+#2  0x0000ffffb1ff4288 in read (__nbytes=16, __buf=0xffff8c94afa8, __fd=<optimized out>) at /usr/include/aarch64-linux-gnu/bits/unistd.h:28
+#3  operator() (__closure=<optimized out>) at /home/jetson/src/bpftime-proto-70f7/runtime/agent/agent.cpp:562
+#4  std::__invoke_impl<void, ensure_detach_worker_started()::<lambda()> > (__f=...) at /usr/include/c++/13/bits/invoke.h:61
+#5  std::__invoke<ensure_detach_worker_started()::<lambda()> > (__fn=...) at /usr/include/c++/13/bits/invoke.h:96
+#6  std::thread::_Invoker<std::tuple<ensure_detach_worker_started()::<lambda()> > >::_M_invoke<0> (this=<optimized out>) at /usr/include/c++/13/bits/std_thread.h:292
+#7  std::thread::_Invoker<std::tuple<ensure_detach_worker_started()::<lambda()> > >::operator() (this=<optimized out>) at /usr/include/c++/13/bits/std_thread.h:299
+#8  std::thread::_State_impl<std::thread::_Invoker<std::tuple<ensure_detach_worker_started()::<lambda()> > > >::_M_run(void) (this=<optimized out>) at /usr/include/c++/13/bits/std_thread.h:244
+#9  0x0000ffffb1651ae0 in ?? () from /lib/aarch64-linux-gnu/libstdc++.so.6
+#10 0x0000ffffb13f582c [PAC] in start_thread (arg=0xffffb70aa000) at ./nptl/pthread_create.c:447
+#11 0x0000ffffb145ba0c in thread_start () at ../sysdeps/unix/sysv/linux/aarch64/clone3.S:76
+
+Thread 8 (Thread 0xffff758ab8c0 (LWP 2585091) "mb_cutlass"):
+#0  0x0000ffffb145de94 in accept4 (fd=48, addr=..., addr_len=0x0, flags=524288) at ../sysdeps/unix/sysv/linux/accept4.c:31
+#1  0x0000ffffb1ff58bc in operator() (__closure=<optimized out>) at /home/jetson/src/bpftime-proto-70f7/runtime/agent/agent.cpp:332
+#2  0x0000ffffb1651ae0 in ?? () from /lib/aarch64-linux-gnu/libstdc++.so.6
+#3  0x0000ffffb13f582c [PAC] in start_thread (arg=0xffffb70aa000) at ./nptl/pthread_create.c:447
+#4  0x0000ffffb145ba0c in thread_start () at ../sysdeps/unix/sysv/linux/aarch64/clone3.S:76
+
+Thread 7 (Thread 0xffff6fffb8c0 (LWP 2585145) "mb_cutlass"):
+#0  0x0000ffff761b4d78 in libnvptxcompiler_static_2c8cd793f5bc9f90bd673883a6e332a90e6abdae () from /home/jetson/src/bpftime-proto-70f7/build-cuda/attach/nv_attach_impl/ptx_compiler/libnv_attach_impl_ptx_compiler.so
+#1  0x0000ffff761ba75c in libnvptxcompiler_static_62cda86aa9f33ecd82a449aff081aa9a007fb336 () from /home/jetson/src/bpftime-proto-70f7/build-cuda/attach/nv_attach_impl/ptx_compiler/libnv_attach_impl_ptx_compiler.so
+#2  0x0000ffff761aabd8 in libnvptxcompiler_static_bac5ecdd7c601c04fb7f231832782e4c83e6e92b () from /home/jetson/src/bpftime-proto-70f7/build-cuda/attach/nv_attach_impl/ptx_compiler/libnv_attach_impl_ptx_compiler.so
+#3  0x0000ffff76289b7c in libnvptxcompiler_static_37fad94f386945d08c4f2902e4cb8d0866c2b0c8 () from /home/jetson/src/bpftime-proto-70f7/build-cuda/attach/nv_attach_impl/ptx_compiler/libnv_attach_impl_ptx_compiler.so
+#4  0x0000ffff7623a06c in libnvptxcompiler_static_ba2cb3f0c935255c9ddba35a039aadf080671623 () from /home/jetson/src/bpftime-proto-70f7/build-cuda/attach/nv_attach_impl/ptx_compiler/libnv_attach_impl_ptx_compiler.so
+#5  0x0000ffff761e5308 in libnvptxcompiler_static_fb8b691b26cec2e8dd456dbe24428943014816bc () from /home/jetson/src/bpftime-proto-70f7/build-cuda/attach/nv_attach_impl/ptx_compiler/libnv_attach_impl_ptx_compiler.so
+#6  0x0000ffff7624ac94 in libnvptxcompiler_static_de3d018761574a5722b3457597e64166085864a7 () from /home/jetson/src/bpftime-proto-70f7/build-cuda/attach/nv_attach_impl/ptx_compiler/libnv_attach_impl_ptx_compiler.so
+#7  0x0000ffff7624de7c in libnvptxcompiler_static_10d97869a92ae1171b368b8b13994d673e6bb182 () from /home/jetson/src/bpftime-proto-70f7/build-cuda/attach/nv_attach_impl/ptx_compiler/libnv_attach_impl_ptx_compiler.so
+#8  0x0000ffff7616c29c in __cuda_CallJitEntryPoint () from /home/jetson/src/bpftime-proto-70f7/build-cuda/attach/nv_attach_impl/ptx_compiler/libnv_attach_impl_ptx_compiler.so
+#9  0x0000ffff7615f594 in nvPTXCompilerCompile () from /home/jetson/src/bpftime-proto-70f7/build-cuda/attach/nv_attach_impl/ptx_compiler/libnv_attach_impl_ptx_compiler.so
+#10 0x0000ffff7615e488 in nv_attach_impl_compile (ptr=0xffff602c0c90, ptx=<optimized out>, args=0xffff6fffa890, arg_count=3) at /home/jetson/src/bpftime-proto-70f7/attach/nv_attach_impl/ptx_compiler/ptx_compiler.cpp:92
+#11 0x0000ffffb20610c0 in operator() (__closure=0xffff6fffad10) at /home/jetson/src/bpftime-proto-70f7/attach/nv_attach_impl/nv_attach_fatbin_record.cpp:207
+#12 0x0000ffffb2062634 in boost::asio::detail::binder0<bpftime::attach::fatbin_record::compile_ptxs(bpftime::attach::nv_attach_impl&, std::map<std::__cxx11::basic_string<char>, std::tuple<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, bool> >)::<lambda()> >::operator() (this=0xffff6fffad10) at /usr/include/boost/asio/detail/bind_handler.hpp:60
+#13 boost::asio::asio_handler_invoke<boost::asio::detail::binder0<bpftime::attach::fatbin_record::compile_ptxs(bpftime::attach::nv_attach_impl&, std::map<std::__cxx11::basic_string<char>, std::tuple<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, bool> >)::<lambda()> > > (function=...) at /usr/include/boost/asio/handler_invoke_hook.hpp:88
+#14 boost_asio_handler_invoke_helpers::invoke<boost::asio::detail::binder0<bpftime::attach::fatbin_record::compile_ptxs(bpftime::attach::nv_attach_impl&, std::map<std::__cxx11::basic_string<char>, std::tuple<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, bool> >)::<lambda()> >, bpftime::attach::fatbin_record::compile_ptxs(bpftime::attach::nv_attach_impl&, std::map<std::__cxx11::basic_string<char>, std::tuple<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, bool> >)::<lambda()> > (context=..., function=...) at /usr/include/boost/asio/detail/handler_invoke_helpers.hpp:54
+#15 boost::asio::detail::asio_handler_invoke<boost::asio::detail::binder0<bpftime::attach::fatbin_record::compile_ptxs(bpftime::attach::nv_attach_impl&, std::map<std::__cxx11::basic_string<char>, std::tuple<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, bool> >)::<lambda()> >, bpftime::attach::fatbin_record::compile_ptxs(bpftime::attach::nv_attach_impl&, std::map<std::__cxx11::basic_string<char>, std::tuple<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, bool> >)::<lambda()> > (this_handler=0xffff6fffad10, function=...) at /usr/include/boost/asio/detail/bind_handler.hpp:111
+#16 boost_asio_handler_invoke_helpers::invoke<boost::asio::detail::binder0<bpftime::attach::fatbin_record::compile_ptxs(bpftime::attach::nv_attach_impl&, std::map<std::__cxx11::basic_string<char>, std::tuple<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, bool> >)::<lambda()> >, boost::asio::detail::binder0<bpftime::attach::fatbin_record::compile_ptxs(bpftime::attach::nv_attach_impl&, std::map<std::__cxx11::basic_string<char>, std::tuple<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, bool> >)::<lambda()> > > (context=..., function=...) at /usr/include/boost/asio/detail/handler_invoke_helpers.hpp:54
+#17 boost::asio::detail::executor_op<boost::asio::detail::binder0<bpftime::attach::fatbin_record::compile_ptxs(bpftime::attach::nv_attach_impl&, std::map<std::__cxx11::basic_string<char>, std::tuple<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, bool> >)::<lambda()> >, std::allocator<void>, boost::asio::detail::scheduler_operation>::do_complete(void *, boost::asio::detail::scheduler_operation *, const boost::system::error_code &, std::size_t) (owner=0xaaaacfb11f60, base=0xaaaad0c0fe30) at /usr/include/boost/asio/detail/executor_op.hpp:71
+#18 0x0000ffffb2022508 in boost::asio::detail::scheduler_operation::complete (bytes_transferred=<optimized out>, ec=..., owner=0xaaaacfb11f60, this=<optimized out>) at /usr/include/boost/asio/detail/scheduler_operation.hpp:40
+#19 boost::asio::detail::scheduler::do_run_one (this=this@entry=0xaaaacfb11f60, lock=..., this_thread=..., ec=...) at /usr/include/boost/asio/detail/impl/scheduler.ipp:493
+#20 0x0000ffffb20033ac in boost::asio::detail::scheduler::run (this=0xaaaacfb11f60, ec=...) at /usr/include/boost/asio/detail/impl/scheduler.ipp:210
+#21 0x0000ffffb20240b4 in boost::asio::thread_pool::thread_function::operator() (this=<optimized out>) at /usr/include/boost/asio/impl/thread_pool.ipp:39
+#22 boost::asio::detail::posix_thread::func<boost::asio::thread_pool::thread_function>::run (this=<optimized out>) at /usr/include/boost/asio/detail/posix_thread.hpp:86
+#23 0x0000ffffb201e85c in boost::asio::detail::boost_asio_detail_posix_thread_function (arg=0xaaaad0b387c0) at /usr/include/boost/asio/detail/impl/posix_thread.ipp:74
+#24 0x0000ffffb13f582c in start_thread (arg=0xffffb70aa000) at ./nptl/pthread_create.c:447
+#25 0x0000ffffb145ba0c in thread_start () at ../sysdeps/unix/sysv/linux/aarch64/clone3.S:76
+
+Thread 6 (Thread 0xffff6f7eb8c0 (LWP 2585146) "mb_cutlass"):
+#0  0x0000ffffb13f1d6c in __futex_abstimed_wait_common64 (private=0, cancel=true, abstime=0x0, op=393, expected=0, futex_word=0xaaaacfb12000) at ./nptl/futex-internal.c:57
+#1  __futex_abstimed_wait_common (cancel=true, private=0, abstime=0x0, clockid=0, expected=0, futex_word=0xaaaacfb12000) at ./nptl/futex-internal.c:87
+#2  __GI___futex_abstimed_wait_cancelable64 (futex_word=futex_word@entry=0xaaaacfb12000, expected=expected@entry=0, clockid=clockid@entry=0, abstime=abstime@entry=0x0, private=private@entry=0) at ./nptl/futex-internal.c:139
+#3  0x0000ffffb13f49f0 in __pthread_cond_wait_common (abstime=0x0, clockid=0, mutex=0xaaaacfb11f98, cond=0xaaaacfb11fd8) at ./nptl/pthread_cond_wait.c:503
+#4  ___pthread_cond_wait (cond=0xaaaacfb11fd8, mutex=0xaaaacfb11f98) at ./nptl/pthread_cond_wait.c:627
+#5  0x0000ffffb2022428 in boost::asio::detail::posix_event::wait<boost::asio::detail::conditionally_enabled_mutex::scoped_lock> (lock=..., this=0xaaaacfb11fd8) at /usr/include/boost/asio/detail/conditionally_enabled_mutex.hpp:98
+#6  boost::asio::detail::conditionally_enabled_event::wait (lock=..., this=0xaaaacfb11fd0) at /usr/include/boost/asio/detail/conditionally_enabled_event.hpp:97
+#7  boost::asio::detail::scheduler::do_run_one (this=this@entry=0xaaaacfb11f60, lock=..., this_thread=..., ec=...) at /usr/include/boost/asio/detail/impl/scheduler.ipp:502
+#8  0x0000ffffb20033ac in boost::asio::detail::scheduler::run (this=0xaaaacfb11f60, ec=...) at /usr/include/boost/asio/detail/impl/scheduler.ipp:210
+#9  0x0000ffffb20240b4 in boost::asio::thread_pool::thread_function::operator() (this=<optimized out>) at /usr/include/boost/asio/impl/thread_pool.ipp:39
+#10 boost::asio::detail::posix_thread::func<boost::asio::thread_pool::thread_function>::run (this=<optimized out>) at /usr/include/boost/asio/detail/posix_thread.hpp:86
+#11 0x0000ffffb201e85c in boost::asio::detail::boost_asio_detail_posix_thread_function (arg=0xaaaad0b39400) at /usr/include/boost/asio/detail/impl/posix_thread.ipp:74
+#12 0x0000ffffb13f582c in start_thread (arg=0xffffb70aa000) at ./nptl/pthread_create.c:447
+#13 0x0000ffffb145ba0c in thread_start () at ../sysdeps/unix/sysv/linux/aarch64/clone3.S:76
+
+Thread 5 (Thread 0xffff6efdb8c0 (LWP 2585147) "mb_cutlass"):
+#0  0x0000ffffb13f1d6c in __futex_abstimed_wait_common64 (private=0, cancel=true, abstime=0x0, op=393, expected=0, futex_word=0xaaaacfb12000) at ./nptl/futex-internal.c:57
+#1  __futex_abstimed_wait_common (cancel=true, private=0, abstime=0x0, clockid=0, expected=0, futex_word=0xaaaacfb12000) at ./nptl/futex-internal.c:87
+#2  __GI___futex_abstimed_wait_cancelable64 (futex_word=futex_word@entry=0xaaaacfb12000, expected=expected@entry=0, clockid=clockid@entry=0, abstime=abstime@entry=0x0, private=private@entry=0) at ./nptl/futex-internal.c:139
+#3  0x0000ffffb13f49f0 in __pthread_cond_wait_common (abstime=0x0, clockid=0, mutex=0xaaaacfb11f98, cond=0xaaaacfb11fd8) at ./nptl/pthread_cond_wait.c:503
+#4  ___pthread_cond_wait (cond=0xaaaacfb11fd8, mutex=0xaaaacfb11f98) at ./nptl/pthread_cond_wait.c:627
+#5  0x0000ffffb2022428 in boost::asio::detail::posix_event::wait<boost::asio::detail::conditionally_enabled_mutex::scoped_lock> (lock=..., this=0xaaaacfb11fd8) at /usr/include/boost/asio/detail/conditionally_enabled_mutex.hpp:98
+#6  boost::asio::detail::conditionally_enabled_event::wait (lock=..., this=0xaaaacfb11fd0) at /usr/include/boost/asio/detail/conditionally_enabled_event.hpp:97
+#7  boost::asio::detail::scheduler::do_run_one (this=this@entry=0xaaaacfb11f60, lock=..., this_thread=..., ec=...) at /usr/include/boost/asio/detail/impl/scheduler.ipp:502
+#8  0x0000ffffb20033ac in boost::asio::detail::scheduler::run (this=0xaaaacfb11f60, ec=...) at /usr/include/boost/asio/detail/impl/scheduler.ipp:210
+#9  0x0000ffffb20240b4 in boost::asio::thread_pool::thread_function::operator() (this=<optimized out>) at /usr/include/boost/asio/impl/thread_pool.ipp:39
+#10 boost::asio::detail::posix_thread::func<boost::asio::thread_pool::thread_function>::run (this=<optimized out>) at /usr/include/boost/asio/detail/posix_thread.hpp:86
+#11 0x0000ffffb201e85c in boost::asio::detail::boost_asio_detail_posix_thread_function (arg=0xaaaad0b38970) at /usr/include/boost/asio/detail/impl/posix_thread.ipp:74
+#12 0x0000ffffb13f582c in start_thread (arg=0xffffb70aa000) at ./nptl/pthread_create.c:447
+#13 0x0000ffffb145ba0c in thread_start () at ../sysdeps/unix/sysv/linux/aarch64/clone3.S:76
+
+Thread 4 (Thread 0xffff6e7cb8c0 (LWP 2585148) "mb_cutlass"):
+#0  0x0000ffffb13f1d6c in __futex_abstimed_wait_common64 (private=0, cancel=true, abstime=0x0, op=393, expected=0, futex_word=0xaaaacfb12000) at ./nptl/futex-internal.c:57
+#1  __futex_abstimed_wait_common (cancel=true, private=0, abstime=0x0, clockid=0, expected=0, futex_word=0xaaaacfb12000) at ./nptl/futex-internal.c:87
+#2  __GI___futex_abstimed_wait_cancelable64 (futex_word=futex_word@entry=0xaaaacfb12000, expected=expected@entry=0, clockid=clockid@entry=0, abstime=abstime@entry=0x0, private=private@entry=0) at ./nptl/futex-internal.c:139
+#3  0x0000ffffb13f49f0 in __pthread_cond_wait_common (abstime=0x0, clockid=0, mutex=0xaaaacfb11f98, cond=0xaaaacfb11fd8) at ./nptl/pthread_cond_wait.c:503
+#4  ___pthread_cond_wait (cond=0xaaaacfb11fd8, mutex=0xaaaacfb11f98) at ./nptl/pthread_cond_wait.c:627
+#5  0x0000ffffb2022428 in boost::asio::detail::posix_event::wait<boost::asio::detail::conditionally_enabled_mutex::scoped_lock> (lock=..., this=0xaaaacfb11fd8) at /usr/include/boost/asio/detail/conditionally_enabled_mutex.hpp:98
+#6  boost::asio::detail::conditionally_enabled_event::wait (lock=..., this=0xaaaacfb11fd0) at /usr/include/boost/asio/detail/conditionally_enabled_event.hpp:97
+#7  boost::asio::detail::scheduler::do_run_one (this=this@entry=0xaaaacfb11f60, lock=..., this_thread=..., ec=...) at /usr/include/boost/asio/detail/impl/scheduler.ipp:502
+#8  0x0000ffffb20033ac in boost::asio::detail::scheduler::run (this=0xaaaacfb11f60, ec=...) at /usr/include/boost/asio/detail/impl/scheduler.ipp:210
+#9  0x0000ffffb20240b4 in boost::asio::thread_pool::thread_function::operator() (this=<optimized out>) at /usr/include/boost/asio/impl/thread_pool.ipp:39
+#10 boost::asio::detail::posix_thread::func<boost::asio::thread_pool::thread_function>::run (this=<optimized out>) at /usr/include/boost/asio/detail/posix_thread.hpp:86
+#11 0x0000ffffb201e85c in boost::asio::detail::boost_asio_detail_posix_thread_function (arg=0xaaaad0c10e60) at /usr/include/boost/asio/detail/impl/posix_thread.ipp:74
+#12 0x0000ffffb13f582c in start_thread (arg=0xffffb70aa000) at ./nptl/pthread_create.c:447
+#13 0x0000ffffb145ba0c in thread_start () at ../sysdeps/unix/sysv/linux/aarch64/clone3.S:76
+
+Thread 3 (Thread 0xffff6dfbb8c0 (LWP 2585149) "mb_cutlass"):
+#0  0x0000ffffb13f1d6c in __futex_abstimed_wait_common64 (private=0, cancel=true, abstime=0x0, op=393, expected=0, futex_word=0xaaaacfb12000) at ./nptl/futex-internal.c:57
+#1  __futex_abstimed_wait_common (cancel=true, private=0, abstime=0x0, clockid=0, expected=0, futex_word=0xaaaacfb12000) at ./nptl/futex-internal.c:87
+#2  __GI___futex_abstimed_wait_cancelable64 (futex_word=futex_word@entry=0xaaaacfb12000, expected=expected@entry=0, clockid=clockid@entry=0, abstime=abstime@entry=0x0, private=private@entry=0) at ./nptl/futex-internal.c:139
+#3  0x0000ffffb13f49f0 in __pthread_cond_wait_common (abstime=0x0, clockid=0, mutex=0xaaaacfb11f98, cond=0xaaaacfb11fd8) at ./nptl/pthread_cond_wait.c:503
+#4  ___pthread_cond_wait (cond=0xaaaacfb11fd8, mutex=0xaaaacfb11f98) at ./nptl/pthread_cond_wait.c:627
+#5  0x0000ffffb2022428 in boost::asio::detail::posix_event::wait<boost::asio::detail::conditionally_enabled_mutex::scoped_lock> (lock=..., this=0xaaaacfb11fd8) at /usr/include/boost/asio/detail/conditionally_enabled_mutex.hpp:98
+#6  boost::asio::detail::conditionally_enabled_event::wait (lock=..., this=0xaaaacfb11fd0) at /usr/include/boost/asio/detail/conditionally_enabled_event.hpp:97
+#7  boost::asio::detail::scheduler::do_run_one (this=this@entry=0xaaaacfb11f60, lock=..., this_thread=..., ec=...) at /usr/include/boost/asio/detail/impl/scheduler.ipp:502
+#8  0x0000ffffb20033ac in boost::asio::detail::scheduler::run (this=0xaaaacfb11f60, ec=...) at /usr/include/boost/asio/detail/impl/scheduler.ipp:210
+#9  0x0000ffffb20240b4 in boost::asio::thread_pool::thread_function::operator() (this=<optimized out>) at /usr/include/boost/asio/impl/thread_pool.ipp:39
+#10 boost::asio::detail::posix_thread::func<boost::asio::thread_pool::thread_function>::run (this=<optimized out>) at /usr/include/boost/asio/detail/posix_thread.hpp:86
+#11 0x0000ffffb201e85c in boost::asio::detail::boost_asio_detail_posix_thread_function (arg=0xaaaad0b38aa0) at /usr/include/boost/asio/detail/impl/posix_thread.ipp:74
+#12 0x0000ffffb13f582c in start_thread (arg=0xffffb70aa000) at ./nptl/pthread_create.c:447
+#13 0x0000ffffb145ba0c in thread_start () at ../sysdeps/unix/sysv/linux/aarch64/clone3.S:76
+
+Thread 2 (Thread 0xffff6d7ab8c0 (LWP 2585150) "mb_cutlass"):
+#0  0x0000ffffb13f1d6c in __futex_abstimed_wait_common64 (private=0, cancel=true, abstime=0x0, op=393, expected=0, futex_word=0xaaaacfb12000) at ./nptl/futex-internal.c:57
+#1  __futex_abstimed_wait_common (cancel=true, private=0, abstime=0x0, clockid=0, expected=0, futex_word=0xaaaacfb12000) at ./nptl/futex-internal.c:87
+#2  __GI___futex_abstimed_wait_cancelable64 (futex_word=futex_word@entry=0xaaaacfb12000, expected=expected@entry=0, clockid=clockid@entry=0, abstime=abstime@entry=0x0, private=private@entry=0) at ./nptl/futex-internal.c:139
+#3  0x0000ffffb13f49f0 in __pthread_cond_wait_common (abstime=0x0, clockid=0, mutex=0xaaaacfb11f98, cond=0xaaaacfb11fd8) at ./nptl/pthread_cond_wait.c:503
+#4  ___pthread_cond_wait (cond=0xaaaacfb11fd8, mutex=0xaaaacfb11f98) at ./nptl/pthread_cond_wait.c:627
+#5  0x0000ffffb2022428 in boost::asio::detail::posix_event::wait<boost::asio::detail::conditionally_enabled_mutex::scoped_lock> (lock=..., this=0xaaaacfb11fd8) at /usr/include/boost/asio/detail/conditionally_enabled_mutex.hpp:98
+#6  boost::asio::detail::conditionally_enabled_event::wait (lock=..., this=0xaaaacfb11fd0) at /usr/include/boost/asio/detail/conditionally_enabled_event.hpp:97
+#7  boost::asio::detail::scheduler::do_run_one (this=this@entry=0xaaaacfb11f60, lock=..., this_thread=..., ec=...) at /usr/include/boost/asio/detail/impl/scheduler.ipp:502
+#8  0x0000ffffb20033ac in boost::asio::detail::scheduler::run (this=0xaaaacfb11f60, ec=...) at /usr/include/boost/asio/detail/impl/scheduler.ipp:210
+#9  0x0000ffffb20240b4 in boost::asio::thread_pool::thread_function::operator() (this=<optimized out>) at /usr/include/boost/asio/impl/thread_pool.ipp:39
+#10 boost::asio::detail::posix_thread::func<boost::asio::thread_pool::thread_function>::run (this=<optimized out>) at /usr/include/boost/asio/detail/posix_thread.hpp:86
+#11 0x0000ffffb201e85c in boost::asio::detail::boost_asio_detail_posix_thread_function (arg=0xaaaad0b3b6b0) at /usr/include/boost/asio/detail/impl/posix_thread.ipp:74
+#12 0x0000ffffb13f582c in start_thread (arg=0xffffb70aa000) at ./nptl/pthread_create.c:447
+#13 0x0000ffffb145ba0c in thread_start () at ../sysdeps/unix/sysv/linux/aarch64/clone3.S:76
+
+Thread 1 (Thread 0xffffb70a98c0 (LWP 2585083) "mb_cutlass"):
+#0  0x0000ffffb13f1d6c in __futex_abstimed_wait_common64 (private=128, cancel=true, abstime=0x0, op=265, expected=2585150, futex_word=0xffff6d7ab990) at ./nptl/futex-internal.c:57
+#1  __futex_abstimed_wait_common (cancel=true, private=128, abstime=0x0, clockid=0, expected=2585150, futex_word=0xffff6d7ab990) at ./nptl/futex-internal.c:87
+#2  __GI___futex_abstimed_wait_cancelable64 (futex_word=futex_word@entry=0xffff6d7ab990, expected=2585150, clockid=clockid@entry=0, abstime=abstime@entry=0x0, private=private@entry=128) at ./nptl/futex-internal.c:139
+#3  0x0000ffffb13f7218 in __pthread_clockjoin_ex (threadid=281472518502592, thread_return=0x0, clockid=0, abstime=0x0, block=<optimized out>) at ./nptl/pthread_join_common.c:102
+#4  0x0000ffffb206328c in boost::asio::detail::posix_thread::join (this=0xaaaad0b39860) at /usr/include/boost/asio/detail/impl/posix_thread.ipp:42
+#5  boost::asio::detail::posix_thread::join (this=0xaaaad0b39860) at /usr/include/boost/asio/detail/impl/posix_thread.ipp:38
+#6  boost::asio::detail::thread_group::join (this=<optimized out>) at /usr/include/boost/asio/detail/thread_group.hpp:63
+#7  boost::asio::thread_pool::join (this=0xfffff7e67550) at /usr/include/boost/asio/impl/thread_pool.ipp:123
+#8  bpftime::attach::fatbin_record::compile_ptxs (this=this@entry=0xfffff7e67a20, impl=..., patched_ptx=std::map with 1 element = {...}) at /home/jetson/src/bpftime-proto-70f7/attach/nv_attach_impl/nv_attach_fatbin_record.cpp:253
+#9  0x0000ffffb201a570 in bpftime::attach::nv_attach_impl::patched_image_for_fatbin (this=this@entry=0xaaaad0a8f850, fatbin=<optimized out>) at /home/jetson/src/bpftime-proto-70f7/attach/nv_attach_impl/nv_attach_impl.cpp:2531
+#10 0x0000ffffb201abec in bpftime::attach::nv_attach_impl::load_library_with_probes (this=0xaaaad0a8f850, original_fn=original_fn@entry=0xffffb136a130, library=<optimized out>, library@entry=0xfffff7e68028, code=code@entry=0xaaaaab980050 <__fatDeviceText>, jit_options=<optimized out>, jit_options@entry=0xfffff7e68038, jit_option_values=<optimized out>, jit_option_values@entry=0xfffff7e68058, num_jit_options=<optimized out>, num_jit_options@entry=0, library_options=<optimized out>, library_options@entry=0xfffff7e68030, library_option_values=<optimized out>, library_option_values@entry=0xfffff7e68048, num_library_options=<optimized out>, num_library_options@entry=1) at /home/jetson/src/bpftime-proto-70f7/attach/nv_attach_impl/nv_attach_impl.cpp:2671
+#11 0x0000ffffb2052b04 in cuda_driver_function__cuLibraryLoadData (library=0xfffff7e68028, code=0xaaaaab980050 <__fatDeviceText>, jitOptions=0xfffff7e68038, jitOptionsValues=0xfffff7e68058, numJitOptions=0, libraryOptions=0xfffff7e68030, libraryOptionValues=0xfffff7e68048, numLibraryOptions=1) at /home/jetson/src/bpftime-proto-70f7/attach/nv_attach_impl/nv_attach_impl_frida_setup.cpp:1205
+#12 0x0000ffffb136a10c in ?? ()
+#13 0x0000000000000001 in ?? ()
+Backtrace stopped: previous frame identical to this frame (corrupt stack?)
+[Inferior 1 (process 2585083) detached]
+[2026-12-10 05:13:38][info][2585125] Detaching..
+[2026-12-10 05:13:38][warning][2585125] nv_attach_impl: the probe on _ZN7cutlass6KernelINS_4gemm6kernel4GemmINS1_11threadblock12MmaPipelinedINS1_9GemmShapeILi128ELi128ELi8EEENS_9transform11threadblock22PredicatedTileIteratorINS_11MatrixShapeILi128ELi8EEEfNS_6layout8RowMajorELi1ENS8_30PitchLinearStripminedThreadMapINS_16PitchLinearShapeILi8ELi128EEELi256ELi1EEELi1ELb0ENSD_9NoPermuteEEENS9_19RegularTileIteratorISC_fNSD_11ColumnMajorELi1ENS8_33TransposePitchLinearThreadMapSimtISI_EELi4EEENSA_INSB_ILi8ELi128EEEfSE_Li0ENSF_INSG_ILi128ELi8EEELi256ELi1EEELi1ELb0ESJ_EENSL_ISQ_fSE_Li0ESS_Li4EEEfSE_NS4_9MmaPolicyINS1_4warp7MmaSimtINS6_ILi32ELi64ELi8EEEfSM_fSE_fSE_NSW_13MmaSimtPolicyINSB_ILi4ELi8EEENSD_19RowMajorInterleavedILi2EEENS6_ILi4ELi4ELi1EEEEELi1ELNS_16ComplexTransformE0ELS15_0EbEENSB_ILi4ELi0EEENSB_ILi0ELi0EEELi1EEENS_21NumericArrayConverterIffLi4ELNS_15FloatRoundStyleE2ENS8_6thread14UnaryTransform8IdentityEEES1F_bEENS_8epilogue11threadblock8EpilogueIS7_S16_Li1ENS1I_22PredicatedTileIteratorINS1I_26OutputTileOptimalThreadMapINS1I_15OutputTileShapeILi128ELi1ELi4ELi4ELi1EEENS1M_ILi1ELi4ELi2ELi1ELi8EEELi256ELi1ELi32EEEfLb0ESJ_Lb0EEENS1H_4warp20FragmentIteratorSimtISY_NS1_6thread3MmaINS6_ILi8ELi8ELi1EEEfSM_fSE_fSE_NS_4arch13OpMultiplyAddEbEESE_S14_EENS1R_16TileIteratorSimtISY_S1Y_fSE_S14_EENS1I_18SharedLoadIteratorINS1P_18CompactedThreadMapEfLi4EEENS1H_6thread17LinearCombinationIfLi1EffLNS25_9ScaleType4KindE0ELS1B_2EfEENSB_ILi0ELi17EEELi1ELi1EEENS4_30GemmIdentityThreadblockSwizzleILi1EEELb0EEEEEvNT_6ParamsE never ran: no module with that kernel was loaded while it was attached
+[2026-12-10 05:13:38][info][2585125] nv_attach_impl: last entry detached; disabling CUDA launch replacement
+[2026-12-10 05:13:38][info][2585125] GPU record stream: 22 passes, 0 records enqueued (counters only)
+[2026-12-10 05:13:38][info][2585129] Exiting CUDA watcher thread

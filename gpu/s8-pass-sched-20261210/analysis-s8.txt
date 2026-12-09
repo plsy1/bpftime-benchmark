@@ -1,0 +1,49 @@
+== builds: S7 agent 491220e4 server ed74953b; S8 agent 98a51984 server 4d35a8e0
+
+== csg (ms; lower is better)
+  pass 1 m7   n 10/10  median   1049.230  records [32768]  DELIVERIES 6..6
+  pass 1 ma7  n 10/10  median   1050.525  records [32768]  DELIVERIES 6..6
+  pass 1 m8   n 10/10  median   1052.815  records 5653094..5895205 (10 values)  DELIVERIES 178..186
+  pass 2 m7   n 10/10  median   1052.355  records [32768]  DELIVERIES 6..6
+  pass 2 ma7  n 10/10  median   1052.690  records [32768]  DELIVERIES 6..6
+  pass 2 m8   n 10/10  median   1053.420  records 5637632..5888120 (10 values)  DELIVERIES 178..186
+  A/A ma7 - m7: +1.295 / +0.335
+  S8 - S7 m8 - m7: +3.585 / +1.065  (resolution 1.295 / 0.335) BEYOND (+, S8 slower)
+
+== hot (ms; lower is better)
+  pass 1 m7   n  5/ 5  median   1727.526  records [32768]  DELIVERIES 10..10
+  pass 1 ma7  n  5/ 5  median   1726.927  records [32768]  DELIVERIES 10..10
+  pass 1 m8   n  5/ 5  median   1728.163  records [32768]  DELIVERIES 16..16
+  pass 2 m7   n  5/ 5  median   1727.365  records [32768]  DELIVERIES 10..10
+  pass 2 ma7  n  5/ 5  median   1727.445  records [32768]  DELIVERIES 10..10
+  pass 2 m8   n  5/ 5  median   1727.549  records [32768]  DELIVERIES 16..16
+  A/A ma7 - m7: -0.599 / +0.080
+  S8 - S7 m8 - m7: +0.637 / +0.184  (resolution 0.599 / 0.080) BEYOND (+, S8 slower)
+
+== ludi (ms; lower is better)
+  pass 1 m7   n 10/10  median     59.391  records [32768]  DELIVERIES 6..6
+  pass 1 ma7  n 10/10  median     59.380  records [32768]  DELIVERIES 6..6
+  pass 1 m8   n 10/10  median     59.361  records [32768]  DELIVERIES 6..6
+  pass 2 m7   n 10/10  median     59.375  records [32768]  DELIVERIES 6..6
+  pass 2 ma7  n 10/10  median     59.325  records [32768]  DELIVERIES 6..6
+  pass 2 m8   n 10/10  median     59.428  records [32768]  DELIVERIES 6..6
+  A/A ma7 - m7: -0.012 / -0.050
+  S8 - S7 m8 - m7: -0.030 / +0.053  (resolution 0.012 / 0.050) within
+
+== tg (us/token; lower is better)
+  pass 1 m7   n  1/ 1  median  16553.660  records [62423040]  DELIVERIES 2115..2115
+  pass 1 ma7  n  1/ 1  median  16561.007  records [62455808]  DELIVERIES 2117..2117
+  pass 1 m8   n  1/ 1  median  16571.134  records [62193664]  DELIVERIES 2110..2110
+  pass 2 m7   n  1/ 1  median  16575.117  records [62423040]  DELIVERIES 2133..2133
+  pass 2 ma7  n  1/ 1  median  16591.425  records [62554112]  DELIVERIES 2120..2120
+  pass 2 m8   n  1/ 1  median  16533.216  records [62226432]  DELIVERIES 2110..2110
+  A/A ma7 - m7: +7.347 / +16.308
+  S8 - S7 m8 - m7: +17.474 / -41.901  (resolution 7.347 / 16.308) within
+  samples 3-5 spread m7 / m8: 3.92 / 4.67 | 10.86 / 3.80
+
+== statements
+ 1. csg delivers mid-run (S8 > 65,536 records and DELIVERIES > 12 in every valid process; S7 32,768): yes
+ 2. hot: records equal S7's (32,768 in every valid process): yes; region BEYOND (+, S8 slower)
+ 3. lud within; tg within (records and DELIVERIES above)
+ 4. regression: YES ['hot']: S8 stops
+    csg slower beyond resolution while delivering: the price of the deliveries (reported per buffer)

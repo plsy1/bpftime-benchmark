@@ -1,0 +1,351 @@
+diff --git a/attach/nv_attach_impl/nv_attach_impl_frida_setup.cpp b/attach/nv_attach_impl/nv_attach_impl_frida_setup.cpp
+index 04d572e8e..302251e5c 100644
+--- a/attach/nv_attach_impl/nv_attach_impl_frida_setup.cpp
++++ b/attach/nv_attach_impl/nv_attach_impl_frida_setup.cpp
+@@ -20,6 +20,12 @@
+ #include "probed_launch_activity.hpp"
+ #include "bpftime_ratelimited_log.hpp"
+ #include <stdexcept>
++// DIAGNOSIS ONLY (S8 D1)
++#include <chrono>
++#include <pthread.h>
++#include <sys/syscall.h>
++#include <time.h>
++#include <unistd.h>
+ using namespace bpftime;
+ using namespace attach;
+ 
+@@ -538,7 +544,17 @@ cuda_graph_maybe_get_kernel_name_from_cufunction(nv_attach_impl &impl,
+ 	if (!cu_func_get_name)
+ 		return std::nullopt;
+ 	const char *name = nullptr;
+-	if (auto err = cu_func_get_name(&name, function); err != CUDA_SUCCESS)
++	const auto diag_t0 = std::chrono::steady_clock::now(); // DIAGNOSIS ONLY (S8 D1)
++	auto err_name = cu_func_get_name(&name, function);
++	{
++		const auto d = std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now() - diag_t0).count();
++		if (d > 50000) {
++			char tn[32] = {};
++			pthread_getname_np(pthread_self(), tn, sizeof(tn));
++			SPDLOG_INFO("S8 diag: cuFuncGetName took {} us on thread {} ({})", d, tn, (long)syscall(SYS_gettid));
++		}
++	}
++	if (err_name != CUDA_SUCCESS)
+ 		return std::nullopt;
+ 	if (name == nullptr || name[0] == '\0')
+ 		return std::nullopt;
+@@ -562,12 +578,38 @@ cuda_graph_maybe_get_kernel_name_from_cukernel(CUkernel kernel)
+ 	return std::string(name);
+ }
+ 
++static CUresult cu_launch_kernel_common_inner(
++	nv_attach_impl *impl, void *original_fn_ptr, CUfunction func,
++	unsigned int grid_dim_x, unsigned int grid_dim_y, unsigned int grid_dim_z,
++	unsigned int block_dim_x, unsigned int block_dim_y,
++	unsigned int block_dim_z, unsigned int shared_mem_bytes, CUstream stream,
++	void **kernel_params, void **extra);
++// DIAGNOSIS ONLY (S8 D1): the replacement's time
+ static CUresult cu_launch_kernel_common(
+ 	nv_attach_impl *impl, void *original_fn_ptr, CUfunction func,
+ 	unsigned int grid_dim_x, unsigned int grid_dim_y, unsigned int grid_dim_z,
+ 	unsigned int block_dim_x, unsigned int block_dim_y,
+ 	unsigned int block_dim_z, unsigned int shared_mem_bytes, CUstream stream,
+ 	void **kernel_params, void **extra)
++{
++	const auto t0 = std::chrono::steady_clock::now();
++	auto r = cu_launch_kernel_common_inner(impl, original_fn_ptr, func, grid_dim_x, grid_dim_y, grid_dim_z, block_dim_x, block_dim_y, block_dim_z, shared_mem_bytes, stream, kernel_params, extra);
++	const auto d = std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now() - t0).count();
++	if (d > 50000) {
++		char tn[32] = {};
++		pthread_getname_np(pthread_self(), tn, sizeof(tn));
++		struct timespec ts;
++		clock_gettime(CLOCK_REALTIME, &ts);
++		SPDLOG_INFO("S8 diag: cuLaunchKernel replacement took {} us on thread {} ({}), returned at {}.{:06}", d, tn, (long)syscall(SYS_gettid), (long)ts.tv_sec, (long)(ts.tv_nsec / 1000));
++	}
++	return r;
++}
++static CUresult cu_launch_kernel_common_inner(
++	nv_attach_impl *impl, void *original_fn_ptr, CUfunction func,
++	unsigned int grid_dim_x, unsigned int grid_dim_y, unsigned int grid_dim_z,
++	unsigned int block_dim_x, unsigned int block_dim_y,
++	unsigned int block_dim_z, unsigned int shared_mem_bytes, CUstream stream,
++	void **kernel_params, void **extra)
+ {
+ 	auto original = reinterpret_cast<cu_launch_kernel_fn_t>(original_fn_ptr);
+ 	if (!original) {
+diff --git a/runtime/src/attach/bpf_attach_ctx_cuda.cpp b/runtime/src/attach/bpf_attach_ctx_cuda.cpp
+index ff5486a88..83f3e8fef 100644
+--- a/runtime/src/attach/bpf_attach_ctx_cuda.cpp
++++ b/runtime/src/attach/bpf_attach_ctx_cuda.cpp
+@@ -8,6 +8,7 @@
+ #include <sys/auxv.h>
+ #include <sys/prctl.h>
+ #include <time.h>
++#include <pthread.h> // DIAGNOSIS ONLY (S8 D1)
+ #include "bpf_map/array_map_binding.hpp"
+ #include "bpf_map/gpu/nv_gpu_model_maps.hpp"
+ #include "bpf_map/gpu/nv_gpu_device_hash_map.hpp"
+@@ -270,6 +271,7 @@ void bpf_attach_ctx::start_cuda_watcher_thread()
+ 		return;
+ 	auto flag = cuda_ctx->cuda_watcher_should_stop;
+ 	cuda_watcher_thread = std::thread([flag, this]() {
++		pthread_setname_np(pthread_self(), "bpftime-watch"); // DIAGNOSIS ONLY (S8 D1)
+ 		auto *ctx = cuda_ctx.get();
+ 		// The device's primary context (the agent retained it, cudart
+ 		// uses it): map lookups ask the driver for their values' device
+diff --git a/runtime/src/bpf_map/gpu/nv_gpu_model_maps.cpp b/runtime/src/bpf_map/gpu/nv_gpu_model_maps.cpp
+index b6c3cdd3f..e1d9b1ef9 100644
+--- a/runtime/src/bpf_map/gpu/nv_gpu_model_maps.cpp
++++ b/runtime/src/bpf_map/gpu/nv_gpu_model_maps.cpp
+@@ -22,6 +22,7 @@
+ #include <utility>
+ #include <vector>
+ #include <unistd.h>
++#include <pthread.h> // DIAGNOSIS ONLY (S8 D1)
+ #include <vector>
+ 
+ using namespace bpftime;
+@@ -1070,6 +1071,7 @@ struct context_scope {
+ 
+ void drain_loop()
+ {
++	pthread_setname_np(pthread_self(), "bpftime-dlv"); // DIAGNOSIS ONLY (S8 D1)
+ 	auto &s = state();
+ 	s.drain_running.store(true, std::memory_order_release);
+ 	{
+diff --git a/runtime/src/bpf_map/gpu/nv_gpu_record_stream_agent.cpp b/runtime/src/bpf_map/gpu/nv_gpu_record_stream_agent.cpp
+index 559448843..964ab3a13 100644
+--- a/runtime/src/bpf_map/gpu/nv_gpu_record_stream_agent.cpp
++++ b/runtime/src/bpf_map/gpu/nv_gpu_record_stream_agent.cpp
+@@ -12,6 +12,16 @@
+ #include <thread>
+ #include <unistd.h>
+ #include <vector>
++// DIAGNOSIS ONLY (S8 D1)
++#include <dirent.h>
++#include <string>
++#include <pthread.h>
++#include <spawn.h>
++#include <sys/prctl.h>
++#include <sys/syscall.h>
++#include <sys/wait.h>
++#include <time.h>
++extern char **environ;
+ 
+ using namespace bpftime_recstream;
+ 
+@@ -69,6 +79,8 @@ struct reg {
+ 	uint64_t rescan_gap_ns = 2 * MS, next_rescan_ns = 0;
+ 	bool failed = false;
+ 	uint64_t passes = 0, records = 0;
++	// DIAGNOSIS ONLY (S8 D2)
++	uint64_t s8_lw = 0, s8_lc = 0, s8_prev_end = 0;
+ };
+ 
+ struct state_t {
+@@ -104,6 +116,124 @@ std::atomic<bool> fail_next_query{ false };
+ std::atomic<bool> fail_next_header{ false };
+ std::atomic<uint64_t> launches{ 0 };
+ 
++// DIAGNOSIS ONLY (S8 D1): a watchdog of the pass's launch call. While a
++// call has been held for 300 ms, 600 ms (gdb) and 1500 ms (gdb), every
++// thread's name, state, wait channel and system call are written to
++// $BPFTIME_S8_DIR/s8-<pid>.txt; with BPFTIME_S8_GDB=1 gdb writes every
++// thread's stack to s8-gdb-<pid>-<n>.txt.
++std::atomic<uint64_t> s8_call_t0{ 0 }, s8_call_seq{ 0 }, s8_call_pass{ 0 };
++std::atomic<long> s8_drain_tid{ 0 }, s8_call_tid{ 0 };
++uint64_t s8_cpu_ns() // DIAGNOSIS ONLY (S8 D2)
++{
++	struct timespec ts;
++	clock_gettime(CLOCK_THREAD_CPUTIME_ID, &ts);
++	return (uint64_t)ts.tv_sec * 1000000000ull + (uint64_t)ts.tv_nsec;
++}
++std::string s8_read(const std::string &p)
++{
++	FILE *f = fopen(p.c_str(), "r");
++	if (!f)
++		return "?";
++	char b[512];
++	size_t n = fread(b, 1, sizeof(b) - 1, f);
++	fclose(f);
++	b[n] = 0;
++	std::string s(b);
++	while (!s.empty() && (s.back() == '\n' || s.back() == 0))
++		s.pop_back();
++	return s;
++}
++void s8_sample(FILE *o, const char *tag, uint64_t held_ms)
++{
++	struct timespec ts;
++	clock_gettime(CLOCK_REALTIME, &ts);
++	fprintf(o, "== %s pass %lu held %lu ms at %ld.%06ld drain tid %ld caller tid %ld\n", tag,
++		(unsigned long)s8_call_pass.load(), (unsigned long)held_ms,
++		(long)ts.tv_sec, (long)(ts.tv_nsec / 1000),
++		s8_drain_tid.load(), s8_call_tid.load());
++	DIR *d = opendir("/proc/self/task");
++	if (!d)
++		return;
++	while (auto *e = readdir(d)) {
++		if (e->d_name[0] == '.')
++			continue;
++		std::string t = std::string("/proc/self/task/") + e->d_name;
++		std::string st = s8_read(t + "/stat");
++		auto rp = st.rfind(')');
++		std::string state = rp != std::string::npos && rp + 2 < st.size() ?
++					    st.substr(rp + 2, 1) :
++					    "?";
++		fprintf(o, "  tid %s comm %s state %s wchan %s syscall %s\n",
++			e->d_name, s8_read(t + "/comm").c_str(), state.c_str(),
++			s8_read(t + "/wchan").c_str(),
++			s8_read(t + "/syscall").c_str());
++	}
++	closedir(d);
++	fflush(o);
++}
++void s8_gdb(const char *dir, int n)
++{
++	char cmd[1024];
++	snprintf(cmd, sizeof(cmd),
++		 "timeout -k 5 120 gdb -p %d -batch -nx -ex 'set pagination off' -ex 'info threads' -ex 'thread apply all bt' > %s/s8-gdb-%d-%d.txt 2>&1",
++		 (int)getpid(), dir, (int)getpid(), n);
++	char sh[] = "/bin/sh", c[] = "-c";
++	char *argv[] = { sh, c, cmd, nullptr };
++	// PATH only: no LD_PRELOAD (the agent) in sh, timeout or gdb (A1)
++	char envpath[] = "PATH=/usr/local/bin:/usr/bin:/bin";
++	char *envp[] = { envpath, nullptr };
++	pid_t pid;
++	if (posix_spawn(&pid, "/bin/sh", nullptr, nullptr, argv, envp) == 0)
++		waitpid(pid, nullptr, 0);
++}
++void s8_watch()
++{
++	pthread_setname_np(pthread_self(), "bpftime-s8w");
++	const char *dir = getenv("BPFTIME_S8_DIR");
++	const bool gdb = getenv("BPFTIME_S8_GDB") != nullptr;
++	if (gdb)
++		prctl(PR_SET_PTRACER, PR_SET_PTRACER_ANY, 0, 0, 0);
++	char path[512];
++	snprintf(path, sizeof(path), "%s/s8-%d.txt", dir, (int)getpid());
++	FILE *o = fopen(path, "w");
++	if (!o)
++		return;
++	uint64_t seen = 0;
++	int stage = 0, gdbs = 0;
++	for (;;) {
++		usleep(50000);
++		const uint64_t t0 = s8_call_t0.load(std::memory_order_acquire);
++		const uint64_t seq = s8_call_seq.load(std::memory_order_acquire);
++		if (!t0)
++			continue;
++		if (seq != seen) {
++			seen = seq;
++			stage = 0;
++		}
++		const uint64_t held = (now_ns() - t0) / 1000000;
++		if (stage == 0 && held >= 300) {
++			s8_sample(o, "at300", held);
++			stage = 1;
++		} else if (stage == 1 && held >= 600) {
++			if (gdb && gdbs < 2) {
++				fprintf(o, "== gdb %d starts\n", gdbs);
++				fflush(o);
++				s8_gdb(dir, gdbs++);
++			}
++			s8_sample(o, "at600", (now_ns() - t0) / 1000000);
++			stage = 2;
++		} else if (stage == 2 && held >= 1500) {
++			s8_sample(o, "at1500", held);
++			if (gdb && gdbs < 2) {
++				fprintf(o, "== gdb %d starts\n", gdbs);
++				fflush(o);
++				s8_gdb(dir, gdbs++);
++			}
++			stage = 3;
++		}
++	}
++}
++
+ bool owned_here()
+ {
+ 	auto &s = state();
+@@ -228,14 +358,29 @@ bool launch(state_t &s, reg &r, uint32_t flags)
+ 		 pa = r.pass, cp = r.e, ss = r.s;
+ 	uint32_t fl = flags;
+ 	void *sa[] = { &bp, &sp, &pa, &fl, &cp, &ss };
++	const uint64_t diag_t0 = now_ns(); // DIAGNOSIS ONLY (S8 D1)
++	const uint64_t diag_c0 = s8_cpu_ns(); // DIAGNOSIS ONLY (S8 D2)
++	s8_call_pass.store(r.pass);
++	s8_call_tid.store((long)syscall(SYS_gettid));
++	s8_call_seq.fetch_add(1);
++	s8_call_t0.store(diag_t0, std::memory_order_release);
+ 	CUresult rc = cuLaunchKernel(s.f_switch, 1, 1, 1, 96, 1, 1, 0, r.stream,
+ 				     sa, nullptr);
++	{
++		const uint64_t d = now_ns() - diag_t0;
++		if (d > 50000000ull) {
++			struct timespec ts;
++			clock_gettime(CLOCK_REALTIME, &ts);
++			SPDLOG_INFO("S8 diag: pass {} switch launch call {} us on tid {}, returned at {}.{:06}", r.pass, d / 1000, (long)syscall(SYS_gettid), (long)ts.tv_sec, (long)(ts.tv_nsec / 1000));
++		}
++	}
+ 	r.scanned = (flags & (SW_GRANT | SW_LATE_OK | SW_FINAL)) != 0;
+ 	if (rc == CUDA_SUCCESS && r.scanned) {
+ 		void *ca[] = { &bp, &sp, &pa, &cp, &ss };
+ 		rc = cuLaunchKernel(s.f_scan, (uint32_t)((r.e + 255) / 256), 1,
+ 				    1, 256, 1, 1, 0, r.stream, ca, nullptr);
+ 	}
++	s8_call_t0.store(0, std::memory_order_release); // DIAGNOSIS ONLY (S8 D1)
+ 	if (rc != CUDA_SUCCESS) {
+ 		fail(r, RD_FAILED_LAUNCH);
+ 		return false;
+@@ -244,6 +389,8 @@ bool launch(state_t &s, reg &r, uint32_t flags)
+ 	launches.fetch_add(1, std::memory_order_relaxed);
+ 	r.launched_ns = now_ns();
+ 	r.work_ns = r.launched_ns - t0;
++	r.s8_lw = r.launched_ns - diag_t0; // DIAGNOSIS ONLY (S8 D2)
++	r.s8_lc = s8_cpu_ns() - diag_c0;
+ 	return true;
+ }
+ 
+@@ -254,6 +401,7 @@ bool launch(state_t &s, reg &r, uint32_t flags)
+ uint64_t consume(reg &r, bool exiting, uint64_t exit_keep)
+ {
+ 	const uint64_t t0 = now_ns();
++	const uint64_t s8_c0 = s8_cpu_ns(); // DIAGNOSIS ONLY (S8 D2)
+ 	auto *m = r.map;
+ 	r.in_flight = false;
+ 	// the staging the kernels wrote, after the query that found them done
+@@ -410,6 +558,15 @@ uint64_t consume(reg &r, bool exiting, uint64_t exit_keep)
+ 	r.records += enq;
+ 	state().passes.fetch_add(1, std::memory_order_relaxed);
+ 	r.work_ns += now_ns() - t0;
++	{ // DIAGNOSIS ONLY (S8 D2): after work_ns, outside what the guard counts
++		const uint64_t cw = r.last_pass_ns - t0, cc = s8_cpu_ns() - s8_c0;
++		SPDLOG_INFO("S8 pass {} kind {} exiting {} took {} enq {} launch {}/{} us consume {}/{} us wait {} us gap {} us work {} us guard {} us",
++			    r.pass, kind, (int)exiting, took, enq, r.s8_lw / 1000, r.s8_lc / 1000,
++			    cw / 1000, cc / 1000, (t0 - r.launched_ns) / 1000,
++			    r.s8_prev_end ? (r.last_pass_ns - r.s8_prev_end) / 1000 : 0,
++			    r.work_ns / 1000, 4 * r.work_ns / 1000);
++		r.s8_prev_end = r.last_pass_ns;
++	}
+ 	return took;
+ }
+ 
+@@ -470,6 +627,8 @@ bool wait_pass(reg &r, uint64_t deadline_ns)
+ 
+ void drain_loop()
+ {
++	pthread_setname_np(pthread_self(), "bpftime-rec"); // DIAGNOSIS ONLY (S8 D1)
++	s8_drain_tid.store((long)syscall(SYS_gettid));
+ 	auto &s = state();
+ 	s.running.store(true, std::memory_order_release);
+ 	// nothing may leave the thread: an exception would end the host
+@@ -647,6 +806,8 @@ void start_delivery(state_t &s)
+ 	attach::launch_activity().set_record_sync_listener(on_sync);
+ 	atexit(exit_handler);
+ 	s.thread = std::thread(drain_loop);
++	if (getenv("BPFTIME_S8_DIR")) // DIAGNOSIS ONLY (S8 D1)
++		std::thread(s8_watch).detach();
+ }
+ 
+ // Zeroed device memory of n bytes with header words set (on stream, then

@@ -1,0 +1,56 @@
+S8 D1 (2026-12-10): where the 1534 pass's launch call is held. Rules RULES-s8.md (+ A1).
+
+Runs (all rc 0; csg override applied in every non-dump run; ATTEMPTS hot 946,688,000, csg 5,963,776):
+  dump  csg w x1 (no override: compile failed as expected, PTX dumped; hold 1.88 s)   -- not read
+  d1w   csg w x1: pass 1 switch call held 3,496.7 ms; hot w x1: pass 5 held 1,638.2 ms
+  d1g   csg g x2: pass 1 held 11.1 / 11.6 s (gdb stops of ~4 s each, two per run, inside it); hot g x2: gdb never attached (A1)
+  d1g2  hot g x2: pass 5 held 4,400.7 / 4,404.1 ms (one gdb stop of ~2.8 s inside it)
+  DELIVERIES as G1 in the w runs (csg 6, hot 10); hot g runs of d1g 15 (gdb helpers' agents), d1g2 10.
+
+csg (all 4 gdb samples of 2 runs, and the /proc samples of the w run): outcome (i), bpftime holds it.
+  rec thread: cuda_driver_function__cuLaunchKernel -> cu_launch_kernel_common_inner (early path:
+    the original cuLaunchKernel has already returned, the pass is enqueued) -> note_launch_if_probed
+    -> runs_probed_code (nv_attach_impl.cpp:1753) -> std::mutex load_substitution_mutex (plain futex, val 2).
+    The switch kernel's CUfunction is not yet in probed_function_cache, so the check takes the lock.
+  main thread: cuLibraryLoadData (bpftime's) -> load_library_with_probes -> patched_image_for_fatbin
+    -> fatbin_record::compile_ptxs -> boost thread_pool::join; a pool thread in nvPTXCompilerCompile.
+    The main thread holds load_substitution_mutex across the patch and compile.
+  /proc (w run): rec S futex_wait_queue (FUTEX_WAIT_PRIVATE, val 2) at 300/600/1500 ms; one pool thread R.
+
+hot (2 gdb samples of 2 runs, /proc samples of 3 runs): outcome (iv), the driver's lock held by the
+application's synchronous copy while it waits for the GPU.
+  rec thread: cuda_driver_function__cuLaunchKernel -> inner -> libcuda cuLaunchKernel -> 4 libcuda frames
+    -> __pthread_mutex_lock_full -> __futex_lock_pi64 (a private priority-inheritance mutex: libcuda's).
+  main thread (hotspot_t): run() -> cudaMemcpy -> cuMemcpyDtoH_v2 -> 12 libcuda frames -> libnvcucompat
+    -> libnvrm_host1x -> ioctl (fd 12, 0xc0206462), wchan dma_fence_default_wait: the device-to-host copy
+    after the region's kernels waits for them, inside the driver, for the rest of the region.
+  /proc (w run, 349/600/1501 ms): rec S rt_mutex_schedule futex op 0x86 (FUTEX_LOCK_PI_PRIVATE); main S
+    dma_fence_default_wait ioctl.
+  No bpftime frame above the wait. Any launch from any thread waits while the copy waits.
+
+gdb's stop lengthened every hold it fell inside (csg +7.6-8.1 s for two stops, hot +2.8 s for one),
+as expected; the stacks at the stop are the state read. No run without a hold.
+
+S8 D2 + lud (pass d2, 2026-12-10 05:24, one process each, diagnostic agent with per-pass lines; all rc 0)
+
+tg (tg128 -r 1, mo1534_tgk every thread, consumer 10 ms; 694 passes, 12,582,912 records, all accounted):
+  mid-run passes 692 (384 took a buffer). Median / p90 / max, us:
+    launch wall 30 / 104 / 23,878   launch CPU 30 / 103 / 19,718   (CPU/wall over all passes 0.91)
+    consume wall 418 / 427 / 478    consume CPU 418 / 426 / 444    (CPU/wall 1.00)
+    wait 112 / 529; work 441 / 457; guard (4 x work) median 1,766, p90 1,830
+  delay from a pass's end to the next launch: median 5,058 us (the 5 ms period), p90 200,066 (idle 200 ms).
+  The guard set the next pass in 3 of 691 passes (delay within 0.5 ms of the previous guard).
+  During generation every pass takes one buffer, one pass per 5.6 ms (5 ms period + the pass):
+  about 5.8 million records a second; over the whole run (model load included) 0.34 million.
+  => On tg the launch and consume are CPU work, and the guard is not the binding term: the period is.
+     P12's "passes at least 4 x the last pass's CPU work apart" is not what limits tg here.
+
+csg: pass 1 launch wall 3,506,740 us, CPU 1,503 us; guard 14,026,981 us (wall) against 6,012 (CPU).
+  Pass 2 is the exit pass (gap 1,075 ms). As D1.
+
+lud (lud -s 2048, region "Time consumed" 59.6 ms): no call held over 50 ms (no watchdog sample, no
+  replacement line). Pass 1 (before the region): launch wall 21,086 us, CPU 275 us; guard 84,365 us
+  wall against 1,100 us CPU. Pass 2 is the exit pass (gap 64.7 ms). lud's whole region (60 ms) is
+  shorter than the guard's 84 ms and the 200 ms idle cadence: with a CPU guard the next pass is
+  due 20 ms or 200 ms after pass 1 (by whether pass 1 saw a count change), so a mid-run pass on
+  lud is not settled by the guard alone.

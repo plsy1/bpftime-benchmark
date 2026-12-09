@@ -1,0 +1,26 @@
+s8 pass dump 20261210-051140 build /home/jetson/src/bpftime-proto-70f7/build-cuda emc 3199000000 reps 1 units 1 order: csg:mo1534+w#1
+===== UNIT csg:mo1534+w#1 (s8-dump-20261210-051140-csg-mo1534-1-w-1) start: build=/home/jetson/src/bpftime-gpu-work/proto/s8/shadow obj=mo1534_csg noagent= shm=256 loading=EAGER vx='BPFTIME_CUDA_PTX_DUMP_DIR=/home/jetson/src/bpftime-gpu-work/proto/s8/dump/mo1534_csg'
+  time 2026-12-10 05:11:40 cpu5=1728000/1728000 gpu=1020000000 emc=3199000000 load=1.25 0.95 0.78
+  mem used=2107 avail=5426
+  busiest:
+    3685298  0.1 13-15:29:32 (udev-worker)
+    2583567  0.1       01:26 [kworker/u13:3-events_freezable_power_]
+       2030  0.1 24-12:29:34 /usr/sbin/tailscaled --state=/var/lib/tailscale/tailscaled.state --socket=/run/tailscale/tailscaled.sock --port=41641
+===== UNIT csg:mo1534+w#1 rc=0 wall=10s client_rc=0 client_ms=3709 server_rc=0
+  overrides: 0
+  metric: MB-METRIC ms=1046.400146 tflops=1.477626
+      1   routed: temp.1.sm_87.ptx: 1 output calls made emit calls, 0 made count calls, 0 left to the trampoline, record stream functions inserted
+  stream: records 0 ATTEMPTS=0 RESERVED=0 ENQUEUED=0 CONSUMED=0 DROP_FULL=0 HELD_PASSES=0 DELIVERIES=6 SYNCS_COVERED=2 FAULTS=0 UNACCOUNTED_MAX=0 EXIT_DELIVERY=1 READER_STATE=0
+  GPU record stream: 3 passes, 0 records enqueued
+  S8: cuLaunchKernel replacement took 1884600 us on thread bpftime-rec (2584006), returned at 1796847102.968215
+  S8: pass 1 switch launch call 1884721 us on tid 2584006, returned at 1796847102.968249
+  s8 file: s8-2584001.txt
+  ERROR: [2026-12-10 05:11:42][error][2584022] Unable to compile: -1, error = ptxas application ptx input, line 10934; error   : Feature 'used_bytes_mask' requires PTX ISA .version 8.3 or later
+  ERROR: [2026-12-10 05:11:42][error][2584001] nv_attach_impl: the fatbin at 0xaaaade7f6000 could not be patched (PTX compile failed: patched.temp.1.sm_87.ptx: Unable to compile); its kernels run unpatched
+  time 2026-12-10 05:11:50 cpu5=1728000/1728000 gpu=1020000000 emc=3199000000 load=1.05 0.92 0.77
+  mem used=2289 avail=5244
+  busiest:
+    3685298  0.1 13-15:29:42 (udev-worker)
+    2583567  0.1       01:36 [kworker/u13:3-events_freezable_power_]
+       2030  0.1 24-12:29:44 /usr/sbin/tailscaled --state=/var/lib/tailscale/tailscaled.state --socket=/run/tailscale/tailscaled.sock --port=41641
+s8 pass dump done 2026-12-10 05:11:53

@@ -1,0 +1,134 @@
+gdb: warning: Couldn't determine a path for the index cache directory.
+[New LWP 2586436]
+[New LWP 2586435]
+[New LWP 2586434]
+[New LWP 2586433]
+[New LWP 2586432]
+[New LWP 2586429]
+[New LWP 2586428]
+[New LWP 2586427]
+[Thread debugging using libthread_db enabled]
+Using host libthread_db library "/lib/aarch64-linux-gnu/libthread_db.so.1".
+ioctl () at ../sysdeps/unix/sysv/linux/aarch64/ioctl.S:25
+
+warning: 25	../sysdeps/unix/sysv/linux/aarch64/ioctl.S: No such file or directory
+  Id   Target Id                                             Frame 
+* 1    Thread 0xffff9c5538c0 (LWP 2586426) "hotspot_t"       ioctl () at ../sysdeps/unix/sysv/linux/aarch64/ioctl.S:25
+  2    Thread 0xffff40fdb8c0 (LWP 2586436) "hotspot_t"       0x0000ffff9690de94 in accept4 (fd=48, addr=..., addr_len=0x0, flags=524288) at ../sysdeps/unix/sysv/linux/accept4.c:31
+  3    Thread 0xffff417eb8c0 (LWP 2586435) "hotspot_t"       0x0000ffff96901148 in __GI___libc_read (nbytes=16, buf=0xffff417eafa8, fd=3) at ../sysdeps/unix/sysv/linux/read.c:26
+  4    Thread 0xffff41ffb8c0 (LWP 2586434) "bpftime-s8w"     0x0000ffff968f7a34 in __GI___wait4 (pid=2586453, stat_loc=0x0, options=0, usage=0x0) at ../sysdeps/unix/sysv/linux/wait4.c:30
+  5    Thread 0xffff4ce5b8c0 (LWP 2586433) "bpftime-rec"     __futex_lock_pi64 (futex_word=futex_word@entry=0xaaaaeada34d0, clockid=clockid@entry=0, abstime=abstime@entry=0x0, private=private@entry=0) at ./nptl/futex-internal.c:163
+  6    Thread 0xffff4ed9b8c0 (LWP 2586432) "bpftime-watch"   0x0000ffff968a1d6c in __futex_abstimed_wait_common64 (private=0, cancel=true, abstime=0xffff4ed9add8, op=137, expected=0, futex_word=0xffff38000d78) at ./nptl/futex-internal.c:57
+  7    Thread 0xffff4f5ab8c0 (LWP 2586429) "hotspot_t"       0x0000ffff96900adc in __GI___poll (fds=0xaaaaebb09580, nfds=2, timeout=<optimized out>) at ../sysdeps/unix/sysv/linux/poll.c:41
+  8    Thread 0xffff4fdbb8c0 (LWP 2586428) "cuda-EvtHandlr"  0x0000ffff96900adc in __GI___poll (fds=0xffff3c000c20, nfds=10, timeout=<optimized out>) at ../sysdeps/unix/sysv/linux/poll.c:41
+  9    Thread 0xffff5064b8c0 (LWP 2586427) "cuda00001800007" 0x0000ffff96900adc in __GI___poll (fds=0xaaaaead713f0, nfds=2, timeout=<optimized out>) at ../sysdeps/unix/sysv/linux/poll.c:41
+
+Thread 9 (Thread 0xffff5064b8c0 (LWP 2586427) "cuda00001800007"):
+#0  0x0000ffff96900adc in __GI___poll (fds=0xaaaaead713f0, nfds=2, timeout=<optimized out>) at ../sysdeps/unix/sysv/linux/poll.c:41
+#1  0x0000ffff90d23e80 in ?? () from /opt/nvidia/l4t-gpu-libs/nvgpu/libcuda.so.1
+#2  0x0000ffff90dcf460 in ?? () from /opt/nvidia/l4t-gpu-libs/nvgpu/libcuda.so.1
+#3  0x0000ffff90d15a54 in ?? () from /opt/nvidia/l4t-gpu-libs/nvgpu/libcuda.so.1
+#4  0x0000ffff968a582c in start_thread (arg=0xffff9c554000) at ./nptl/pthread_create.c:447
+#5  0x0000ffff9690ba0c in thread_start () at ../sysdeps/unix/sysv/linux/aarch64/clone3.S:76
+
+Thread 8 (Thread 0xffff4fdbb8c0 (LWP 2586428) "cuda-EvtHandlr"):
+#0  0x0000ffff96900adc in __GI___poll (fds=0xffff3c000c20, nfds=10, timeout=<optimized out>) at ../sysdeps/unix/sysv/linux/poll.c:41
+#1  0x0000ffff90d23e80 in ?? () from /opt/nvidia/l4t-gpu-libs/nvgpu/libcuda.so.1
+#2  0x0000ffff90dcf460 in ?? () from /opt/nvidia/l4t-gpu-libs/nvgpu/libcuda.so.1
+#3  0x0000ffff90d15a54 in ?? () from /opt/nvidia/l4t-gpu-libs/nvgpu/libcuda.so.1
+#4  0x0000ffff968a582c in start_thread (arg=0xffff9c554000) at ./nptl/pthread_create.c:447
+#5  0x0000ffff9690ba0c in thread_start () at ../sysdeps/unix/sysv/linux/aarch64/clone3.S:76
+
+Thread 7 (Thread 0xffff4f5ab8c0 (LWP 2586429) "hotspot_t"):
+#0  0x0000ffff96900adc in __GI___poll (fds=0xaaaaebb09580, nfds=2, timeout=<optimized out>) at ../sysdeps/unix/sysv/linux/poll.c:41
+#1  0x0000ffff90d23e80 in ?? () from /opt/nvidia/l4t-gpu-libs/nvgpu/libcuda.so.1
+#2  0x0000ffff90dcf460 in ?? () from /opt/nvidia/l4t-gpu-libs/nvgpu/libcuda.so.1
+#3  0x0000ffff90d15a54 in ?? () from /opt/nvidia/l4t-gpu-libs/nvgpu/libcuda.so.1
+#4  0x0000ffff968a582c in start_thread (arg=0xffff9c554000) at ./nptl/pthread_create.c:447
+#5  0x0000ffff9690ba0c in thread_start () at ../sysdeps/unix/sysv/linux/aarch64/clone3.S:76
+
+Thread 6 (Thread 0xffff4ed9b8c0 (LWP 2586432) "bpftime-watch"):
+#0  0x0000ffff968a1d6c in __futex_abstimed_wait_common64 (private=0, cancel=true, abstime=0xffff4ed9add8, op=137, expected=0, futex_word=0xffff38000d78) at ./nptl/futex-internal.c:57
+#1  __futex_abstimed_wait_common (cancel=true, private=0, abstime=0xffff4ed9add8, clockid=939527544, expected=0, futex_word=0xffff38000d78) at ./nptl/futex-internal.c:87
+#2  __GI___futex_abstimed_wait_cancelable64 (futex_word=futex_word@entry=0xffff38000d78, expected=expected@entry=0, clockid=clockid@entry=1, abstime=abstime@entry=0xffff4ed9add8, private=private@entry=0) at ./nptl/futex-internal.c:139
+#3  0x0000ffff968a5010 in __pthread_cond_wait_common (abstime=0xffff4ed9add8, clockid=1, mutex=0xffff38000d20, cond=0xffff38000d50) at ./nptl/pthread_cond_wait.c:503
+#4  ___pthread_cond_clockwait64 (abstime=0xffff4ed9add8, clockid=1, mutex=0xffff38000d20, cond=0xffff38000d50) at ./nptl/pthread_cond_wait.c:691
+#5  ___pthread_cond_clockwait64 (cond=0xffff38000d50, mutex=0xffff38000d20, clockid=1, abstime=0xffff4ed9add8) at ./nptl/pthread_cond_wait.c:679
+#6  0x0000ffff97520c14 in std::__condvar::wait_until (__abs_time=..., __clock=1, __m=..., this=0xffff38000d50) at /usr/include/c++/13/bits/std_mutex.h:137
+#7  std::condition_variable::__wait_until_impl<std::chrono::duration<long, std::ratio<1l, 1000000000l> > > (__lock=..., __atime=..., this=0xffff38000d50) at /usr/include/c++/13/condition_variable:203
+#8  std::condition_variable::wait_until<std::chrono::duration<long, std::ratio<1l, 1000000000l> > > (__atime=..., __lock=..., this=0xffff38000d50) at /usr/include/c++/13/condition_variable:113
+#9  std::condition_variable::wait_until<std::chrono::_V2::steady_clock, std::chrono::duration<long int, std::ratio<1, 1000000000> >, bpftime::attach::probed_launch_activity::wait_for_note(uint64_t, std::chrono::microseconds)::<lambda()> > (__p=..., __atime=..., __lock=..., this=0xffff38000d50) at /usr/include/c++/13/condition_variable:154
+#10 std::condition_variable::wait_for<long int, std::ratio<1, 1000000>, bpftime::attach::probed_launch_activity::wait_for_note(uint64_t, std::chrono::microseconds)::<lambda()> > (__p=..., __rtime=<synthetic pointer>std::chrono::duration = { <optimized out>us }, __lock=..., this=0xffff38000d50) at /usr/include/c++/13/condition_variable:177
+#11 bpftime::attach::probed_launch_activity::wait_for_note (this=0xffff38000cf0, seen=0, timeout=...) at /home/jetson/src/bpftime-proto-70f7/attach/nv_attach_impl/probed_launch_activity.cpp:79
+#12 0x0000ffff975edcc0 in operator() (__closure=0xaaaaead5dc68) at /usr/include/c++/13/bits/chrono.h:573
+#13 0x0000ffff96b01ae0 in ?? () from /lib/aarch64-linux-gnu/libstdc++.so.6
+#14 0x0000ffff968a582c [PAC] in start_thread (arg=0xffff9c554000) at ./nptl/pthread_create.c:447
+#15 0x0000ffff9690ba0c in thread_start () at ../sysdeps/unix/sysv/linux/aarch64/clone3.S:76
+
+Thread 5 (Thread 0xffff4ce5b8c0 (LWP 2586433) "bpftime-rec"):
+#0  __futex_lock_pi64 (futex_word=futex_word@entry=0xaaaaeada34d0, clockid=clockid@entry=0, abstime=abstime@entry=0x0, private=private@entry=0) at ./nptl/futex-internal.c:163
+#1  0x0000ffff968a86a8 in __pthread_mutex_lock_full (mutex=0xaaaaeada34d0) at ./nptl/pthread_mutex_lock.c:441
+#2  0x0000ffff90cf341c in ?? () from /opt/nvidia/l4t-gpu-libs/nvgpu/libcuda.so.1
+#3  0x0000ffff90cf4390 in ?? () from /opt/nvidia/l4t-gpu-libs/nvgpu/libcuda.so.1
+#4  0x0000ffff90bf7558 in ?? () from /opt/nvidia/l4t-gpu-libs/nvgpu/libcuda.so.1
+#5  0x0000ffff90bf7fc8 in ?? () from /opt/nvidia/l4t-gpu-libs/nvgpu/libcuda.so.1
+#6  0x0000ffff90d9ac74 in ?? () from /opt/nvidia/l4t-gpu-libs/nvgpu/libcuda.so.1
+#7  0x0000ffff90d8362c in cuLaunchKernel () from /opt/nvidia/l4t-gpu-libs/nvgpu/libcuda.so.1
+#8  0x0000ffff97507a68 in cu_launch_kernel_common_inner (extra=0x0, kernel_params=0xffff4ce5ab50, stream=0xaaaaebbfad20, shared_mem_bytes=0, block_dim_z=1, block_dim_y=1, block_dim_x=96, grid_dim_z=1, grid_dim_y=1, grid_dim_x=1, func=0xaaaaebceb0f0, original_fn_ptr=0xffff96819830, impl=0xaaaaebccaf00) at /home/jetson/src/bpftime-proto-70f7/attach/nv_attach_impl/nv_attach_impl_frida_setup.cpp:629
+#9  cu_launch_kernel_common (extra=0x0, kernel_params=0xffff4ce5ab50, stream=0xaaaaebbfad20, shared_mem_bytes=0, block_dim_z=1, block_dim_y=1, block_dim_x=96, grid_dim_z=1, grid_dim_y=1, grid_dim_x=1, func=0xaaaaebceb0f0, original_fn_ptr=0xffff96819830, impl=0xaaaaebccaf00) at /home/jetson/src/bpftime-proto-70f7/attach/nv_attach_impl/nv_attach_impl_frida_setup.cpp:596
+#10 cuda_driver_function__cuLaunchKernel (func=0xaaaaebceb0f0, gridDimX=1, gridDimY=1, gridDimZ=1, blockDimX=96, blockDimY=1, blockDimZ=1, sharedMemBytes=0, hStream=0xaaaaebbfad20, kernelParams=0xffff4ce5ab50, extra=0x0) at /home/jetson/src/bpftime-proto-70f7/attach/nv_attach_impl/nv_attach_impl_frida_setup.cpp:756
+#11 0x0000ffff9681980c in ?? ()
+#12 0x0000ffff24000cf0 in ?? ()
+Backtrace stopped: previous frame inner to this frame (corrupt stack?)
+
+Thread 4 (Thread 0xffff41ffb8c0 (LWP 2586434) "bpftime-s8w"):
+#0  0x0000ffff968f7a34 in __GI___wait4 (pid=2586453, stat_loc=0x0, options=0, usage=0x0) at ../sysdeps/unix/sysv/linux/wait4.c:30
+#1  0x0000ffff9761eb44 in bpftime::recstream_agent::(anonymous namespace)::s8_gdb (dir=dir@entry=0xffffe31f9f0f "/home/jetson/src/bpftime-gpu-work/proto/s8/out/s8-d1g2-20261210-051646/s8-hot-mo1534-g-2", n=n@entry=0) at /home/jetson/src/bpftime-proto-70f7/runtime/src/bpf_map/gpu/nv_gpu_record_stream_agent.cpp:179
+#2  0x0000ffff9761fc54 in bpftime::recstream_agent::(anonymous namespace)::s8_watch () at /home/jetson/src/bpftime-proto-70f7/runtime/src/bpf_map/gpu/nv_gpu_record_stream_agent.cpp:213
+#3  0x0000ffff96b01ae0 in ?? () from /lib/aarch64-linux-gnu/libstdc++.so.6
+#4  0x0000ffff968a582c [PAC] in start_thread (arg=0xffff9c554000) at ./nptl/pthread_create.c:447
+#5  0x0000ffff9690ba0c in thread_start () at ../sysdeps/unix/sysv/linux/aarch64/clone3.S:76
+
+Thread 3 (Thread 0xffff417eb8c0 (LWP 2586435) "hotspot_t"):
+#0  0x0000ffff96901148 in __GI___libc_read (nbytes=16, buf=0xffff417eafa8, fd=3) at ../sysdeps/unix/sysv/linux/read.c:26
+#1  __GI___libc_read (fd=3, buf=0xffff417eafa8, nbytes=16) at ../sysdeps/unix/sysv/linux/read.c:24
+#2  0x0000ffff974a4288 in read (__nbytes=16, __buf=0xffff417eafa8, __fd=<optimized out>) at /usr/include/aarch64-linux-gnu/bits/unistd.h:28
+#3  operator() (__closure=<optimized out>) at /home/jetson/src/bpftime-proto-70f7/runtime/agent/agent.cpp:562
+#4  std::__invoke_impl<void, ensure_detach_worker_started()::<lambda()> > (__f=...) at /usr/include/c++/13/bits/invoke.h:61
+#5  std::__invoke<ensure_detach_worker_started()::<lambda()> > (__fn=...) at /usr/include/c++/13/bits/invoke.h:96
+#6  std::thread::_Invoker<std::tuple<ensure_detach_worker_started()::<lambda()> > >::_M_invoke<0> (this=<optimized out>) at /usr/include/c++/13/bits/std_thread.h:292
+#7  std::thread::_Invoker<std::tuple<ensure_detach_worker_started()::<lambda()> > >::operator() (this=<optimized out>) at /usr/include/c++/13/bits/std_thread.h:299
+#8  std::thread::_State_impl<std::thread::_Invoker<std::tuple<ensure_detach_worker_started()::<lambda()> > > >::_M_run(void) (this=<optimized out>) at /usr/include/c++/13/bits/std_thread.h:244
+#9  0x0000ffff96b01ae0 in ?? () from /lib/aarch64-linux-gnu/libstdc++.so.6
+#10 0x0000ffff968a582c [PAC] in start_thread (arg=0xffff9c554000) at ./nptl/pthread_create.c:447
+#11 0x0000ffff9690ba0c in thread_start () at ../sysdeps/unix/sysv/linux/aarch64/clone3.S:76
+
+Thread 2 (Thread 0xffff40fdb8c0 (LWP 2586436) "hotspot_t"):
+#0  0x0000ffff9690de94 in accept4 (fd=48, addr=..., addr_len=0x0, flags=524288) at ../sysdeps/unix/sysv/linux/accept4.c:31
+#1  0x0000ffff974a58bc in operator() (__closure=<optimized out>) at /home/jetson/src/bpftime-proto-70f7/runtime/agent/agent.cpp:332
+#2  0x0000ffff96b01ae0 in ?? () from /lib/aarch64-linux-gnu/libstdc++.so.6
+#3  0x0000ffff968a582c [PAC] in start_thread (arg=0xffff9c554000) at ./nptl/pthread_create.c:447
+#4  0x0000ffff9690ba0c in thread_start () at ../sysdeps/unix/sysv/linux/aarch64/clone3.S:76
+
+Thread 1 (Thread 0xffff9c5538c0 (LWP 2586426) "hotspot_t"):
+#0  ioctl () at ../sysdeps/unix/sysv/linux/aarch64/ioctl.S:25
+#1  0x0000ffff9077c968 in ?? () from /usr/lib/aarch64-linux-gnu/nvidia/libnvrm_host1x.so
+#2  0x0000ffff4fe18188 [PAC] in ?? () from /lib/aarch64-linux-gnu/libnvcucompat.so
+#3  0x0000ffff90deddd8 in ?? () from /opt/nvidia/l4t-gpu-libs/nvgpu/libcuda.so.1
+#4  0x0000ffff90c582a4 in ?? () from /opt/nvidia/l4t-gpu-libs/nvgpu/libcuda.so.1
+#5  0x0000ffff90c57cf0 in ?? () from /opt/nvidia/l4t-gpu-libs/nvgpu/libcuda.so.1
+#6  0x0000ffff90de2b40 in ?? () from /opt/nvidia/l4t-gpu-libs/nvgpu/libcuda.so.1
+#7  0x0000ffff90de416c in ?? () from /opt/nvidia/l4t-gpu-libs/nvgpu/libcuda.so.1
+#8  0x0000ffff90def574 in ?? () from /opt/nvidia/l4t-gpu-libs/nvgpu/libcuda.so.1
+#9  0x0000ffff91a793a8 in ?? () from /opt/nvidia/l4t-gpu-libs/nvgpu/libcuda.so.1
+#10 0x0000ffff90c10d58 in ?? () from /opt/nvidia/l4t-gpu-libs/nvgpu/libcuda.so.1
+#11 0x0000ffff91a2cd2c in ?? () from /opt/nvidia/l4t-gpu-libs/nvgpu/libcuda.so.1
+#12 0x0000ffff90c02890 in ?? () from /opt/nvidia/l4t-gpu-libs/nvgpu/libcuda.so.1
+#13 0x0000ffff90d97b54 in ?? () from /opt/nvidia/l4t-gpu-libs/nvgpu/libcuda.so.1
+#14 0x0000ffff90d81940 in cuMemcpyDtoH_v2 () from /opt/nvidia/l4t-gpu-libs/nvgpu/libcuda.so.1
+#15 0x0000aaaacf073f68 in libcudart_static_e760a7280bc1af45ef561886abc194823c5edadb ()
+#16 0x0000aaaacf04497c in libcudart_static_901c335edfe2e89188fa6b8fe3e2a2194ad05bff ()
+#17 0x0000aaaacf09ae68 in cudaMemcpy ()
+#18 0x0000aaaacf03bdbc in run(int, char**) ()
+#19 0x0000aaaacf03aed8 in main ()
+[Inferior 1 (process 2586426) detached]
