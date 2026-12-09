@@ -34,7 +34,9 @@
 // after; a pending buffer's rescans from 2 ms, doubling while they take
 // nothing, up to 200 ms; an application synchronize no pass covered, at
 // most once a period; otherwise 20 ms while counters change, 200 ms when
-// idle; never sooner than four times the last pass's CPU work.
+// idle; never sooner than four times the last pass's CPU work (the
+// thread's CPU time over the launch call and consume: a launch call held
+// by a lock is not work).
 // Exit (atexit, best effort as the other deliveries: CUDA after main is
 // undefined): the pass in flight, row X (its FIRST job enqueued only up to
 // the room the older pending buffer leaves), rescans until two take
@@ -72,6 +74,13 @@ void fail_next_query_for_test();
 void fail_next_header_for_test();
 // Tests: passes launched by this process (all maps).
 uint64_t launches_for_test();
+// Tests: the next pass's launch held for ns inside the agent's launch (before
+// the driver call), spinning or sleeping.
+void hold_next_launch_for_test(uint64_t ns, bool spin);
+// Tests (the control): the guard's work measured as wall time.
+void guard_wall_for_test(bool wall);
+// Tests: a hold set by hold_next_launch_for_test not yet taken by a launch.
+bool hold_pending_for_test();
 } // namespace bpftime::recstream_agent
 
 #endif

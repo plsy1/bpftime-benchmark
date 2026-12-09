@@ -27,6 +27,7 @@
 #include "handler/map_handler.hpp"
 #include <boost/interprocess/shared_memory_object.hpp>
 #include <chrono>
+#include <functional>
 #include <csignal>
 #include <cstdint>
 #include <cstdio>
@@ -1397,6 +1398,93 @@ int run_agent_busy()
 	return busy >= 25 && busy <= 80 && idle <= 15 ? 0 : 1;
 }
 
+// The guard counts a pass's CPU work, not a held launch call (S8). The
+// shard held as in run_agent_busy, counts changing every 2 ms (cadence
+// 20 ms); one pass's launch held 300 ms inside the agent's launch; the
+// window is the second after that pass was consumed. Predicted passes in
+// it: sleeping hold, CPU guard 25-80 (the cadence); spinning hold, CPU
+// guard 0 (guard about 1.2 s); sleeping hold, the wall-time control 0.
+int run_agent_hold(bool spin, bool wall)
+{
+	bpftime_initialize_global_shm(bpftime::shm_open_type::SHM_OPEN_ONLY);
+	if (!primary_context())
+		return 92;
+	auto *rs = stream_impl();
+	if (rs == nullptr)
+		return 93;
+	bpftime::recstream_agent::guard_wall_for_test(wall);
+	const CUdeviceptr block = bpftime::recstream_agent::make_block(rs);
+	u64 packed = 0;
+	bpftime::recstream_agent::find_block(rs, &packed);
+	if (block == 0 || !info_has_buffers(packed))
+		return 3;
+	const u64 cap = info_entries(packed), s = info_value_size(packed);
+	CUmodule mw = load_module(RECSTREAM_TEST_PTX_BASE);
+	CUfunction f_writers, f_count;
+	CK(cuModuleGetFunction(&f_writers, mw, "recstream_k_writers"));
+	CK(cuModuleGetFunction(&f_count, mw, "recstream_k_count"));
+	const u32 threads = 1024, rounds = 20;
+	dev_mem hctl(8 * H_WORDS), outcomes((u64)threads * rounds);
+	for (u32 r = 0; r < rounds; r++) {
+		wparams p{ (u64)block,
+			   make_geom(cap, s / 8, (u32)(s / 8)),
+			   (u64)hctl.p,
+			   (u64)outcomes.p,
+			   (u64)r * threads,
+			   threads,
+			   1,
+			   500000,
+			   0 };
+		void *args[] = { &p };
+		launch(f_writers, (threads + 255) / 256, 256, args);
+	}
+	usleep(300000);
+	dev_mem out(8 * 32);
+	auto count_for = [&](std::chrono::milliseconds d,
+			     const std::function<bool()> &until) {
+		const auto t0 = std::chrono::steady_clock::now();
+		while (std::chrono::steady_clock::now() - t0 < d) {
+			u64 bp = block, rw = CTR_UNROUTED, op = out.p;
+			u32 nt = 32;
+			void *a[] = { &bp, &rw, &nt, &op };
+			launch(f_count, 1, 32, a);
+			usleep(2000);
+			if (until && until())
+				return true;
+		}
+		return false;
+	};
+	count_for(std::chrono::milliseconds(300), nullptr);
+	// The held launch takes the hold as it starts; one pass in flight and
+	// no failure here, so every earlier pass is consumed then and the
+	// held pass is consumed when the passes reach the launches + 1.
+	bpftime::recstream_agent::hold_next_launch_for_test(300000000ull, spin);
+	if (!count_for(std::chrono::seconds(5), [&] {
+		    return !bpftime::recstream_agent::hold_pending_for_test();
+	    }))
+		return 4;
+	const u64 target = bpftime::recstream_agent::launches_for_test() + 1;
+	if (!count_for(std::chrono::seconds(5), [&] {
+		    return bpftime::recstream_agent::passes_for_test() >=
+			   target;
+	    }))
+		return 5;
+	const u64 p0 = bpftime::recstream_agent::passes_for_test();
+	if (p0 != target)
+		return 6;
+	count_for(std::chrono::seconds(1), nullptr);
+	const u64 n = bpftime::recstream_agent::passes_for_test() - p0;
+	printf("hold %s, guard %s: %llu passes in the second after the held "
+	       "pass\n",
+	       spin ? "spinning" : "sleeping", wall ? "wall (control)" : "CPU",
+	       (unsigned long long)n);
+	fflush(stdout);
+	bpftime::recstream_agent::exit_now_for_test();
+	if (!spin && !wall)
+		return n >= 25 && n <= 80 ? 0 : 1;
+	return n == 0 ? 0 : 1;
+}
+
 int run_agent(const std::string &w)
 {
 	if (w == "a-owner")
@@ -1416,6 +1504,12 @@ int run_agent(const std::string &w)
 		return run_agent_noring(4096, true);
 	if (w == "a-busy")
 		return run_agent_busy();
+	if (w == "a-hold-sleep")
+		return run_agent_hold(false, false);
+	if (w == "a-hold-spin")
+		return run_agent_hold(true, false);
+	if (w == "a-hold-sleep-wall")
+		return run_agent_hold(false, true);
 	if (w == "a-two-maps")
 		return run_agent_two_maps(1024, 200, 500000);
 	if (w == "a-other-ctx")
@@ -2589,4 +2683,26 @@ TEST_CASE("Record stream delivery on the GPU: passes every 20 ms while the "
 	kill_child(c);
 	INFO(c.output);
 	CHECK(c.status == 0);
+}
+
+TEST_CASE("Record stream delivery on the GPU: the guard counts a pass's CPU "
+	  "work, not a held launch call",
+	  "[gpu-recstream-device]")
+{
+	if (!have_gpu())
+		SKIP("no GPU");
+	for (const char *w : { "a-hold-sleep", "a-hold-spin",
+			       "a-hold-sleep-wall" }) {
+		stream_segment seg(w);
+		spawned c = spawn(w, { { ABSENT_ENV, "1" } });
+		const auto end = std::chrono::steady_clock::now() +
+				 std::chrono::seconds(60);
+		while (!c.done && std::chrono::steady_clock::now() < end) {
+			usleep(10000);
+			step(c);
+		}
+		kill_child(c);
+		INFO(w << ": " << c.output);
+		CHECK(c.status == 0);
+	}
 }

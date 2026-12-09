@@ -10,6 +10,7 @@
 #include <cstring>
 #include <mutex>
 #include <thread>
+#include <time.h>
 #include <unistd.h>
 #include <vector>
 
@@ -103,6 +104,39 @@ std::atomic<bool> refuse_staging{ false };
 std::atomic<bool> fail_next_query{ false };
 std::atomic<bool> fail_next_header{ false };
 std::atomic<uint64_t> launches{ 0 };
+// tests: the next launch held for this long inside launch (spinning or
+// sleeping), and the guard's work measured as wall time (the control)
+std::atomic<uint64_t> hold_next_launch_ns{ 0 };
+std::atomic<bool> hold_spins{ false };
+std::atomic<bool> guard_wall{ false };
+
+// The guard's measure of a pass's own work: this thread's CPU time, or
+// the wall time under the tests' control. A launch call can be held
+// for seconds without working (bpftime's load_substitution_mutex during
+// a module's patching, the driver's lock during the application's
+// synchronous copy): the guard must not count that (S8).
+uint64_t work_clock_ns()
+{
+	if (guard_wall.load(std::memory_order_relaxed))
+		return now_ns();
+	struct timespec ts;
+	clock_gettime(CLOCK_THREAD_CPUTIME_ID, &ts);
+	return (uint64_t)ts.tv_sec * 1000000000ull + (uint64_t)ts.tv_nsec;
+}
+
+// tests: hold the calling thread for the requested time
+void hold_for_test()
+{
+	const uint64_t ns = hold_next_launch_ns.exchange(0);
+	if (ns == 0)
+		return;
+	const uint64_t end = now_ns() + ns;
+	if (hold_spins.load())
+		while (now_ns() < end) {
+		}
+	else
+		std::this_thread::sleep_for(std::chrono::nanoseconds(ns));
+}
 
 bool owned_here()
 {
@@ -221,9 +255,10 @@ bool launch(state_t &s, reg &r, uint32_t flags)
 {
 	if (r.failed)
 		return false; // no further pass (STAGE1 section 4)
-	const uint64_t t0 = now_ns();
+	const uint64_t w0 = work_clock_ns();
 	r.syncs_before = attach::launch_activity().app_sync_count();
 	r.pass++;
+	hold_for_test();
 	uint64_t bp = r.block, sp = (uint64_t)(uintptr_t)r.staging,
 		 pa = r.pass, cp = r.e, ss = r.s;
 	uint32_t fl = flags;
@@ -243,7 +278,7 @@ bool launch(state_t &s, reg &r, uint32_t flags)
 	r.in_flight = true;
 	launches.fetch_add(1, std::memory_order_relaxed);
 	r.launched_ns = now_ns();
-	r.work_ns = r.launched_ns - t0;
+	r.work_ns = work_clock_ns() - w0;
 	return true;
 }
 
@@ -253,7 +288,7 @@ bool launch(state_t &s, reg &r, uint32_t flags)
 // the records taken.
 uint64_t consume(reg &r, bool exiting, uint64_t exit_keep)
 {
-	const uint64_t t0 = now_ns();
+	const uint64_t w0 = work_clock_ns();
 	auto *m = r.map;
 	r.in_flight = false;
 	// the staging the kernels wrote, after the query that found them done
@@ -409,7 +444,7 @@ uint64_t consume(reg &r, bool exiting, uint64_t exit_keep)
 	r.passes++;
 	r.records += enq;
 	state().passes.fetch_add(1, std::memory_order_relaxed);
-	r.work_ns += now_ns() - t0;
+	r.work_ns += work_clock_ns() - w0;
 	return took;
 }
 
@@ -871,5 +906,21 @@ void fail_next_header_for_test()
 uint64_t launches_for_test()
 {
 	return launches.load(std::memory_order_relaxed);
+}
+
+void hold_next_launch_for_test(uint64_t ns, bool spin)
+{
+	hold_spins.store(spin);
+	hold_next_launch_ns.store(ns);
+}
+
+void guard_wall_for_test(bool wall)
+{
+	guard_wall.store(wall);
+}
+
+bool hold_pending_for_test()
+{
+	return hold_next_launch_ns.load() != 0;
 }
 } // namespace bpftime::recstream_agent
