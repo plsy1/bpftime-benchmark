@@ -334,7 +334,7 @@ TEST_CASE("Without a thread-local map kernels are not routed and helpers get 0",
 	REQUIRE(has(out2, kernel));
 	REQUIRE(has(out2, ".visible .func __retprobe_func__kern()"));
 	REQUIRE_FALSE(has(out2, "__bpftime_tl"));
-	REQUIRE_FALSE(has(out2, "__bpftime_tv"));
+	REQUIRE_FALSE(has(out2, "bpftime_tv"));
 	REQUIRE(st2.sum_lookups == 1);
 	REQUIRE(st2.global_atomics == 1);
 }

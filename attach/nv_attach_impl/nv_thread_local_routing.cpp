@@ -1148,7 +1148,7 @@ std::string hash_update(const hash_map_desc &d, long long fd, int n,
 // One word: a function that writes the area returns it, and a device
 // function has at most one return value (PTX ISA 7.1.1, sm_20 and later).
 constexpr uint64_t BYVALUE_MAX_BYTES = 8;
-const char *TV_SYM = "__bpftime_tv";
+const char *TV_REG = "%bpftime_tv"; // the kernel's carry (step S3)
 const char *TV_ARG = "%bpftime_tv_a";
 const char *TV_RET = "%bpftime_tv_r";
 
@@ -1745,7 +1745,7 @@ std::string route_thread_local_maps(const std::string &ptx_in,
 
 	// 1. kernels: the area, its zeroing, the address at every probe call
 	// (only with a thread-local map); or, when every probe function the
-	// kernel calls can take it by value, a .local slot and the words
+	// kernel calls can take it by value, a register per word (step S3)
 	std::set<std::string> routed_functions;
 	std::map<std::string, const byvalue_plan *> byvalue_functions;
 	if (descs.empty())
@@ -1882,9 +1882,8 @@ std::string route_thread_local_maps(const std::string &ptx_in,
 			for (uint64_t w = 0; w < words; w++) {
 				const std::string W = std::to_string(w);
 				body += (w == 0 ? before : indent) +
-					"ld.local.u64 \t" + TV_ARG + W + ", [" +
-					TV_SYM + "+" + std::to_string(8 * w) +
-					"];\n";
+					"mov.u64 \t" + TV_ARG + W + ", " +
+					TV_REG + W + ";\n";
 				args += (w ? ", " : "") + std::string(TV_ARG) + W;
 				rets += (w ? ", " : "") + std::string(TV_RET) + W;
 			}
@@ -1895,9 +1894,9 @@ std::string route_thread_local_maps(const std::string &ptx_in,
 			if (pl.writes)
 				for (uint64_t w = 0; w < words; w++)
 					body += indent + predicate +
-						"st.local.u64 \t[" + TV_SYM +
-						"+" + std::to_string(8 * w) + "], " +
-						TV_RET + std::to_string(w) + ";\n";
+						"mov.u64 \t" + TV_REG +
+						std::to_string(w) + ", " + TV_RET +
+						std::to_string(w) + ";\n";
 		}
 		bool takes_any = false;
 		for (const auto &n : called)
@@ -1908,12 +1907,11 @@ std::string route_thread_local_maps(const std::string &ptx_in,
 		if (by_value && !takes_any) {
 			// no probe function reaches the area: none in the kernel
 		} else if (by_value) {
-			decl << "\n\t.local .align 8 .b8 \t" << TV_SYM << "["
-			     << area_bytes << "];\n\t.reg .b64 \t" << TV_ARG << "<"
-			     << words << ">, " << TV_RET << "<" << words << ">;\n";
-			for (uint64_t off = 0; off < area_bytes; off += 8)
-				decl << "\tst.local.u64 \t[" << TV_SYM << "+" << off
-				     << "], 0;\n";
+			decl << "\n\t.reg .b64 \t" << TV_REG << "<" << words
+			     << ">;\n\t.reg .b64 \t" << TV_ARG << "<" << words
+			     << ">, " << TV_RET << "<" << words << ">;\n";
+			for (uint64_t w = 0; w < words; w++)
+				decl << "\tmov.u64 \t" << TV_REG << w << ", 0;\n";
 		} else {
 			decl << "\n\t.local .align 16 .b8 \t" << AREA_SYM << "["
 			     << area_bytes << "];\n\t.reg .b64 \t" << AREA_REG

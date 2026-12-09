@@ -167,7 +167,7 @@ std::string why(const thread_local_routing_stats &st)
 bool memory_form(const std::string &out)
 {
 	return has(out, "\t.local .align 16 .b8 \t__bpftime_tl[") &&
-	       has(out, ", (%bpftime_tl);") && !has(out, "__bpftime_tv");
+	       has(out, ", (%bpftime_tl);") && !has(out, "bpftime_tv");
 }
 } // namespace
 
@@ -182,19 +182,23 @@ TEST_CASE("lat's probes take the thread-local area by value", "[tl-byvalue]")
 	REQUIRE(st.byvalue_accesses == 6);
 	REQUIRE(st.byvalue_fallbacks.empty());
 	REQUIRE(st.routed_functions == 0);
-	// the kernel: a .local slot, zeroed, the word around each call
+	// the kernel: the word in a register (step S3), zeroed, moved around
+	// each call; nothing of it in memory
 	REQUIRE(has(out, ".visible .entry kern()\n{\n"
-			 "\t.local .align 8 .b8 \t__bpftime_tv[8];\n"
+			 "\t.reg .b64 \t%bpftime_tv<1>;\n"
 			 "\t.reg .b64 \t%bpftime_tv_a<1>, %bpftime_tv_r<1>;\n"
-			 "\tst.local.u64 \t[__bpftime_tv+0], 0;\n\n"
-			 "    ld.local.u64 \t%bpftime_tv_a0, [__bpftime_tv+0];\n"
+			 "\tmov.u64 \t%bpftime_tv0, 0;\n\n"
+			 "    mov.u64 \t%bpftime_tv_a0, %bpftime_tv0;\n"
 			 "\tcall (%bpftime_tv_r0), __probe_func__kern, (%bpftime_tv_a0);\n"
-			 "\tst.local.u64 \t[__bpftime_tv+0], %bpftime_tv_r0;\n"));
+			 "\tmov.u64 \t%bpftime_tv0, %bpftime_tv_r0;\n"));
 	REQUIRE(has(out, "$L__BB1_9:\n"
-			 "ld.local.u64 \t%bpftime_tv_a0, [__bpftime_tv+0];\n"
+			 "mov.u64 \t%bpftime_tv_a0, %bpftime_tv0;\n"
 			 "\tcall __retprobe_func__kern, (%bpftime_tv_a0);\n"
 			 "\tret;\n"));
 	REQUIRE_FALSE(has(out, "__bpftime_tl"));
+	REQUIRE_FALSE(has(out, "__bpftime_tv"));
+	REQUIRE_FALSE(has(out.substr(out.find(".visible .entry kern()")), ".local"));
+	REQUIRE(count(out, "%bpftime_tv0") == 4);
 	// the entry writes: the word in and out; the halves given back before
 	// both rets
 	const std::string give_back =
@@ -239,11 +243,11 @@ TEST_CASE("A call site keeps its label and predicate", "[tl-byvalue]")
 			 st);
 	INFO(why(st));
 	REQUIRE(st.byvalue_kernels == 1);
-	// the load unguarded after the label, call and write-back guarded
-	REQUIRE(has(out, "$L__BB1_1: ld.local.u64 \t%bpftime_tv_a0, [__bpftime_tv+0];\n"
+	// the move in unguarded after the label, call and write-back guarded
+	REQUIRE(has(out, "$L__BB1_1: mov.u64 \t%bpftime_tv_a0, %bpftime_tv0;\n"
 			 "\t@%p2 call (%bpftime_tv_r0), __probe_func__kern, (%bpftime_tv_a0);\n"
-			 "\t@%p2 st.local.u64 \t[__bpftime_tv+0], %bpftime_tv_r0;\n"));
-	REQUIRE(has(out, "\tld.local.u64 \t%bpftime_tv_a0, [__bpftime_tv+0];\n"
+			 "\t@%p2 mov.u64 \t%bpftime_tv0, %bpftime_tv_r0;\n"));
+	REQUIRE(has(out, "\tmov.u64 \t%bpftime_tv_a0, %bpftime_tv0;\n"
 			 "\t@!%p1 call __retprobe_func__kern, (%bpftime_tv_a0);\n"));
 }
 

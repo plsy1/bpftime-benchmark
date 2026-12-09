@@ -50,8 +50,11 @@ struct thread_local_map_desc {
 // inside the value with 64-bit registers (unguarded, each on a line of its
 // own, never storing the result itself), keeps the area (one 8-byte word:
 // a writing function returns it, and a device function returns at most one
-// value, PTX ISA 7.1.1) in a .local slot of its own instead and passes it by
-// value: a probe function that accesses the area takes it as a parameter,
+// value, PTX ISA 7.1.1) in a register of the kernel instead (`%bpftime_tv0`,
+// zeroed at the kernel's start; step S3 of plan gpu/opt-plan-20261207, a
+// .local slot before 12-09) and passes it by value: around a call the word is
+// moved into the argument register and, after a call that writes it, back
+// from the return register under the call's predicate; a probe function that accesses the area takes it as a parameter,
 // one that writes it also returns it; inside, the area is two .b32 halves, a
 // lookup the non-null constant 1, a load cvt.u64.u32 and a store
 // cvt.u32.u64 of the half. The rewrite works on lines, so a function with a
@@ -65,9 +68,11 @@ struct thread_local_map_desc {
 // emits, through the debug override): 0.021-0.024 ns per thread less than
 // the area in memory, 54.3 -> 55.9 t/s on tg128.
 //
-// Correctness rests on, besides the above: the area is the thread's own
-// (.local, PTX ISA 5.1.5) and its address never leaves the probe functions'
-// rewritten accesses, so its bytes can live in registers; function input
+// Correctness rests on, besides the above: the area is the thread's own and
+// its address never leaves the probe functions' rewritten accesses, so its
+// bytes can live in a register, which is per thread (.reg, PTX ISA 5.1.1),
+// declared in the kernel's outermost block and so visible at every call
+// site; function input
 // and return parameters are .param (5.1.6, 5.1.6.4: return parameters
 // written with st.param; 7.1 call); ld/st with a register wider than the
 // type zero-extend a load and store the low bits (9.4.1), as cvt.u64.u32 and
