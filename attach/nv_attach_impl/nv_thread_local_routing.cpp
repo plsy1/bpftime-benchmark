@@ -1071,7 +1071,8 @@ std::string rec_output(const rec_routing &rr, const std::string &fbody,
 // program's register. Labels carry the function's sequence number n.
 std::string hash_lookup(const hash_map_desc &d, long long fd, int n,
 			const std::string &key_ptr, const std::string &ret,
-			const std::string &fwd, int fwd_width)
+			const std::string &fwd, int fwd_width,
+			const std::string &word = "", uint32_t word_key = 0)
 {
 	namespace dh = bpftime_devhash;
 	const dh::layout l = dh::layout_for(d.max_entries, d.shards);
@@ -1086,8 +1087,22 @@ std::string hash_lookup(const hash_map_desc &d, long long fd, int n,
 	  << ", " << r("h") << ", " << r("v") << ", " << r("b") << ", "
 	  << r("m") << ", " << r("n") << ";\n"
 	  << key_into(r("k"), key_ptr, fwd, fwd_width)
-	  << "\tcvt.u64.u32 \t" << r("kk") << ", " << r("k") << ";\n"
-	  << "\txor.b64 \t" << r("x") << ", " << r("kk") << ", "
+	  << "\tcvt.u64.u32 \t" << r("kk") << ", " << r("k") << ";\n";
+	if (!word.empty())
+		// plan step S5: the key's word; live(K) takes the hit path,
+		// anything else today's path below, whole
+		o << "\tld.const.b64 \t" << r("h") << ", [" << word << "];\n"
+		  << "\tand.b64 \t" << r("x") << ", " << r("h") << ", "
+		  << dh::STATE_MASK << ";\n"
+		  << "\tshr.u64 \t" << r("v") << ", " << r("h") << ", "
+		  << dh::KEY_SHIFT << ";\n"
+		  << "\tcvt.u32.u64 \t" << r("hk") << ", " << r("v") << ";\n"
+		  << "\tsetp.eq.u64 \t" << r("p") << ", " << r("x") << ", "
+		  << dh::ST_LIVE << ";\n"
+		  << "\tsetp.eq.and.u32 \t" << r("p") << ", " << r("hk") << ", "
+		  << word_key << ", " << r("p") << ";\n"
+		  << "\t@" << r("p") << " bra \t$Lbph_hit_" << N << ";\n";
+	o << "\txor.b64 \t" << r("x") << ", " << r("kk") << ", "
 	  << imm64(dh::SEED) << ";\n"
 	  << "\tmul.lo.u64 \t" << r("x") << ", " << r("x") << ", "
 	  << imm64(dh::HASH_MUL) << ";\n"
@@ -1597,8 +1612,34 @@ std::string route_function_body(
 				st.keys_forwarded++;
 			const int n = hash_seq++;
 			if (id == 1) {
+				// plan step S5: a constant key's word
+				std::string word;
+				uint32_t key = 0;
+				long long kv = 0;
+				if (constant_key(fbody, fwd, &kv)) {
+					key = (uint32_t)kv;
+					namespace dh = bpftime_devhash;
+					word = "__bpftime_dhk_" + std::to_string(fd) +
+					       "_" + std::to_string(key);
+					if (!st.hash_key_word_list.count(word)) {
+						const hash_map_desc &d = hh->second;
+						uint64_t h = d.live_header ?
+								     d.live_header(key) :
+								     0;
+						if (dh::state_of(h) != dh::ST_LIVE ||
+						    dh::key_of(h) != key ||
+						    dh::row_of(h) >= d.max_entries)
+							h = 0;
+						st.hash_key_word_list[word] =
+							std::make_tuple((int)fd, key, h);
+						st.hash_key_words++;
+						if (h != 0)
+							st.hash_key_words_bound++;
+					}
+				}
 				out += hash_lookup(hh->second, fd, n, trim(km[1]),
-						   rm[1].str(), fwd, fwd_width);
+						   rm[1].str(), fwd, fwd_width, word,
+						   key);
 				sum_defs[rm[1].str()]++;
 				st.hash_lookups++;
 				continue;
@@ -2118,6 +2159,22 @@ std::string route_thread_local_maps(const std::string &ptx_in,
 		      "// bpftime device hash map functions (devhash_ptx.h)\n" +
 		      DEVHASH_PTX + "\n" + ptx.substr(at);
 		st.devhash_text_inserted = 1;
+	}
+	// plan step S5: the constant keys' words, before the module's first
+	// function (.visible: ptxas must read them, never fold the initial
+	// value; the agent may write them later)
+	if (!st.hash_key_word_list.empty()) {
+		static const std::regex first_function(
+			R"((^|\n)([ \t]*((\.visible|\.weak|\.extern)[ \t]+)*\.(func|entry)\b))");
+		std::smatch fm;
+		if (!std::regex_search(ptx, fm, first_function))
+			fail("no function for the constant keys' words to precede");
+		std::string decl = "// bpftime device hash map constant keys' words\n";
+		for (const auto &[sym, v] : st.hash_key_word_list)
+			decl += ".visible .const .align 8 .b64 " + sym + " = " +
+				imm64(std::get<2>(v)) + ";\n";
+		const size_t at = fm.position(0) + fm.length(1);
+		ptx = ptx.substr(0, at) + decl + ptx.substr(at);
 	}
 	// the record stream's functions, the same way (beside the devhash
 	// functions when both are used)

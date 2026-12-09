@@ -1164,6 +1164,309 @@ int run_routed()
 	return bad == 0 ? 0 : 1;
 }
 
+// Plan step S5: constant keys' words. The probe looks key KW_KEY up with a
+// constant key (routed: the word, then today's path) and calls the walk for
+// it; each thread writes both pointers. max_entries 600 (r = 512); KW_KEY
+// live at row kw_row (below r: one shard per (SM, lane); above: one word),
+// key KW_OTHER live at row 3. The word is preset through cuModuleGetGlobal.
+const char KEYWORD_PROBE[] = R"PTX(
+.visible .global .align 8 .u64 test_out;
+.visible .global .align 8 .u64 test_base;
+.visible .func __retprobe_func__kw_k()
+{
+	.local .align 8 .b8 	__local_depot0[64];
+	.reg .b64 	%SP;
+	.reg .b64 	%SPL;
+	.reg .pred 	%p<4>;
+	.reg .b32 	%r<8>;
+	.reg .b64 	%rd<64>;
+	mov.u64 	%SPL, __local_depot0;
+	cvta.local.u64 	%SP, %SPL;
+	add.u64 	%rd2, %SP, 64;
+	mov.u32 	%r1, %ctaid.x;
+	mov.u32 	%r2, %ntid.x;
+	mov.u32 	%r3, %tid.x;
+	mad.lo.u32 	%r4, %r1, %r2, %r3;
+	cvt.u64.u32 	%rd20, %r4;
+	mov.u32 	%r5, KW_KEY;
+	st.u32 	[%rd2+-8], %r5;
+	add.s64 	%rd51, %rd2, -8;
+	mov.u64 	%rd52, 14;
+	{ // callseq 1, 0
+	.reg .b32 temp_param_reg;
+	.param .b64 param0;
+	st.param.b64 	[param0+0], %rd52;
+	.param .b64 param1;
+	st.param.b64 	[param1+0], %rd51;
+	.param .b64 param2;
+	st.param.b64 	[param2+0], %rd40;
+	.param .b64 param3;
+	st.param.b64 	[param3+0], %rd41;
+	.param .b64 param4;
+	st.param.b64 	[param4+0], %rd42;
+	.param .b64 retval0;
+	call.uni (retval0),
+	_bpf_helper_ext_0001,
+	(
+	param0,
+	param1,
+	param2,
+	param3,
+	param4
+	);
+	ld.param.b64 	%rd55, [retval0+0];
+	} // callseq 1
+	ld.global.u64 	%rd23, [test_out];
+	mul.lo.u64 	%rd24, %rd20, 16;
+	add.u64 	%rd24, %rd23, %rd24;
+	st.u64 	[%rd24], %rd55;
+	ld.global.u64 	%rd25, [test_base];
+	mov.u64 	%rd26, KW_KEY;
+	mov.u64 	%rd27, KW_MAX;
+	mov.u64 	%rd28, KW_SHARDS;
+	{
+	.param .b64 ra0;
+	st.param.b64 	[ra0], %rd25;
+	.param .b64 ra1;
+	st.param.b64 	[ra1], %rd26;
+	.param .b64 ra2;
+	st.param.b64 	[ra2], %rd27;
+	.param .b64 ra3;
+	st.param.b64 	[ra3], %rd28;
+	.param .b64 rr;
+	call (rr), __bpftime_devhash_lookup, (ra0, ra1, ra2, ra3);
+	ld.param.b64 	%rd56, [rr];
+	}
+	st.u64 	[%rd24+8], %rd56;
+	ret;
+}
+.visible .entry kw_k(.param .u64 n)
+{
+	.reg .pred 	%p<2>;
+	.reg .b32 	%r<5>;
+	.reg .b64 	%rd<3>;
+	ld.param.u64 	%rd1, [n];
+	mov.u32 	%r1, %ctaid.x;
+	mov.u32 	%r2, %ntid.x;
+	mov.u32 	%r3, %tid.x;
+	mad.lo.u32 	%r4, %r1, %r2, %r3;
+	cvt.u64.u32 	%rd2, %r4;
+	setp.ge.u64 	%p1, %rd2, %rd1;
+	@%p1 bra 	$L_end;
+	call __retprobe_func__kw_k;
+$L_end:
+	ret;
+}
+)PTX";
+
+constexpr u32 KW_KEY = 77, KW_OTHER = 78;
+enum kw_mutation { KW_NONE, KW_ZERO, KW_ROW, KW_NOKEY };
+
+// the control's change to the routed lookup (bph...0: the function's
+// first lookup)
+void kw_mutate(std::string &t, kw_mutation m)
+{
+	auto replace = [&](const std::string &a, const std::string &b) {
+		const size_t at = t.find(a);
+		if (at == std::string::npos ||
+		    t.find(a, at + 1) != std::string::npos) {
+			printf("mutation text not found once: %s\n", a.c_str());
+			fflush(stdout);
+			_exit(98);
+		}
+		t.replace(at, a.size(), b);
+	};
+	const std::string branch = "\t@%bph_p0 bra \t$Lbph_hit_0;\n\txor.b64";
+	switch (m) {
+	case KW_ZERO: // an unbound word taken as an empty slot: NULL
+		replace(branch,
+			"\t@%bph_p0 bra \t$Lbph_hit_0;\n"
+			"\tsetp.eq.u64 \t%bph_q0, %bph_x0, 0;\n"
+			"\t@%bph_q0 mov.u64 \t%bph_v0, 0;\n"
+			"\t@%bph_q0 bra \t$Lbph_join_0;\n\txor.b64");
+		break;
+	case KW_ROW: // the bound branch's row + 1 (header + 8)
+		replace(branch, "\t@%bph_p0 add.u64 \t%bph_h0, %bph_h0, 8;\n" +
+					branch);
+		break;
+	case KW_NOKEY: // the key test dropped
+		replace("\tsetp.eq.and.u32 \t%bph_p0, %bph_hk0, " +
+				std::to_string(KW_KEY) + ", %bph_p0;\n",
+			"");
+		break;
+	default:
+		break;
+	}
+}
+
+// One configuration: KW_KEY's row below r ("kw-below") or above
+// ("kw-above"); a control on the above layout. Returns 0 when every check
+// holds (a control: when it fails exactly as predicted).
+int run_keyword(const std::string &what)
+{
+	if (!use_primary_context())
+		return 0;
+	const bool below = what == "kw-below";
+	const kw_mutation mut = what == "kw-ctl-zero"  ? KW_ZERO :
+				what == "kw-ctl-row"   ? KW_ROW :
+				what == "kw-ctl-nokey" ? KW_NOKEY :
+							 KW_NONE;
+	const u64 max = 600;
+	const layout l = layout_for(max, SHARDS);
+	const u64 kw_row = below ? 5 : 550, other_row = 3;
+	if (home_slot(KW_KEY, l.log_slots) == home_slot(KW_OTHER, l.log_slots)) {
+		printf("RESULT keyword: the two keys share a home slot\n");
+		return 3;
+	}
+	std::vector<u64> blk(l.total / 8, 0);
+	const u64 live = make_header(KW_KEY, kw_row, ST_LIVE),
+		  other = make_header(KW_OTHER, other_row, ST_LIVE);
+	blk[slot_offset(l, home_slot(KW_KEY, l.log_slots)) / 8] = live;
+	blk[slot_offset(l, home_slot(KW_OTHER, l.log_slots)) / 8] = other;
+	for (u64 r : { kw_row, other_row })
+		for (u64 sh = 0; sh < (r < l.r ? SHARDS : 1); sh++)
+			blk[value_offset(l, r, (u32)sh) / 8] = r * 1000 + sh;
+	blk[ctl_offset(CTL_COUNT) / 8] = 600;
+	std::string probe = KEYWORD_PROBE;
+	auto put = [&](const std::string &w, u64 v) {
+		for (size_t at; (at = probe.find(w)) != std::string::npos;)
+			probe.replace(at, w.size(), std::to_string(v));
+	};
+	put("KW_KEY", KW_KEY);
+	put("KW_MAX", max);
+	put("KW_SHARDS", SHARDS);
+	CUdeviceptr d_block, d_out;
+	CK(cuMemAlloc(&d_block, l.total));
+	CK(cuMemcpyHtoD(d_block, blk.data(), l.total));
+	attach::hash_map_desc h;
+	h.fd = 14;
+	h.base = d_block;
+	h.max_entries = max;
+	h.shards = SHARDS;
+	h.live_header = [&](u32 k) { return k == KW_KEY ? live : 0; };
+	attach::thread_local_routing_stats st;
+	std::string routed = attach::route_thread_local_maps(
+		".version 7.8\n.target " + cuda_test::device_sm_arch() +
+			"\n.address_size 64\n" + probe,
+		{ "kw_k" }, {}, 0, &st, {}, { h });
+	if (st.hash_lookups != 1 || st.hash_key_words != 1 ||
+	    st.hash_key_words_bound != 1) {
+		printf("RESULT keyword: lookups %d, words %d, bound %d\n",
+		       st.hash_lookups, st.hash_key_words,
+		       st.hash_key_words_bound);
+		return 4;
+	}
+	routed.erase(0, routed.find(".address_size 64\n") +
+				strlen(".address_size 64\n"));
+	kw_mutate(routed, mut);
+	cuda_test::test_module mod(routed.c_str());
+	const u64 n = 1024;
+	CK(cuMemAlloc(&d_out, 16 * n));
+	auto set_global = [&](const char *name, u64 v) {
+		CUdeviceptr g;
+		size_t size;
+		CK(cuModuleGetGlobal(&g, &size, mod.module, name));
+		CK(cuMemcpyHtoD(g, &v, 8));
+	};
+	set_global("test_out", d_out);
+	set_global("test_base", d_block);
+	const std::string word = "__bpftime_dhk_14_" + std::to_string(KW_KEY);
+	struct result {
+		u64 differ = 0, null_routed = 0, null_walk = 0;
+		std::vector<u64> routed;
+	};
+	auto launch = [&](u64 preset) {
+		set_global(word.c_str(), preset);
+		CK(cuMemsetD8(d_out, 0, 16 * n));
+		mod.launch("kw_k", (unsigned)(n / 256), 256, { n });
+		std::vector<u64> out(2 * n);
+		CK(cuMemcpyDtoH(out.data(), d_out, 16 * n));
+		result r;
+		for (u64 i = 0; i < n; i++) {
+			r.routed.push_back(out[2 * i]);
+			r.differ += out[2 * i] != out[2 * i + 1];
+			r.null_routed += out[2 * i] == 0;
+			r.null_walk += out[2 * i + 1] == 0;
+		}
+		return r;
+	};
+	const struct {
+		const char *name;
+		u64 v;
+	} presets[] = {
+		{ "live", live },
+		{ "0", 0 },
+		{ "claiming", make_header(KW_KEY, 0, ST_CLAIMING) },
+		{ "refused", make_header(KW_KEY, 0, ST_REFUSED) },
+		{ "opaque", OPAQUE_WORD },
+		{ "another key", other },
+		{ "low half", live & 0xffffffffull },
+		{ "high half", live & ~0xffffffffull },
+	};
+	int bad = 0;
+	if (mut == KW_NONE) {
+		for (const auto &p : presets) {
+			const result r = launch(p.v);
+			printf("RESULT %s preset %s: %" PRIu64
+			       " threads, pointers differ %" PRIu64
+			       ", routed NULL %" PRIu64 ", walk NULL %" PRIu64 "\n",
+			       what.c_str(), p.name, n, r.differ, r.null_routed,
+			       r.null_walk);
+			if (r.differ || r.null_walk)
+				bad++;
+		}
+		// the bound branch ran: K's slot emptied, the bound word still
+		// answers, the unbound one gives NULL (today's path finds the
+		// slot empty)
+		const u64 zero = 0;
+		CK(cuMemcpyHtoD(d_block + slot_offset(l, home_slot(KW_KEY,
+								  l.log_slots)),
+				&zero, 8));
+		const result b = launch(live), u = launch(0);
+		const u64 lo = d_block + value_offset(l, kw_row, 0),
+			  hi = d_block + value_offset(l, kw_row,
+						      kw_row < l.r ? SHARDS - 1 : 0);
+		u64 outside = 0;
+		for (u64 a : b.routed)
+			outside += a < lo || a > hi;
+		printf("RESULT %s slot emptied: bound word NULL %" PRIu64
+		       ", outside K's row %" PRIu64 "; unbound word NULL %" PRIu64
+		       " of %" PRIu64 "\n",
+		       what.c_str(), b.null_routed, outside, u.null_routed, n);
+		if (b.null_routed || outside || u.null_routed != n)
+			bad++;
+	} else {
+		// the predicted outcomes (RULES-s5.md)
+		bool predicted = false;
+		if (mut == KW_ZERO) {
+			const result r = launch(0);
+			printf("RESULT %s preset 0: differ %" PRIu64
+			       ", routed NULL %" PRIu64 "\n",
+			       what.c_str(), r.differ, r.null_routed);
+			predicted = r.differ == n && r.null_routed == n;
+		} else if (mut == KW_ROW) {
+			const result r = launch(live), z = launch(0);
+			printf("RESULT %s preset live: differ %" PRIu64
+			       "; preset 0: differ %" PRIu64 "\n",
+			       what.c_str(), r.differ, z.differ);
+			predicted = r.differ == n && z.differ == 0;
+		} else if (mut == KW_NOKEY) {
+			const result r = launch(other), k = launch(live);
+			printf("RESULT %s preset another key: differ %" PRIu64
+			       "; preset live: differ %" PRIu64 "\n",
+			       what.c_str(), r.differ, k.differ);
+			predicted = r.differ == n && k.differ == 0;
+		}
+		printf("control %s: %s\n", what.c_str(),
+		       predicted ? "failed as predicted" : "NOT as predicted");
+		bad = predicted ? 0 : 1;
+	}
+	cuMemFree(d_out);
+	cuMemFree(d_block);
+	fflush(stdout);
+	return bad == 0 ? 0 : 1;
+}
+
 // The shipped text called as the routing pass will call it (S3.9).
 const char ABI_KERNELS[] = R"PTX(
 .visible .entry devhash_abi_insert(
@@ -3039,6 +3342,8 @@ TEST_CASE("Device hash GPU child", "[.devhash-gpu-child]")
 		rc = run_hash_snapshot();
 	else if (w == "routed")
 		rc = run_routed();
+	else if (w.rfind("kw-", 0) == 0)
+		rc = run_keyword(w);
 	else if (w == "s5-first")
 		rc = run_s5_first();
 	else if (w == "s5-e2e")
@@ -3300,6 +3605,25 @@ TEST_CASE("Routed 1533 calls agree with the walk on the GPU",
 	if (!have_gpu())
 		SKIP("no GPU");
 	check_child("routed", std::chrono::seconds(120));
+}
+
+TEST_CASE("Constant keys' words give the walk's pointer for every preset",
+	  "[gpu-devhash-device]")
+{
+	if (!have_gpu())
+		SKIP("no GPU");
+	check_child("kw-below", std::chrono::seconds(120));
+	check_child("kw-above", std::chrono::seconds(120));
+}
+
+TEST_CASE("Constant keys' words: the controls fail as predicted",
+	  "[gpu-devhash-device]")
+{
+	if (!have_gpu())
+		SKIP("no GPU");
+	check_child("kw-ctl-zero", std::chrono::seconds(120));
+	check_child("kw-ctl-row", std::chrono::seconds(120));
+	check_child("kw-ctl-nokey", std::chrono::seconds(120));
 }
 
 // ---- S5: the copy and the delivery in the agent (plan S5 tests)

@@ -227,6 +227,8 @@ int nv_attach_impl::create_attach_with_ebpf_callback(
 			probe_kernels.insert(kernel);
 		hook_entries[id] = std::move(entry);
 		this->map_basic_info = data.map_basic_info;
+		if (data.devhash_live_header)
+			this->devhash_live_header = data.devhash_live_header;
 		if (data.comm_shared_mem == 0) {
 			SPDLOG_ERROR(
 				"comm_shared_mem is null when creating CUDA attach for {}",
@@ -1062,6 +1064,20 @@ nv_attach_impl::route_thread_local_maps_of_module(const std::string &ptx,
 			d.base = (uint64_t)(uintptr_t)m.extra_buffer;
 			d.max_entries = (uint64_t)(uint32_t)m.max_entries;
 			d.shards = m.max_thread_count;
+			// plan step S5: the constant keys' words start bound for
+			// keys live now (never fails the load: 0 on any error)
+			if (devhash_live_header && d.base != 0) {
+				auto query = devhash_live_header;
+				const int fd = d.fd;
+				const uint64_t base = d.base;
+				d.live_header = [query, fd, base](uint32_t key) {
+					try {
+						return query(fd, base, key);
+					} catch (...) {
+						return (uint64_t)0;
+					}
+				};
+			}
 			hashes.push_back(d);
 			continue;
 		}
@@ -1121,10 +1137,11 @@ nv_attach_impl::route_thread_local_maps_of_module(const std::string &ptx,
 		SPDLOG_INFO("Thread-local area kept in memory: {}", why);
 	if (!hashes.empty())
 		SPDLOG_INFO(
-			"Device hash maps in {}: {} lookups inline, {} updates made insert calls, {} deletes made -22, devhash functions {}",
+			"Device hash maps in {}: {} lookups inline, {} updates made insert calls, {} deletes made -22, devhash functions {}; constant keys' words: {} made, {} bound at patch time",
 			file_name, st.hash_lookups, st.hash_inserts,
 			st.hash_deletes,
-			st.devhash_text_inserted ? "inserted" : "not needed");
+			st.devhash_text_inserted ? "inserted" : "not needed",
+			st.hash_key_words, st.hash_key_words_bound);
 	if (!recs.empty())
 		SPDLOG_INFO(
 			"Record streams in {}: {} output calls made emit calls, {} made count calls, {} left to the trampoline, record stream functions {}",

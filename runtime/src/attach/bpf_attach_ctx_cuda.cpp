@@ -803,6 +803,28 @@ void bpf_attach_ctx::prepare_record_streams(const handler_manager *manager)
 	}
 }
 
+uint64_t bpf_attach_ctx::devhash_live_header(int fd, uint64_t base,
+					     uint32_t key) const
+{
+	// as create_map_basic_info reads the table (no lock); 1533 maps with a
+	// copy are pinned by this process (prepare_device_hash_copies)
+	const auto *manager = shm_holder.global_shared_memory.get_manager();
+	if (manager == nullptr || fd < 0 || (size_t)fd >= manager->size())
+		return 0;
+	const auto &handler = manager->get_handler(fd);
+	if (!std::holds_alternative<bpf_map_handler>(handler))
+		return 0;
+	const auto &map = std::get<bpf_map_handler>(handler);
+	if (map.type != bpf_map_type::BPF_MAP_TYPE_GPU_DEVICE_HASH_MAP)
+		return 0;
+	auto impl = map.try_get_device_hash_map_impl();
+	if (!impl || *impl == nullptr || base == 0 ||
+	    gpu_model::find_device_hash_copy(*impl, nullptr) !=
+		    (CUdeviceptr)base)
+		return 0;
+	return (*impl)->mirror_live_header(key);
+}
+
 std::vector<attach::MapBasicInfo>
 bpf_attach_ctx::create_map_basic_info(int filled_size)
 {

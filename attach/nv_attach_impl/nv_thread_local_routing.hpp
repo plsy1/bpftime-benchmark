@@ -16,6 +16,9 @@
 // lifetime kernel), a kernel-scope .local lives in the kernel's frame, and
 // call arguments may be registers (PTX ISA 7.1). Measured: step0b C1.
 #include <cstdint>
+#include <functional>
+#include <map>
+#include <tuple>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -132,11 +135,25 @@ struct device_array_desc {
 // lookup or update was rewritten. Without a copy, or with a non-constant
 // fd, the trampoline keeps the call (lookup NULL, update -1, delete -22).
 // Adds through a lookup's result take the global form, as for 1531.
+//
+// Constant keys (plan gpu/opt-plan-20261207 step S5): a lookup whose key is a
+// constant K (the forwarded key register defined once, by a mov of a decimal
+// in 0..2^32-1) first reads a word of its own, .visible .const
+// __bpftime_dhk_<fd>_<K>, declared once per module and (fd, K) before the
+// module's first function: a word that holds live(K) takes the hit path with
+// that header (no hash, no directory load); any other value (0, claiming,
+// refused, opaque, another key, a torn half) falls through to the path
+// above, whole. The word starts as live_header(K) when the query is given
+// and answers a valid live header of K (row below max_entries), else 0; a
+// live header never changes during the device block's life, so a set word
+// stays true.
 struct hash_map_desc {
 	int fd;
 	uint64_t base; // device block, 0 if none
 	uint64_t max_entries;
 	uint64_t shards; // as 1531's
+	// K's live header at patch time, 0 when not live (or unknown)
+	std::function<uint64_t(uint32_t key)> live_header;
 };
 
 // Record streams (1534; results gpu/rec-design-20261129, STAGE1 section 3):
@@ -187,6 +204,10 @@ struct thread_local_routing_stats {
 	int rec_unrouted = 0; // 1534 calls left to the trampoline
 	int recstream_text_inserted = 0;
 	int device_array_lookups = 0; // constant-fd 1532 lookups made inline
+	int hash_key_words = 0;	      // 1533 constant-key words declared
+	int hash_key_words_bound = 0; // ... holding a live header at patch time
+	// the words declared: symbol -> (fd, key, initial value)
+	std::map<std::string, std::tuple<int, uint32_t, uint64_t>> hash_key_word_list;
 	// why a kernel kept the area in memory (function: reason)
 	std::vector<std::string> byvalue_fallbacks;
 };

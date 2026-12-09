@@ -283,6 +283,11 @@ class nv_gpu_device_hash_map_impl {
 	{
 		return __atomic_load_n(&phase, __ATOMIC_ACQUIRE);
 	}
+	// key's live header in the mirror (phase 2), 0 when it is not live
+	// there: read without a lock (the mirror's writers publish with
+	// release stores; a live slot never changes). The routing pass binds
+	// constant keys' words with it (plan gpu/opt-plan-20261207 step S5).
+	uint64_t mirror_live_header(uint32_t key);
 	// the claim holder's pid (0: none recorded)
 	uint64_t get_owner_pid() const
 	{

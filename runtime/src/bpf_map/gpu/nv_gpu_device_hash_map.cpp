@@ -725,6 +725,17 @@ int64_t nv_gpu_device_hash_map_impl::mirror_find(uint32_t key)
 	return -1;
 }
 
+uint64_t nv_gpu_device_hash_map_impl::mirror_live_header(uint32_t key)
+{
+	if (get_phase() != 2)
+		return 0;
+	const int64_t i = mirror_find(key);
+	if (i < 0)
+		return 0;
+	const uint64_t h = __atomic_load_n(mhdr() + i, __ATOMIC_ACQUIRE);
+	return state_of(h) == ST_LIVE && key_of(h) == key ? h : 0;
+}
+
 uint64_t nv_gpu_device_hash_map_impl::lock_base() const
 {
 	// beyond any segment's end, 4096 bytes per map, from the generation

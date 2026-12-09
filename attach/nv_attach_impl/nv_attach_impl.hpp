@@ -271,6 +271,10 @@ class nv_attach_impl final : public base_attach_impl {
 	std::map<void *, fatbin_record *> symbol_address_to_fatbin;
 	uintptr_t shared_mem_ptr;
 	std::optional<std::vector<MapBasicInfo>> map_basic_info;
+	// plan step S5: 1533 keys' live headers at patch time (the runtime's
+	// query; empty: every constant key's word starts unbound)
+	std::function<uint64_t(int fd, uint64_t base, uint32_t key)>
+		devhash_live_header;
 	void *ptx_compiler_dl_handle = nullptr;
 	nv_attach_impl_ptx_compiler_handler ptx_compiler;
 	/// SHA256 of ELF -> PTX module

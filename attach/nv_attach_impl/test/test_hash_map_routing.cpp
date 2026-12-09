@@ -5,6 +5,7 @@
 #include "ptxpass/core.hpp"
 #include "trampoline/gpu_devhash_layout.h"
 #include <cstdio>
+#include <functional>
 #include <cstdlib>
 #include <string>
 #include <unistd.h>
@@ -537,6 +538,208 @@ TEST_CASE("ptxas accepts the routed module as the attach assembles it",
 	const std::string out = ptxpass::filter_out_version_headers_ptx(
 		wrap_ptx_with_trampoline_for_sm(routed, "sm_87"));
 	char path[] = "/tmp/bpftime-hash-assembled-XXXXXX";
+	const int fd = mkstemp(path);
+	REQUIRE(fd >= 0);
+	REQUIRE(write(fd, out.data(), out.size()) == (ssize_t)out.size());
+	close(fd);
+	const std::string cmd = std::string(ptxas) + " -arch=sm_87 -o /dev/null " +
+				path + " > " + path + ".log 2>&1";
+	const int rc = std::system(cmd.c_str());
+	std::string log;
+	if (FILE *f = fopen((std::string(path) + ".log").c_str(), "r")) {
+		char buf[4096];
+		size_t n = fread(buf, 1, sizeof(buf) - 1, f);
+		buf[n] = 0;
+		log = buf;
+		fclose(f);
+	}
+	unlink(path);
+	unlink((std::string(path) + ".log").c_str());
+	INFO(log);
+	CHECK(rc == 0);
+}
+
+// Plan step S5: a lookup of a constant key K reads its word,
+// __bpftime_dhk_<fd>_<K>, first; live(K) takes the hit path, anything else
+// today's path, whole. The word starts as the query's live header (checked:
+// live, key K, row below max_entries) or 0.
+namespace
+{
+namespace dh = bpftime_devhash;
+// key K stored into the key's slot, then the lookup
+std::string const_key_lookup(uint32_t key, int seq = 20,
+			     const std::string &ret = "%rd55",
+			     const std::string &label = "$L__BB0_5",
+			     const std::string &kreg = "%r7")
+{
+	return "\tmov.u32 \t" + kreg + ", " + std::to_string(key) +
+	       ";\n\tst.local.u32 \t[%rd1+504], " + kreg + ";\n" +
+	       lookup_and_add("", "14", seq, ret, label);
+}
+hash_map_desc h14q(std::function<uint64_t(uint32_t)> q)
+{
+	hash_map_desc d = h14();
+	d.live_header = std::move(q);
+	return d;
+}
+std::string word_decl(const std::string &sym, uint64_t v)
+{
+	return ".visible .const .align 8 .b64 " + sym + " = " +
+	       std::to_string((long long)v) + ";\n";
+}
+} // namespace
+
+TEST_CASE("A constant key's lookup reads its word before the hash",
+	  "[hash-map-routing]")
+{
+	const uint64_t live3 = dh::make_header(3, 5, dh::ST_LIVE);
+	thread_local_routing_stats st;
+	auto out = route(HEAD + func("__retprobe_func__kern", const_key_lookup(3)),
+			 { h14q([&](uint32_t k) { return k == 3 ? live3 : 0; }) },
+			 st);
+	REQUIRE(st.hash_lookups == 1);
+	CHECK(st.hash_key_words == 1);
+	CHECK(st.hash_key_words_bound == 1);
+	// declared once, before the first function, with the live header
+	CHECK(count(out, "__bpftime_dhk_14_3 = ") == 1);
+	CHECK(has(out, word_decl("__bpftime_dhk_14_3", live3)));
+	CHECK(out.find(word_decl("__bpftime_dhk_14_3", live3)) <
+	      out.find(".func"));
+	// the word, its tests, the hit branch, then today's hash
+	CHECK(has(emitted_lookup(out),
+		  "\tcvt.u64.u32 \t%bph_kk0, %bph_k0;\n"
+		  "\tld.const.b64 \t%bph_h0, [__bpftime_dhk_14_3];\n"
+		  "\tand.b64 \t%bph_x0, %bph_h0, " +
+			  std::to_string(dh::STATE_MASK) +
+			  ";\n"
+			  "\tshr.u64 \t%bph_v0, %bph_h0, " +
+			  std::to_string(dh::KEY_SHIFT) +
+			  ";\n"
+			  "\tcvt.u32.u64 \t%bph_hk0, %bph_v0;\n"
+			  "\tsetp.eq.u64 \t%bph_p0, %bph_x0, " +
+			  std::to_string(dh::ST_LIVE) +
+			  ";\n"
+			  "\tsetp.eq.and.u32 \t%bph_p0, %bph_hk0, 3, %bph_p0;\n"
+			  "\t@%bph_p0 bra \t$Lbph_hit_0;\n"
+			  "\txor.b64 \t%bph_x0, %bph_kk0, "));
+	// today's path is all still there: the directory load and the walk
+	CHECK(has(emitted_lookup(out), "ld.relaxed.gpu.global.b64 \t%bph_h0"));
+	CHECK(has(emitted_lookup(out), "__bpftime_devhash_lookup"));
+}
+
+TEST_CASE("A constant key's word starts at 0 unless the query answers live(K)",
+	  "[hash-map-routing]")
+{
+	struct {
+		const char *what;
+		std::function<uint64_t(uint32_t)> q;
+	} cases[] = {
+		{ "no query", nullptr },
+		{ "not live", [](uint32_t) { return (uint64_t)0; } },
+		{ "another key",
+		  [](uint32_t) { return dh::make_header(4, 5, dh::ST_LIVE); } },
+		{ "claiming",
+		  [](uint32_t) { return dh::make_header(3, 0, dh::ST_CLAIMING); } },
+		{ "refused",
+		  [](uint32_t) { return dh::make_header(3, 0, dh::ST_REFUSED); } },
+		{ "opaque", [](uint32_t) { return dh::OPAQUE_WORD; } },
+		{ "row at max_entries",
+		  [](uint32_t) { return dh::make_header(3, 260, dh::ST_LIVE); } },
+	};
+	for (auto &c : cases) {
+		INFO(c.what);
+		thread_local_routing_stats st;
+		auto out = route(HEAD + func("__retprobe_func__kern",
+					     const_key_lookup(3)),
+				 { h14q(c.q) }, st);
+		CHECK(st.hash_key_words == 1);
+		CHECK(st.hash_key_words_bound == 0);
+		CHECK(has(out, word_decl("__bpftime_dhk_14_3", 0)));
+		CHECK(has(out, "ld.const.b64 \t%bph_h0, [__bpftime_dhk_14_3];"));
+	}
+	// the last valid row is fine
+	thread_local_routing_stats st;
+	const uint64_t last = dh::make_header(3, 259, dh::ST_LIVE);
+	auto out = route(HEAD + func("__retprobe_func__kern", const_key_lookup(3)),
+			 { h14q([&](uint32_t) { return last; }) }, st);
+	CHECK(st.hash_key_words_bound == 1);
+	CHECK(has(out, word_decl("__bpftime_dhk_14_3", last)));
+}
+
+TEST_CASE("Only a key register set once by an immediate gets a word",
+	  "[hash-map-routing]")
+{
+	auto q = [](uint32_t k) { return dh::make_header(k, 1, dh::ST_LIVE); };
+	// a key from memory
+	{
+		thread_local_routing_stats st;
+		auto out = route(HEAD + func("__retprobe_func__kern",
+					     "\tld.u32 \t%r7, [%rd9];\n"
+					     "\tst.local.u32 \t[%rd1+504], %r7;\n" +
+						     lookup_and_add("", "14")),
+				 { h14q(q) }, st);
+		CHECK(st.hash_lookups == 1);
+		CHECK(st.hash_key_words == 0);
+		CHECK_FALSE(has(out, "__bpftime_dhk"));
+	}
+	// a key register written twice
+	{
+		thread_local_routing_stats st;
+		auto out = route(HEAD + func("__retprobe_func__kern",
+					     "\tmov.u32 \t%r7, 3;\n"
+					     "\tadd.u32 \t%r7, %r7, 1;\n"
+					     "\tst.local.u32 \t[%rd1+504], %r7;\n" +
+						     lookup_and_add("", "14")),
+				 { h14q(q) }, st);
+		CHECK(st.hash_key_words == 0);
+		CHECK_FALSE(has(out, "__bpftime_dhk"));
+	}
+	// no device copy: the trampoline keeps the call, no word
+	{
+		thread_local_routing_stats st;
+		hash_map_desc d = h14q(q);
+		d.base = 0;
+		auto out = route(HEAD + func("__retprobe_func__kern",
+					     const_key_lookup(3)),
+				 { d }, st);
+		CHECK(st.hash_lookups == 0);
+		CHECK_FALSE(has(out, "__bpftime_dhk"));
+	}
+}
+
+TEST_CASE("Two lookups of one key share its word, another key gets its own",
+	  "[hash-map-routing]")
+{
+	auto q = [](uint32_t k) { return dh::make_header(k, k, dh::ST_LIVE); };
+	thread_local_routing_stats st;
+	auto out = route(HEAD + func("__retprobe_func__kern",
+				     const_key_lookup(3, 20, "%rd55", "$L__BB0_5", "%r7") +
+					     const_key_lookup(3, 21, "%rd65", "$L__BB0_6", "%r8") +
+					     const_key_lookup(9, 22, "%rd75", "$L__BB0_7", "%r9")),
+			 { h14q(q) }, st);
+	CHECK(st.hash_lookups == 3);
+	CHECK(st.hash_key_words == 2);
+	CHECK(st.hash_key_words_bound == 2);
+	CHECK(count(out, ".b64 __bpftime_dhk_14_3 = ") == 1);
+	CHECK(count(out, ".b64 __bpftime_dhk_14_9 = ") == 1);
+	CHECK(count(out, "[__bpftime_dhk_14_3];") == 2);
+	CHECK(count(out, "[__bpftime_dhk_14_9];") == 1);
+}
+
+TEST_CASE("ptxas accepts a routed module with constant keys' words",
+	  "[hash-map-routing]")
+{
+	const char *ptxas = "/usr/local/cuda/bin/ptxas";
+	if (access(ptxas, X_OK) != 0)
+		SKIP("no ptxas");
+	auto q = [](uint32_t k) { return dh::make_header(k, 7, dh::ST_LIVE); };
+	thread_local_routing_stats st;
+	auto out = route(HEAD + func("__retprobe_func__kern",
+				     const_key_lookup(3) +
+					     const_key_lookup(9, 21, "%rd65", "$L__BB0_6", "%r8")),
+			 { h14q(q) }, st);
+	REQUIRE(st.hash_key_words == 2);
+	char path[] = "/tmp/bpftime-hash-words-XXXXXX";
 	const int fd = mkstemp(path);
 	REQUIRE(fd >= 0);
 	REQUIRE(write(fd, out.data(), out.size()) == (ssize_t)out.size());

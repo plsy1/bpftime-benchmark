@@ -177,6 +177,10 @@ public:
 	// address of their values.
 	std::vector<attach::MapBasicInfo>
 	create_map_basic_info(int filled_size);
+	// The live header of key in 1533 map fd's mirror, when base is this
+	// process's device copy of it; 0 otherwise (plan step S5: the routing
+	// pass's query for constant keys' words; no lock, no copy)
+	uint64_t devhash_live_header(int fd, uint64_t base, uint32_t key) const;
 	// Whether the host-call watcher now waits on the request flag (WFE
 	// mode, a probed kernel may run) rather than sleeping between requests.
 	bool cuda_watcher_waits_on_flag() const

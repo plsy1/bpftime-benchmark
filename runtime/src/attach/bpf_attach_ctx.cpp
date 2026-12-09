@@ -647,6 +647,11 @@ int bpf_attach_ctx::instantiate_bpf_link_handler_at(
 				prog->get_insns().size());
 			nv_attach_private_data.map_basic_info =
 				this->create_map_basic_info(1024);
+			nv_attach_private_data.devhash_live_header =
+				[this](int fd, uint64_t base, uint32_t key) {
+					return this->devhash_live_header(
+						fd, base, key);
+				};
 			attach_id =
 				attach_impl->create_attach_with_ebpf_callback(
 					[=](void *mem, size_t mem_size,
