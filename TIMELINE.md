@@ -806,6 +806,15 @@ and fp16 convolution.
   probe with a consumer (most attempts kept) no change was shown; there the empty probe ran
   0.6-0.7% faster on S6 with identical PTX, which is not explained. The user asked to continue
   with the remaining steps without asking.
+- GPU map model, 12-10: plan step S5 built in part (bpftime 0d1ee3987, results
+  `gpu/s5-build-20261210`, rules first). A device hash map lookup with a constant key that is live
+  when the module is patched now reads the key's header from a `.const` word: no hash, no directory
+  load (lud 2.7-2.8 ms per run, 28% of the map's cost; tg 509-525 us per token, 38-39%). The first
+  form gave every constant key a word, to be bound later at a delivery; it made every lookup of a
+  missing key dearer beyond resolution (lud +0.17/+0.38 ms, tg +80/+124 us per token), so its own
+  rule rejected it. The kept variant leaves other keys exactly as before (byte-identical PTX), and
+  the delivery-time binding is not built. On tg the empty probe again timed differently between
+  agent builds with identical PTX.
 - Open: Gum's per-function usage counter under many threads; the agent's own load time (about
   9 ms); the CUDA late path (`bpftime attach` to a running GPU process; 5–9 µs per launch slower
   than official's); fixes not yet offered upstream.
