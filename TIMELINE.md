@@ -778,6 +778,16 @@ and fp16 convolution.
   prediction, about 9 ms of 40, is not excluded). Nsight Compute could not be used (the load hook is bypassed under it); nsys and the
   driver's occupancy calculator replaced it. K10's "0.5 ms of a 1.7 ms launch" averaged unlike
   launches (34 of about 9.2 ms, 34 of about 0.45 ms) and is replaced.
+- GPU map model, 12-09: plan step S1 built and timed (bpftime efbc0cad3 + docs 8d6aa64d7,
+  results `gpu/s1-build-20261209`, rules first). A 1532 lookup with a constant fd is now inline
+  code in the routing pass (no helper call, no map-type dispatch), and 1532 numbers threads
+  warp-adjacent on both paths (one-dimensional launches keep the old number). `l2SelectMinK`
+  is back at 48 registers, 10 blocks per SM. Against the frozen S2 build in two passes: no
+  regression, and gains beyond resolution on all three cells. FAISS k-selection: 1532's cost
+  from 34.1-34.5 to 0.43-0.58 ms per run (the remainder is beyond resolution, so by the rule P14
+  is not removed). llama.cpp tg: the drop from 24.4-24.5% to 16.4-16.7% (7.55 / 7.82 points, at
+  or just under the plan's 8-9). RoPE-K: from 9.8-9.9% to 0.66-0.84%. The register cap K11
+  suggested is not built.
 - Open: Gum's per-function usage counter under many threads; the agent's own load time (about
   9 ms); the CUDA late path (`bpftime attach` to a running GPU process; 5–9 µs per launch slower
   than official's); fixes not yet offered upstream.
