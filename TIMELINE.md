@@ -828,6 +828,14 @@ and fp16 convolution.
   read as another key's live slot, a record stream word as a count that never existed. The
   measured speed-up (K5) would need an argument from the Orin's hardware instead, which is the
   user's call.
+- GPU map model, 12-10: plan step S8 (record stream pass scheduling) diagnosed, built and timed,
+  not kept by its own rule (bpftime 242f4264c local, results `gpu/s8-pass-sched-20261210`). Thread
+  stacks during the held launch call: on CUTLASS the agent waited for bpftime's own module-loading
+  lock while the application's fatbin was patched and compiled; on hotspot for the driver's lock,
+  held by the application's device-to-host copy for the whole region, so no pass can run there.
+  Counting only the pass's CPU time in the schedule's guard makes CUTLASS deliver 5.6-5.9 million
+  records per run instead of 32,768, but hotspot ran 0.01-0.04% slower beyond its A/A resolution
+  in both passes, which the step's rule counts as a regression. All plan steps have now run.
 - Open: Gum's per-function usage counter under many threads; the agent's own load time (about
   9 ms); the CUDA late path (`bpftime attach` to a running GPU process; 5–9 µs per launch slower
   than official's); fixes not yet offered upstream.
