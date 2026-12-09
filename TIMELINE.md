@@ -815,6 +815,13 @@ and fp16 convolution.
   rule rejected it. The kept variant leaves other keys exactly as before (byte-identical PTX), and
   the delivery-time binding is not built. On tg the empty probe again timed differently between
   agent builds with identical PTX.
+- GPU map model, 12-10: plan step S7 built and timed (bpftime 15199111a, results
+  `gpu/s7-build-20261210`, rules first). A device hash map delivery now reads the reservation count
+  first; when it has not changed since a full delivery that left no half-made claim, no key can have
+  become live, so the delivery reads only the known rows instead of the whole directory. With the
+  tools' default 262,144-entry map a delivery fell from 7.1 ms to 0.5 ms and llama.cpp tg ran
+  409-534 us per token faster (52-68 ms per tg128 run); a 64-entry map is unchanged within
+  resolution. A test control that reads the count after the directory misses a key, as predicted.
 - Open: Gum's per-function usage counter under many threads; the agent's own load time (about
   9 ms); the CUDA late path (`bpftime attach` to a running GPU process; 5–9 µs per launch slower
   than official's); fixes not yet offered upstream.
