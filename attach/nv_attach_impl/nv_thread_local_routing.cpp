@@ -1612,29 +1612,35 @@ std::string route_function_body(
 				st.keys_forwarded++;
 			const int n = hash_seq++;
 			if (id == 1) {
-				// plan step S5: a constant key's word
+				// plan step S5 (amendment A1): a constant key live
+				// at patch time gets a word holding its header; any
+				// other key keeps today's lookup, unchanged (a word
+				// read on every miss cost lud and tg measurably)
 				std::string word;
 				uint32_t key = 0;
 				long long kv = 0;
 				if (constant_key(fbody, fwd, &kv)) {
 					key = (uint32_t)kv;
 					namespace dh = bpftime_devhash;
-					word = "__bpftime_dhk_" + std::to_string(fd) +
-					       "_" + std::to_string(key);
-					if (!st.hash_key_word_list.count(word)) {
+					const std::string sym =
+						"__bpftime_dhk_" + std::to_string(fd) +
+						"_" + std::to_string(key);
+					if (st.hash_key_word_list.count(sym)) {
+						word = sym;
+					} else {
 						const hash_map_desc &d = hh->second;
 						uint64_t h = d.live_header ?
 								     d.live_header(key) :
 								     0;
-						if (dh::state_of(h) != dh::ST_LIVE ||
-						    dh::key_of(h) != key ||
-						    dh::row_of(h) >= d.max_entries)
-							h = 0;
-						st.hash_key_word_list[word] =
-							std::make_tuple((int)fd, key, h);
-						st.hash_key_words++;
-						if (h != 0)
+						if (dh::state_of(h) == dh::ST_LIVE &&
+						    dh::key_of(h) == key &&
+						    dh::row_of(h) < d.max_entries) {
+							word = sym;
+							st.hash_key_word_list[word] =
+								std::make_tuple((int)fd, key, h);
+							st.hash_key_words++;
 							st.hash_key_words_bound++;
+						}
 					}
 				}
 				out += hash_lookup(hh->second, fd, n, trim(km[1]),

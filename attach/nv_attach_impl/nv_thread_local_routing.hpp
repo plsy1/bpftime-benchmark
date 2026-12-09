@@ -136,17 +136,18 @@ struct device_array_desc {
 // fd, the trampoline keeps the call (lookup NULL, update -1, delete -22).
 // Adds through a lookup's result take the global form, as for 1531.
 //
-// Constant keys (plan gpu/opt-plan-20261207 step S5): a lookup whose key is a
-// constant K (the forwarded key register defined once, by a mov of a decimal
-// in 0..2^32-1) first reads a word of its own, .visible .const
-// __bpftime_dhk_<fd>_<K>, declared once per module and (fd, K) before the
-// module's first function: a word that holds live(K) takes the hit path with
-// that header (no hash, no directory load); any other value (0, claiming,
-// refused, opaque, another key, a torn half) falls through to the path
-// above, whole. The word starts as live_header(K) when the query is given
-// and answers a valid live header of K (row below max_entries), else 0; a
-// live header never changes during the device block's life, so a set word
-// stays true.
+// Constant keys (plan gpu/opt-plan-20261207 step S5, amendment A1): a lookup
+// whose key is a constant K (the forwarded key register defined once, by a
+// mov of a decimal in 0..2^32-1) and that live_header answers with a valid
+// live header of K at patch time (row below max_entries) first reads a word
+// of its own, .visible .const __bpftime_dhk_<fd>_<K> holding that header,
+// declared once per module and (fd, K) before the module's first function:
+// live(K) takes the hit path with that header (no hash, no directory load);
+// any other value falls through to the path above, whole. A live header
+// never changes during the device block's life, so the word stays true.
+// Every other key keeps the path above unchanged: a word read on every
+// lookup of a missing key cost lud and tg measurably (results
+// gpu/s5-build-20261210), so words are not bound later.
 struct hash_map_desc {
 	int fd;
 	uint64_t base; // device block, 0 if none
@@ -205,7 +206,7 @@ struct thread_local_routing_stats {
 	int recstream_text_inserted = 0;
 	int device_array_lookups = 0; // constant-fd 1532 lookups made inline
 	int hash_key_words = 0;	      // 1533 constant-key words declared
-	int hash_key_words_bound = 0; // ... holding a live header at patch time
+	int hash_key_words_bound = 0; // ... all bound at patch time (A1)
 	// the words declared: symbol -> (fd, key, initial value)
 	std::map<std::string, std::tuple<int, uint32_t, uint64_t>> hash_key_word_list;
 	// why a kernel kept the area in memory (function: reason)

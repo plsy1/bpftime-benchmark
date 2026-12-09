@@ -559,10 +559,11 @@ TEST_CASE("ptxas accepts the routed module as the attach assembles it",
 	CHECK(rc == 0);
 }
 
-// Plan step S5: a lookup of a constant key K reads its word,
-// __bpftime_dhk_<fd>_<K>, first; live(K) takes the hit path, anything else
-// today's path, whole. The word starts as the query's live header (checked:
-// live, key K, row below max_entries) or 0.
+// Plan step S5 (amendment A1): a lookup of a constant key K that the query
+// answers live at patch time (checked: live, key K, row below max_entries)
+// reads its word, __bpftime_dhk_<fd>_<K>, holding that header, first;
+// live(K) takes the hit path, anything else today's path, whole. Any other
+// constant key keeps today's lookup unchanged.
 namespace
 {
 namespace dh = bpftime_devhash;
@@ -627,7 +628,7 @@ TEST_CASE("A constant key's lookup reads its word before the hash",
 	CHECK(has(emitted_lookup(out), "__bpftime_devhash_lookup"));
 }
 
-TEST_CASE("A constant key's word starts at 0 unless the query answers live(K)",
+TEST_CASE("A constant key gets no word unless the query answers live(K)",
 	  "[hash-map-routing]")
 {
 	struct {
@@ -652,10 +653,12 @@ TEST_CASE("A constant key's word starts at 0 unless the query answers live(K)",
 		auto out = route(HEAD + func("__retprobe_func__kern",
 					     const_key_lookup(3)),
 				 { h14q(c.q) }, st);
-		CHECK(st.hash_key_words == 1);
+		// amendment A1: today's lookup, unchanged
+		CHECK(st.hash_lookups == 1);
+		CHECK(st.hash_key_words == 0);
 		CHECK(st.hash_key_words_bound == 0);
-		CHECK(has(out, word_decl("__bpftime_dhk_14_3", 0)));
-		CHECK(has(out, "ld.const.b64 \t%bph_h0, [__bpftime_dhk_14_3];"));
+		CHECK_FALSE(has(out, "__bpftime_dhk"));
+		CHECK_FALSE(has(out, "ld.const.b64 \t%bph_h0"));
 	}
 	// the last valid row is fine
 	thread_local_routing_stats st;
