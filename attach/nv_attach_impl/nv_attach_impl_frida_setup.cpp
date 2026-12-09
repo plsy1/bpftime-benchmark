@@ -92,6 +92,13 @@ static bool cuda_graph_stream_is_capturing(cudaStream_t stream)
 	return status != cudaStreamCaptureStatusNone;
 }
 
+// threads of a launch, for nv_attach_impl::check_device_array_threads
+static uint64_t launch_threads(dim3 grid, dim3 block)
+{
+	return (uint64_t)grid.x * grid.y * grid.z * block.x * block.y *
+	       block.z;
+}
+
 static cudaError_t
 cuda_launch_kernel_common(nv_attach_impl *impl, void *original_fn_ptr,
 			  const void *func, dim3 grid_dim, dim3 block_dim,
@@ -192,6 +199,8 @@ cuda_launch_kernel_common(nv_attach_impl *impl, void *original_fn_ptr,
 					shared_mem, stream);
 		}
 		impl->record_patched_launch(stream);
+		impl->check_device_array_threads(
+			launch_threads(grid_dim, block_dim));
 		return cudaSuccess;
 	}
 
@@ -203,8 +212,10 @@ cuda_launch_kernel_common(nv_attach_impl *impl, void *original_fn_ptr,
 	if (!impl->is_late_bootstrap_done()) {
 		auto err = original(func, grid_dim, block_dim, args, shared_mem,
 				    stream);
-		if (err == cudaSuccess)
-			impl->note_launch_if_probed(func, stream);
+		if (err == cudaSuccess &&
+		    impl->note_launch_if_probed(func, stream))
+			impl->check_device_array_threads(
+				launch_threads(grid_dim, block_dim));
 		return err;
 	}
 
@@ -241,6 +252,8 @@ cuda_launch_kernel_common(nv_attach_impl *impl, void *original_fn_ptr,
 						shared_mem, stream);
 			}
 			impl->record_patched_launch(stream);
+			impl->check_device_array_threads(
+				launch_threads(grid_dim, block_dim));
 			return cudaSuccess;
 		}
 		BPFTIME_LOG_WARN_RATELIMITED(
@@ -575,8 +588,13 @@ static CUresult cu_launch_kernel_common(
 				    block_dim_x, block_dim_y, block_dim_z,
 				    shared_mem_bytes, stream, kernel_params,
 				    extra);
-		if (err == CUDA_SUCCESS)
-			impl->note_launch_if_probed(func, stream);
+		if (err == CUDA_SUCCESS &&
+		    impl->note_launch_if_probed(func, stream))
+			impl->check_device_array_threads(
+				launch_threads(dim3(grid_dim_x, grid_dim_y,
+						    grid_dim_z),
+					       dim3(block_dim_x, block_dim_y,
+						    block_dim_z)));
 		return err;
 	}
 
@@ -595,6 +613,10 @@ static CUresult cu_launch_kernel_common(
 				// after the launch: detach waits for it
 				impl->record_patched_launch(
 					reinterpret_cast<cudaStream_t>(stream));
+				impl->check_device_array_threads(launch_threads(
+					dim3(grid_dim_x, grid_dim_y, grid_dim_z),
+					dim3(block_dim_x, block_dim_y,
+					     block_dim_z)));
 				return err;
 			}
 			BPFTIME_LOG_WARN_RATELIMITED(

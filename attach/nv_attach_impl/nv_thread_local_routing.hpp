@@ -95,6 +95,26 @@ struct sum_map_desc {
 	uint64_t shards; // (SM slots, a power of two) x 32 lanes
 };
 
+// Device per-thread arrays (1532; plan gpu/opt-plan-20261207, step S1):
+// with a device copy, a lookup with a constant map fd becomes the calling
+// thread's slot of the key inline, as the trampoline's device_array_offset
+// computes it: the warp-adjacent thread number (the block's linear number x
+// the block size + the thread's linear number in its block, x fastest, in
+// the same unsigned arithmetic), both bounds (key < entries, thread <
+// threads), copy + (key x threads + thread) x value size, else NULL; the
+// geometry and the copy as constants. Its result joins the sum maps'
+// registers (64-bit adds on it take the global form). Without a copy, or
+// with a non-constant fd, the trampoline keeps the call. The inline path
+// prints nothing for a thread outside the map: the agent warns on the CPU
+// when a launch of a patched kernel has more threads than the map.
+struct device_array_desc {
+	int fd;
+	uint64_t base; // device copy, 0 if none
+	uint64_t value_size;
+	uint64_t max_entries;
+	uint64_t threads;
+};
+
 // Device hash maps (1533; plan results gpu/hash-build-plan-20261127, D1,
 // S6): with a device copy (base, the block from the agent's pre-pass), a
 // lookup with a constant map fd becomes the inline hit path (the key's
@@ -161,6 +181,7 @@ struct thread_local_routing_stats {
 	int rec_counts = 0; // ... made count calls (SIZE, ALIGN, NORING)
 	int rec_unrouted = 0; // 1534 calls left to the trampoline
 	int recstream_text_inserted = 0;
+	int device_array_lookups = 0; // constant-fd 1532 lookups made inline
 	// why a kernel kept the area in memory (function: reason)
 	std::vector<std::string> byvalue_fallbacks;
 };
@@ -176,7 +197,8 @@ std::string route_thread_local_maps(const std::string &ptx,
 				    thread_local_routing_stats *stats,
 				    const std::vector<sum_map_desc> &sum_maps = {},
 				    const std::vector<hash_map_desc> &hash_maps = {},
-				    const std::vector<rec_stream_desc> &rec_maps = {});
+				    const std::vector<rec_stream_desc> &rec_maps = {},
+				    const std::vector<device_array_desc> &array_maps = {});
 } // namespace attach
 } // namespace bpftime
 #endif

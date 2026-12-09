@@ -465,6 +465,28 @@ Per-thread array maps (1502, 1512) and single-copy GPU arrays (1503, 1504,
 thread of a module prints one warning in the application (it used to print
 per thread and write past the map: threadhist corrupted the segment).
 
+Device per-thread arrays (1532, plan `gpu/opt-plan-20261207` step S1, 12-09):
+a lookup with a constant map fd on a map with a device copy is made inline by
+the routing pass (`device_array_lookup` in `nv_thread_local_routing.cpp`): the
+thread's slot from immediates (copy, thread count, entries, value size), no
+helper call and no map-type dispatch; the trampoline's helper 1 keeps the other
+lookups (`device_array_offset`). Both number threads warp-adjacent
+(`warp_adjacent_thread_id`: the block's linear number times the block size plus
+the thread's linear number in its block, x fastest), so a warp's lanes take
+adjacent slots whatever the block's shape; for one-dimensional launches the
+number is the old one. 1502/1512 and the 1527 ring keep `getGlobalThreadId`.
+The inline path prints nothing: the agent warns once per map, on the CPU, after
+a launch of probed code with more threads than the map
+(`check_device_array_threads`; both launch hooks, the load-substitution and the
+late paths; graph launches are not checked). Why: as built, helper 1's dispatch
+raised FAISS's `l2SelectMinK` from 48 to 49 registers, 10 to 9 blocks per SM
+(results `gpu/opt-checks4-20261209`, check K11); the warp-adjacent number took
+llama.cpp's RoPE-K from 9.7-9.9% to 0.7% (results `gpu/rec-cost-20261201`,
+section 5b). Tests: `[device-array-routing]` (bpftime_nv_attach_tests),
+`[gpu-device-array]` (bpftime_runtime_tests: both paths give every thread the
+same slot on 1-D, 2-D and 3-D launches, NULL past the map; the control swaps
+`tid.x` and `tid.y` in the inline text and is caught).
+
 A map lookup answers with `cuda::gpu_address_of_map_value`: device and
 managed memory as they are, host memory through the device mapping of the
 registered range it lies in (`cuMemHostGetDevicePointer`), NULL for memory

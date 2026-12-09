@@ -240,9 +240,15 @@ class nv_attach_impl final : public base_attach_impl {
 	// (a host stub of cudaLaunchKernel, or a CUfunction) runs probed code,
 	// note it in launch_activity() so the host-call watcher stays awake
 	// while it may run.
-	void note_launch_if_probed(const void *host_function,
+	// Returns whether it does.
+	bool note_launch_if_probed(const void *host_function,
 				   cudaStream_t stream);
-	void note_launch_if_probed(CUfunction function, CUstream stream);
+	bool note_launch_if_probed(CUfunction function, CUstream stream);
+	// 1532 (plan S1): the inline lookup gives a thread outside the map NULL
+	// without a word, so a launch of probed code whose threads (grid x
+	// block) exceed an enabled 1532 map's thread count is reported here,
+	// once per map. Free while no launch exceeds the smallest count.
+	void check_device_array_threads(uint64_t threads);
 	void record_original_cufunction_name(CUfunction function,
 					     const std::string &kernel_name);
 	std::optional<std::string>
@@ -369,6 +375,12 @@ class nv_attach_impl final : public base_attach_impl {
 		std::mutex probed_function_mutex;
 		std::unordered_map<CUfunction, bool> probed_function_cache;
 		std::unordered_map<const void *, bool> probed_host_function_cache;
+
+		// 1532 maps the routing inlines (fd, thread count, warned), and
+		// their smallest thread count (0: none)
+		std::atomic<uint64_t> device_array_min_threads{ 0 };
+		std::mutex device_array_mutex;
+		std::vector<std::tuple<int, uint64_t, bool>> device_array_threads;
 	};
 
 std::string add_semicolon_for_variable_lines(std::string input);

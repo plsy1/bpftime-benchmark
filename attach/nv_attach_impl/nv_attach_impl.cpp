@@ -1012,15 +1012,28 @@ nv_attach_impl::route_thread_local_maps_of_module(const std::string &ptx,
 	std::vector<sum_map_desc> sums;
 	std::vector<hash_map_desc> hashes;
 	std::vector<rec_stream_desc> recs;
+	std::vector<device_array_desc> arrays;
 	// 1532's adds must take the .global form the delivery reads with too
-	// (the wrapper's isspacep.global branch), so its maps run the pass
+	// (inline: on its lookups' registers; through the trampoline: the
+	// wrapper's isspacep.global branch), so its maps run the pass
 	bool device_arrays = false;
 	uint64_t area = 0;
 	const auto &info = *this->map_basic_info;
 	for (size_t i = 0; i < info.size(); i++) {
 		const auto &m = info[i];
-		if (m.enabled && m.map_type == 1532 /* device per-thread */)
+		if (m.enabled && m.map_type == 1532 /* device per-thread */) {
+			// base 0 (no copy in this process): the trampoline keeps
+			// the calls
 			device_arrays = true;
+			device_array_desc d;
+			d.fd = (int)i;
+			d.base = (uint64_t)(uintptr_t)m.extra_buffer;
+			d.value_size = (uint64_t)(uint32_t)m.value_size;
+			d.max_entries = (uint64_t)(uint32_t)m.max_entries;
+			d.threads = m.max_thread_count;
+			arrays.push_back(d);
+			continue;
+		}
 		if (m.enabled && m.map_type == 1531 /* sum array */) {
 			sum_map_desc d;
 			d.fd = (int)i;
@@ -1071,7 +1084,26 @@ nv_attach_impl::route_thread_local_maps_of_module(const std::string &ptx,
 			kernels.push_back(k);
 	thread_local_routing_stats st;
 	auto out = route_thread_local_maps(ptx, kernels, descs, area, &st, sums,
-					   hashes, recs);
+					   hashes, recs, arrays);
+	if (st.device_array_lookups > 0) {
+		std::lock_guard<std::mutex> guard(device_array_mutex);
+		for (const auto &d : arrays) {
+			if (d.base == 0 || d.threads == 0)
+				continue;
+			bool known = false;
+			for (const auto &e : device_array_threads)
+				known = known || std::get<0>(e) == d.fd;
+			if (known)
+				continue;
+			device_array_threads.emplace_back(d.fd, d.threads,
+							  false);
+			const uint64_t least = device_array_min_threads.load(
+				std::memory_order_relaxed);
+			if (least == 0 || d.threads < least)
+				device_array_min_threads.store(
+					d.threads, std::memory_order_relaxed);
+		}
+	}
 	SPDLOG_INFO(
 		"Thread-local maps in {}: {} bytes per thread, {} kernels, {} probe calls, {} probe functions given the area's address ({} lookups made direct, {} helper calls given the area), {} other probe functions, by value among them ({} helper calls given 0), {} generic atomics guarded; sum maps: {} lookups inline, {} atomics on their values made global; {} lookup keys forwarded",
 		file_name, area, st.kernels, st.call_sites, st.routed_functions,
@@ -1098,6 +1130,10 @@ nv_attach_impl::route_thread_local_maps_of_module(const std::string &ptx,
 			"Record streams in {}: {} output calls made emit calls, {} made count calls, {} left to the trampoline, record stream functions {}",
 			file_name, st.rec_emits, st.rec_counts, st.rec_unrouted,
 			st.recstream_text_inserted ? "inserted" : "not needed");
+	if (!arrays.empty())
+		SPDLOG_INFO(
+			"Device per-thread arrays in {}: {} lookups inline (warp-adjacent thread numbers)",
+			file_name, st.device_array_lookups);
 	return out;
 }
 
@@ -1715,13 +1751,32 @@ bool nv_attach_impl::runs_probed_code(CUfunction f)
 	return probed;
 }
 
-void nv_attach_impl::note_launch_if_probed(CUfunction function, CUstream stream)
+bool nv_attach_impl::note_launch_if_probed(CUfunction function, CUstream stream)
 {
-	if (runs_probed_code(function))
-		launch_activity().note(stream);
+	if (!runs_probed_code(function))
+		return false;
+	launch_activity().note(stream);
+	return true;
 }
 
-void nv_attach_impl::note_launch_if_probed(const void *host_function,
+void nv_attach_impl::check_device_array_threads(uint64_t threads)
+{
+	const uint64_t least =
+		device_array_min_threads.load(std::memory_order_relaxed);
+	if (least == 0 || threads <= least)
+		return;
+	std::lock_guard<std::mutex> guard(device_array_mutex);
+	for (auto &[fd, count, warned] : device_array_threads) {
+		if (warned || threads <= count)
+			continue;
+		warned = true;
+		SPDLOG_WARN(
+			"bpftime: a launch of probed code has {} threads, more than GPU per-thread array map {} covers ({} threads): lookups of the threads past it return NULL. Set BPFTIME_MAP_GPU_THREAD_COUNT for the syscall server to cover every thread",
+			threads, fd, count);
+	}
+}
+
+bool nv_attach_impl::note_launch_if_probed(const void *host_function,
 					   cudaStream_t stream)
 {
 	std::optional<bool> cached;
@@ -1736,7 +1791,7 @@ void nv_attach_impl::note_launch_if_probed(const void *host_function,
 		// (a CUDA 13 kernel handle): look up only without a pending
 		// error of the application's, and clear ours.
 		if (cudaPeekAtLastError() != cudaSuccess)
-			return;
+			return false;
 		cudaFunction_t f = nullptr;
 		bool probed = false;
 		if (cudaGetFuncBySymbol(&f, host_function) == cudaSuccess)
@@ -1749,6 +1804,7 @@ void nv_attach_impl::note_launch_if_probed(const void *host_function,
 	}
 	if (*cached)
 		launch_activity().note(reinterpret_cast<CUstream>(stream));
+	return *cached;
 }
 
 void nv_attach_impl::record_patched_launch_event(CUstream stream)

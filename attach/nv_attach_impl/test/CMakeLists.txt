@@ -7,6 +7,7 @@ set(TEST_SOURCES
     test_late_path.cpp
     test_robustness.cpp
     test_sum_map_routing.cpp
+    test_device_array_routing.cpp
     test_hash_map_routing.cpp
     test_thread_local_byvalue.cpp
     test_devhash_layout.cpp

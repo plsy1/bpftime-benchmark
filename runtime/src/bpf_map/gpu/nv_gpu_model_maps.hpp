@@ -12,7 +12,11 @@
 // The agent copies them into this object's shared values (delivery):
 //   1531: max_entries values, each word summed over the (SM, lane) shards
 //         the GPU spread its adds over;
-//   1532: as 1502/1512, a value per key and thread index ([key][tid]).
+//   1532: a value per key and thread ([key][thread]), as 1502/1512, but
+//         the thread numbered warp-adjacent since plan step S1 (12-09): the
+//         block's linear number x the block size + the thread's linear
+//         number in its block, x fastest (for one-dimensional launches
+//         blockIdx.x x blockDim.x + threadIdx.x, as before).
 // A lookup of key max_entries + i returns status word i (below).
 #include "bpf_map/map_common_def.hpp"
 #include "cuda.h"

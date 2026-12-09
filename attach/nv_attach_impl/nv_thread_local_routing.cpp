@@ -813,6 +813,86 @@ std::string sum_lookup(const sum_map_desc &d, long long fd, int n,
 	return o.str();
 }
 
+// ------------------------------- device per-thread arrays (1532, plan S1)
+
+bool device_array_has_copy(const device_array_desc &d)
+{
+	return d.base != 0 && d.threads != 0 && d.max_entries != 0 &&
+	       d.value_size != 0;
+}
+
+// a constant-fd lookup of a 1532 map with a device copy: the calling
+// thread's slot of the key, by the trampoline's warp_adjacent_thread_id and
+// device_array_offset (same arithmetic: in-block number and block size in
+// 32 bits, ctaid.y + nctaid.y x ctaid.z in 32 bits, the rest in 64), or NULL
+// for a thread or key outside the map
+std::string device_array_lookup(const device_array_desc &d, long long fd,
+				int n, const std::string &key_ptr,
+				const std::string &ret, const std::string &fwd,
+				int fwd_width)
+{
+	std::ostringstream o;
+	const std::string P = "%bpda" + std::to_string(n) + "_";
+	auto r = [&](int i) { return P + "r" + std::to_string(i); };
+	auto a = [&](int i) { return P + "a" + std::to_string(i); };
+	auto p = [&](int i) { return P + "p" + std::to_string(i); };
+	o << "{ // bpftime device-array lookup, map " << fd << "\n";
+	o << "\t.reg .pred \t" << P << "p<2>;\n"
+	  << "\t.reg .b32 \t" << P << "r<6>;\n"
+	  << "\t.reg .b64 \t" << P << "a<3>;\n"
+	  << key_into(r(0), key_ptr, fwd, fwd_width)
+	  << "\tsetp.lt.u32 \t" << p(0) << ", " << r(0) << ", "
+	  << d.max_entries << ";\n"
+	  // in-block number: tid.x + ntid.x * (tid.y + ntid.y * tid.z)
+	  << "\tmov.u32 \t" << r(1) << ", %tid.z;\n"
+	  << "\tmov.u32 \t" << r(2) << ", %ntid.y;\n"
+	  << "\tmov.u32 \t" << r(3) << ", %tid.y;\n"
+	  << "\tmad.lo.u32 \t" << r(1) << ", " << r(1) << ", " << r(2)
+	  << ", " << r(3) << ";\n"
+	  << "\tmov.u32 \t" << r(3) << ", %ntid.x;\n"
+	  << "\tmov.u32 \t" << r(4) << ", %tid.x;\n"
+	  << "\tmad.lo.u32 \t" << r(1) << ", " << r(1) << ", " << r(3)
+	  << ", " << r(4) << ";\n"
+	  // block size: ntid.x * ntid.y * ntid.z
+	  << "\tmul.lo.u32 \t" << r(2) << ", " << r(3) << ", " << r(2)
+	  << ";\n"
+	  << "\tmov.u32 \t" << r(3) << ", %ntid.z;\n"
+	  << "\tmul.lo.u32 \t" << r(2) << ", " << r(2) << ", " << r(3)
+	  << ";\n"
+	  // block: (ctaid.y + nctaid.y * ctaid.z) * nctaid.x + ctaid.x
+	  << "\tmov.u32 \t" << r(3) << ", %ctaid.z;\n"
+	  << "\tmov.u32 \t" << r(4) << ", %nctaid.y;\n"
+	  << "\tmov.u32 \t" << r(5) << ", %ctaid.y;\n"
+	  << "\tmad.lo.u32 \t" << r(3) << ", " << r(3) << ", " << r(4)
+	  << ", " << r(5) << ";\n"
+	  << "\tmov.u32 \t" << r(4) << ", %nctaid.x;\n"
+	  << "\tmul.wide.u32 \t" << a(0) << ", " << r(3) << ", " << r(4)
+	  << ";\n"
+	  << "\tmov.u32 \t" << r(5) << ", %ctaid.x;\n"
+	  << "\tcvt.u64.u32 \t" << a(1) << ", " << r(5) << ";\n"
+	  << "\tadd.u64 \t" << a(0) << ", " << a(0) << ", " << a(1) << ";\n"
+	  // thread = block * size + in-block number
+	  << "\tcvt.u64.u32 \t" << a(1) << ", " << r(2) << ";\n"
+	  << "\tcvt.u64.u32 \t" << a(2) << ", " << r(1) << ";\n"
+	  << "\tmad.lo.u64 \t" << a(0) << ", " << a(0) << ", " << a(1)
+	  << ", " << a(2) << ";\n"
+	  << "\tsetp.lt.and.u64 \t" << p(1) << ", " << a(0) << ", "
+	  << d.threads << ", " << p(0) << ";\n"
+	  // copy + (key * threads + thread) * value size
+	  << "\tcvt.u64.u32 \t" << a(1) << ", " << r(0) << ";\n"
+	  << "\tmul.lo.u64 \t" << a(1) << ", " << a(1) << ", " << d.threads
+	  << ";\n"
+	  << "\tadd.u64 \t" << a(1) << ", " << a(1) << ", " << a(0) << ";\n"
+	  << "\tmul.lo.u64 \t" << a(1) << ", " << a(1) << ", "
+	  << d.value_size << ";\n"
+	  << "\tadd.u64 \t" << a(1) << ", " << a(1) << ", " << d.base
+	  << ";\n"
+	  << "\tselp.b64 \t" << ret << ", " << a(1) << ", 0, " << p(1)
+	  << ";\n"
+	  << "} // bpftime device-array lookup\n";
+	return o.str();
+}
+
 // ------------------------------------------- device hash maps (1533, S6)
 
 bool hash_has_copy(const hash_map_desc &d)
@@ -1373,9 +1453,10 @@ std::string route_function_body(
 	const std::string &fbody, bool routed,
 	const std::map<long long, thread_local_map_desc> &maps,
 	const std::map<long long, sum_map_desc> &sums,
-	const std::map<long long, hash_map_desc> &hashes, const rec_routing &rr,
-	thread_local_routing_stats &st, const std::string &fname,
-	const byvalue_plan *byvalue = nullptr)
+	const std::map<long long, hash_map_desc> &hashes,
+	const std::map<long long, device_array_desc> &arrays,
+	const rec_routing &rr, thread_local_routing_stats &st,
+	const std::string &fname, const byvalue_plan *byvalue = nullptr)
 {
 	static const std::regex p1(
 		R"(st\.param\.b64\s+\[param1\+0\],\s*([^;]+);)");
@@ -1394,8 +1475,9 @@ std::string route_function_body(
 	int sum_seq = 0;
 	int hash_seq = 0;
 	int rec_seq = 0;
-	// registers sum and hash lookups define, with the number of such
-	// definitions
+	int array_seq = 0;
+	// registers sum, hash and device-array lookups define, with the number
+	// of such definitions
 	std::map<std::string, int> sum_defs;
 	for (;;) {
 		size_t b = fbody.find("{ // callseq ", pos);
@@ -1443,6 +1525,7 @@ std::string route_function_body(
 		auto tl = is_const ? maps.find(fd) : maps.end();
 		auto sm = is_const ? sums.find(fd) : sums.end();
 		auto hh = is_const ? hashes.find(fd) : hashes.end();
+		auto da = is_const ? arrays.find(fd) : arrays.end();
 		// a device hash map (1533) with a device copy: lookups inline
 		// with the walk's call behind, updates the insert's call,
 		// deletes -22; without a copy the trampoline answers (D1)
@@ -1507,6 +1590,29 @@ std::string route_function_body(
 					  fwd_width);
 			sum_defs[rm[1].str()]++;
 			st.sum_lookups++;
+			continue;
+		}
+		// a device per-thread array (1532) with a device copy: the
+		// thread's slot inline (S1); without one the trampoline answers
+		if (id == 1 && da != arrays.end() &&
+		    device_array_has_copy(da->second)) {
+			if (!plain_call_block(block))
+				fail("unexpected instructions in a helper call of " +
+				     fname);
+			std::smatch km, rm;
+			if (!std::regex_search(block, km, p1) ||
+			    !std::regex_search(block, rm, ret))
+				fail("unexpected lookup shape in " + fname);
+			int fwd_width = 0;
+			std::string fwd =
+				forwarded_key(fbody, b, trim(km[1]), &fwd_width);
+			if (!fwd.empty())
+				st.keys_forwarded++;
+			out += device_array_lookup(da->second, fd, array_seq++,
+						   trim(km[1]), rm[1].str(),
+						   fwd, fwd_width);
+			sum_defs[rm[1].str()]++;
+			st.device_array_lookups++;
 			continue;
 		}
 		if (byvalue && id == 1 && tl != maps.end()) {
@@ -1597,7 +1703,8 @@ std::string route_thread_local_maps(const std::string &ptx_in,
 				    thread_local_routing_stats *stats_out,
 				    const std::vector<sum_map_desc> &sum_descs,
 				    const std::vector<hash_map_desc> &hash_descs,
-				    const std::vector<rec_stream_desc> &rec_descs)
+				    const std::vector<rec_stream_desc> &rec_descs,
+				    const std::vector<device_array_desc> &array_descs)
 {
 	thread_local_routing_stats st;
 	rec_routing rr;
@@ -1611,6 +1718,9 @@ std::string route_thread_local_maps(const std::string &ptx_in,
 	std::map<long long, hash_map_desc> hashes;
 	for (auto &d : hash_descs)
 		hashes[d.fd] = d;
+	std::map<long long, device_array_desc> arrays;
+	for (auto &d : array_descs)
+		arrays[d.fd] = d;
 	if (area_bytes > THREAD_LOCAL_AREA_MAX)
 		fail("thread-local maps need " + std::to_string(area_bytes) +
 		     " bytes per thread, more than " +
@@ -1874,7 +1984,7 @@ std::string route_thread_local_maps(const std::string &ptx_in,
 		std::string nbody;
 		if (bv != byvalue_functions.end()) {
 			const byvalue_plan &pl = *bv->second;
-			nbody = route_function_body(fbody, false, maps, sums, hashes, rr, st,
+			nbody = route_function_body(fbody, false, maps, sums, hashes, arrays, rr, st,
 						    f.name, &pl);
 			nbody = by_value_rewrite(nbody, pl, f.name, words,
 						 &st.byvalue_accesses);
@@ -1917,7 +2027,7 @@ std::string route_thread_local_maps(const std::string &ptx_in,
 			else
 				st.area_unused_functions++;
 		} else if (routed) {
-			nbody = route_function_body(fbody, true, maps, sums, hashes, rr, st,
+			nbody = route_function_body(fbody, true, maps, sums, hashes, arrays, rr, st,
 						    f.name);
 			if (!params.empty())
 				fail(f.name + " already has parameters");
@@ -1927,7 +2037,7 @@ std::string route_thread_local_maps(const std::string &ptx_in,
 				f.name + "_bpftime_tl];" + nbody;
 			st.routed_functions++;
 		} else {
-			nbody = route_function_body(fbody, false, maps, sums, hashes, rr, st,
+			nbody = route_function_body(fbody, false, maps, sums, hashes, arrays, rr, st,
 						    f.name);
 			head = ptx.substr(f.params_open,
 					  f.params_close + 1 - f.params_open);

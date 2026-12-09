@@ -243,6 +243,40 @@ __device__ void *array_map_offset(uint64_t idx, const MapBasicInfo &info,
 			tid * info.value_size);
 }
 
+// 1532's thread number (plan step S1): the block's linear number times the
+// block size plus the thread's linear number in its block, x fastest (the
+// order warps are formed in), so a warp's 32 lanes take adjacent slots
+// whatever the block's shape. For one-dimensional launches it equals
+// getGlobalThreadId(). The routing pass computes the same number inline
+// (nv_thread_local_routing.cpp, device_array_lookup), in the same unsigned
+// arithmetic: ctaid.y + nctaid.y * ctaid.z is below 2^32 (both factors at
+// most 65,535), the block size at most 1,024.
+__device__ uint64_t warp_adjacent_thread_id()
+{
+	const uint32_t in_block =
+		threadIdx.x + blockDim.x * (threadIdx.y + blockDim.y * threadIdx.z);
+	const uint32_t size = blockDim.x * blockDim.y * blockDim.z;
+	const uint64_t block =
+		(uint64_t)(blockIdx.y + gridDim.y * blockIdx.z) * gridDim.x +
+		blockIdx.x;
+	return block * size + in_block;
+}
+
+// 1532: the calling thread's copy of entry idx, by the warp-adjacent thread
+// number, or NULL when the thread or the key is outside the map
+static __device__ void *device_array_offset(uint64_t idx,
+					    const MapBasicInfo &info,
+					    uint64_t map)
+{
+	const uint64_t tid = warp_adjacent_thread_id();
+	if (tid >= info.max_thread_count || idx >= (uint64_t)info.max_entries) {
+		warn_outside_map(map, info, tid, idx);
+		return nullptr;
+	}
+	return (void *)((uintptr_t)info.extra_buffer +
+			(idx * info.max_thread_count + tid) * info.value_size);
+}
+
 // Entry idx of a single-copy array map, or NULL when the key is outside it.
 static __device__ void *shared_array_offset(uint64_t idx,
 					    const MapBasicInfo &info,
@@ -320,8 +354,8 @@ extern "C" __noinline__ __device__ uint64_t _bpf_helper_ext_0001(
 		if (map_info.extra_buffer == nullptr)
 			return 0;
 		auto real_key = *(uint32_t *)(uintptr_t)key;
-		return (uint64_t)(uintptr_t)array_map_offset(real_key, map_info,
-							     map);
+		return (uint64_t)(uintptr_t)device_array_offset(real_key,
+								map_info, map);
 	}
 	// IPC-based per-thread array map
 	if (map_info.map_type == BPF_MAP_TYPE_PERGPUTD_ARRAY_MAP) {
