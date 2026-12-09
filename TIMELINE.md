@@ -788,6 +788,15 @@ and fp16 convolution.
   is not removed). llama.cpp tg: the drop from 24.4-24.5% to 16.4-16.7% (7.55 / 7.82 points, at
   or just under the plan's 8-9). RoPE-K: from 9.8-9.9% to 0.66-0.84%. The register cap K11
   suggested is not built.
+- GPU map model, 12-09: plan step S3 built and timed (bpftime 6fb19426b, results
+  `gpu/s3-build-20261209`, rules first). 1530's by-value word is now a register of the kernel
+  instead of a `.local` slot; the patched PTX is check K1's measured rung byte for byte (up to the
+  register's name). Against the frozen S1 build in two passes: no regression. With a value the exit
+  uses, lud gains 4.14-4.20 ms per run (91-92% of the probe's cost) and llama.cpp tg 237 us per
+  token (32-35%), both above K1's bound; with a dead value 1530's cost is gone (within resolution
+  of the empty probes; on tg by the two-pass rule, pass 1 alone beyond). `lud_internal` 36 to 34 registers; FAISS's `l2SelectMinK` stays at 48
+  registers and 10 blocks per SM. A runner bug (tg under eager module loading, OOM in the untimed
+  dump pass) was fixed before any timed run.
 - Open: Gum's per-function usage counter under many threads; the agent's own load time (about
   9 ms); the CUDA late path (`bpftime attach` to a running GPU process; 5–9 µs per launch slower
   than official's); fixes not yet offered upstream.
