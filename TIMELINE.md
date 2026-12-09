@@ -797,6 +797,15 @@ and fp16 convolution.
   of the empty probes; on tg by the two-pass rule, pass 1 alone beyond). `lud_internal` 36 to 34 registers; FAISS's `l2SelectMinK` stays at 48
   registers and 10 blocks per SM. A runner bug (tg under eager module loading, OOM in the untimed
   dump pass) was fixed before any timed run.
+- GPU map model, 12-10: plan step S6 built and timed (bpftime 9fea623f1, results
+  `gpu/s6-build-20261210`, rules first). Every record-stream emit call now has the emit function's
+  hint inline before it: a full or closed stream is refused and counted in the probe, with one
+  warp-combined add on its SM group's counter word, and only a reservation calls emit. Against the
+  frozen S3 build: no regression; without a consumer 1534's cost fell from 12.4-12.6 to 6.4-6.6 ms
+  per lud run (48%) and from 1,484-1,581 to 1,319-1,324 us per tg token (18-19%). On a lane-0
+  probe with a consumer (most attempts kept) no change was shown; there the empty probe ran
+  0.6-0.7% faster on S6 with identical PTX, which is not explained. The user asked to continue
+  with the remaining steps without asking.
 - Open: Gum's per-function usage counter under many threads; the agent's own load time (about
   9 ms); the CUDA late path (`bpftime attach` to a running GPU process; 5–9 µs per launch slower
   than official's); fixes not yet offered upstream.
