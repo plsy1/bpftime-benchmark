@@ -645,7 +645,9 @@ Details: `attach/nv_attach_impl/README.md`, "CUDA Attach: Load-Time Substitution
 - GPU ringbuf: write the record, `membar.sys`, then publish the tail; drop oversize records;
   the drain reads the tail (acquire) and stores each head (release) after reading; one poller
   per map.
-- GPU array maps: a thread or key beyond the map gets NULL / `-E2BIG` with one warning.
+- GPU array maps: a thread or key beyond the map gets NULL / `-E2BIG` with one warning. Inline
+  1532 lookups warn for threads on the CPU at launch (graph launches unchecked) and give a key
+  past the map NULL without a warning.
 
 Details: `attach/nv_attach_impl/README.md`, "CUDA Attach: Host Calls And GPU Ringbuf".
 

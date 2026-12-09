@@ -478,14 +478,20 @@ number is the old one. 1502/1512 and the 1527 ring keep `getGlobalThreadId`.
 The inline path prints nothing: the agent warns once per map, on the CPU, after
 a launch of probed code with more threads than the map
 (`check_device_array_threads`; both launch hooks, the load-substitution and the
-late paths; graph launches are not checked). Why: as built, helper 1's dispatch
-raised FAISS's `l2SelectMinK` from 48 to 49 registers, 10 to 9 blocks per SM
+late paths; graph launches are not checked); a key past the map's entries gets
+NULL from the inline path with no warning (helper 1 still warns on the
+device). Why: as built, helper 1's dispatch raised FAISS's `l2SelectMinK` from
+48 to 49 registers, 10 to 9 blocks per SM
 (results `gpu/opt-checks4-20261209`, check K11); the warp-adjacent number took
 llama.cpp's RoPE-K from 9.7-9.9% to 0.7% (results `gpu/rec-cost-20261201`,
 section 5b). Tests: `[device-array-routing]` (bpftime_nv_attach_tests),
 `[gpu-device-array]` (bpftime_runtime_tests: both paths give every thread the
 same slot on 1-D, 2-D and 3-D launches, NULL past the map; the control swaps
-`tid.x` and `tid.y` in the inline text and is caught).
+`tid.x` and `tid.y` in the inline text and is caught). Measured as built
+(results `gpu/s1-build-20261209`, against S2): 1532's cost on FAISS's
+`l2SelectMinK` fell from 34.1-34.5 to 0.43-0.58 ms per run (48 registers, 10
+blocks per SM), on llama.cpp's `mul_mat_vec_q` from a 24.4-24.5% to a 16.4-16.7%
+drop, on RoPE-K from 9.8-9.9% to 0.66-0.84%.
 
 A map lookup answers with `cuda::gpu_address_of_map_value`: device and
 managed memory as they are, host memory through the device mapping of the
