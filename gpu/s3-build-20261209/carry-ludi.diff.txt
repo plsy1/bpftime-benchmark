@@ -1,0 +1,22 @@
+# lud_internal with mo1530l: the kernel's text, S1 build (efbc0cad3, <) against S3 build (6fb19426b, >)
+# S1 dump 9a5f8812832f4274ac88d98e261288569bcf6e0f3502f6fa8959ec4a46779756.ptx, S3 dump acdada91eab0a00c472603ef67f9409afeb07ae52b5285a68eae17372e939c13.ptx
+7c7
+< 	.local .align 8 .b8 	__bpftime_tv[8];
+---
+> 	.reg .b64 	%bpftime_tv<1>;
+9c9
+< 	st.local.u64 	[__bpftime_tv+0], 0;
+---
+> 	mov.u64 	%bpftime_tv0, 0;
+12c12
+<     ld.local.u64 	%bpftime_tv_a0, [__bpftime_tv+0];
+---
+>     mov.u64 	%bpftime_tv_a0, %bpftime_tv0;
+14c14
+< 	st.local.u64 	[__bpftime_tv+0], %bpftime_tv_r0;
+---
+> 	mov.u64 	%bpftime_tv0, %bpftime_tv_r0;
+116c116
+< ld.local.u64 	%bpftime_tv_a0, [__bpftime_tv+0];
+---
+> mov.u64 	%bpftime_tv_a0, %bpftime_tv0;

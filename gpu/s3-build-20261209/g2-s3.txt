@@ -1,0 +1,22 @@
+S3 gate G2 (dumps of the S1 build efbc0cad3 and the S3 build; ptxas sm_87 -O3 -v; cuobjdump -sass)
+  (a) empty2_ludi: S1 and S3 modules byte-identical (fb02ed8829d41d58 / fb02ed8829d41d58)
+  (a) empty2_tgk: S1 and S3 modules byte-identical (15838859085bffe9 / 15838859085bffe9)
+  (b) mo1530l_ludi: S3 module equals K1's `reg` variant of S1's (renamed)
+  (b) mo1530l_tgk: S3 module equals K1's `reg` variant of S1's (renamed)
+  probed kernels (registers, stack frame, spill stores/loads, STL/LDL in SASS):
+    empty2_ludi    S1  34 regs,    0 B, spills 0/0, STL 0 LDL 0 -> S3  34 regs,    0 B, spills 0/0, STL 0 LDL 0
+    mo1530l_ludi   S1  36 regs,    8 B, spills 0/0, STL 2 LDL 1 -> S3  34 regs,    0 B, spills 0/0, STL 0 LDL 0
+  (c) mo1530_ludi on S3: STL 0, LDL 0, stack 0 B: passes
+    mo1530_ludi    S1  36 regs,    8 B, spills 0/0, STL 2 LDL 0 -> S3  34 regs,    0 B, spills 0/0, STL 0 LDL 0
+    empty2_tgk     S1  56 regs,    0 B, spills 0/0, STL 0 LDL 0 -> S3  56 regs,    0 B, spills 0/0, STL 0 LDL 0
+    mo1530l_tgk    S1  56 regs,    8 B, spills 0/0, STL 2 LDL 1 -> S3  56 regs,    0 B, spills 0/0, STL 0 LDL 0
+  (c) mo1530_tgk on S3: STL 0, LDL 0, stack 0 B: passes
+    mo1530_tgk     S1  56 regs,    8 B, spills 0/0, STL 2 LDL 0 -> S3  56 regs,    0 B, spills 0/0, STL 0 LDL 0
+    mo1530l_fsel   S1  48 regs,    8 B, spills 0/0, STL 2 LDL 1 -> S3  48 regs,    0 B, spills 0/0, STL 0 LDL 0
+      l2SelectMinK on S1: calculator 48 registers, 10 blocks per SM (128 threads)
+      l2SelectMinK on S3: calculator 48 registers, 10 blocks per SM (128 threads)
+  (d) fsel mo1530l: S3 10 blocks per SM, S1 10: passes
+    mo1530_fsel    S1  48 regs,    8 B, spills 0/0, STL 2 LDL 0 -> S3  48 regs,    0 B, spills 0/0, STL 0 LDL 0
+      l2SelectMinK on S1: calculator 48 registers, 10 blocks per SM (128 threads)
+      l2SelectMinK on S3: calculator 48 registers, 10 blocks per SM (128 threads)
+  G2 PASSES
