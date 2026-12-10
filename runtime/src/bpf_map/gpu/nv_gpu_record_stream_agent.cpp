@@ -228,13 +228,14 @@ bool launch(state_t &s, reg &r, uint32_t flags)
 		 pa = r.pass, cp = r.e, ss = r.s;
 	uint32_t fl = flags;
 	void *sa[] = { &bp, &sp, &pa, &fl, &cp, &ss };
-	CUresult rc = cuLaunchKernel(s.f_switch, 1, 1, 1, 96, 1, 1, 0, r.stream,
-				     sa, nullptr);
+	CUresult rc = attach::probed_launch_activity::agent_launch(
+		s.f_switch, 1, 1, 1, 96, 1, 1, 0, r.stream, sa, nullptr);
 	r.scanned = (flags & (SW_GRANT | SW_LATE_OK | SW_FINAL)) != 0;
 	if (rc == CUDA_SUCCESS && r.scanned) {
 		void *ca[] = { &bp, &sp, &pa, &cp, &ss };
-		rc = cuLaunchKernel(s.f_scan, (uint32_t)((r.e + 255) / 256), 1,
-				    1, 256, 1, 1, 0, r.stream, ca, nullptr);
+		rc = attach::probed_launch_activity::agent_launch(
+			s.f_scan, (uint32_t)((r.e + 255) / 256), 1, 1, 256, 1,
+			1, 0, r.stream, ca, nullptr);
 	}
 	if (rc != CUDA_SUCCESS) {
 		fail(r, RD_FAILED_LAUNCH);

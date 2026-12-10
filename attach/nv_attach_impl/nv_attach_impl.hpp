@@ -244,6 +244,12 @@ class nv_attach_impl final : public base_attach_impl {
 	bool note_launch_if_probed(const void *host_function,
 				   cudaStream_t stream);
 	bool note_launch_if_probed(CUfunction function, CUstream stream);
+	// Tests only: holds load_substitution_mutex, as the patch and compile
+	// of a fatbin does.
+	std::unique_lock<std::mutex> hold_load_substitution_for_test()
+	{
+		return std::unique_lock<std::mutex>(load_substitution_mutex);
+	}
 	// 1532 (plan S1): the inline lookup gives a thread outside the map NULL
 	// without a word, so a launch of probed code whose threads (grid x
 	// block) exceed an enabled 1532 map's thread count is reported here,

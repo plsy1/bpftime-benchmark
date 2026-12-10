@@ -574,6 +574,11 @@ static CUresult cu_launch_kernel_common(
 		SPDLOG_ERROR("Original cuLaunchKernel function is null");
 		return CUDA_ERROR_UNKNOWN;
 	}
+	// the agent's own kernels (probed_launch_activity::agent_launch)
+	if (probed_launch_activity::agent_launch_depth() != 0)
+		return original(func, grid_dim_x, grid_dim_y, grid_dim_z,
+				block_dim_x, block_dim_y, block_dim_z,
+				shared_mem_bytes, stream, kernel_params, extra);
 	if (impl == nullptr)
 		return original(func, grid_dim_x, grid_dim_y, grid_dim_z,
 				block_dim_x, block_dim_y, block_dim_z,

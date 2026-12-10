@@ -502,6 +502,24 @@ outside the segment). That driver call needs a current context, so the
 watcher thread makes the device's primary context current when it starts
 (without it every lookup returned NULL: the host-call test fails).
 
+The agent launches its own kernels (the GPU maps' delivery snapshots, 1533's
+count and rows kernels, 1534's pass kernels) only through
+`probed_launch_activity::agent_launch`, which holds an `agent_launch_scope`
+(a per-thread depth) around `cuLaunchKernel`; the `cuLaunchKernel` hook hands
+a launch made under it to the original before any other step. Those kernels
+come from modules the agent loads with `cuModuleLoadData`, never from a
+substituted library, so the hook's checks never change what they run; but its
+check of a kernel it has not seen (`runs_probed_code`) takes
+`load_substitution_mutex`, which the application's thread holds across the
+patch and compile of a fatbin. On CUTLASS the first 1534 pass's launch waited
+there 3.5 s, and the pass guard (wall time) put the next pass past the run's
+end: one buffer of 32,768 records delivered per run (plan step S10, results
+`gpu/s10-agent-launch-20261210`; diagnosis `gpu/s8-pass-sched-20261210`).
+`runtime/src/bpf_map/gpu` holds no plain `cuLaunchKernel` call. Test: "An
+agent launch does not wait in the launch hook for a fatbin load"
+(`[gpu-recstream-device]`; with the mutex held 1,000 ms, `agent_launch`
+returns during the hold, a plain launch, the control, does not).
+
 Not covered: several CUDA processes on one segment (each agent zeroes
 `CommSharedMem` at start, and any process's watcher may serve a request).
 Tests: `[cuda-host-call]`, `[cuda-ringbuf]` (bpftime_runtime_tests; the GPU

@@ -462,7 +462,8 @@ CUresult launch_hash_count(CUfunction fn, CUstream stream, uint64_t block,
 	uint64_t word = block + bpftime_devhash::ctl_offset(
 					bpftime_devhash::CTL_COUNT);
 	void *args[] = { &word, &out };
-	return cuLaunchKernel(fn, 1, 1, 1, 1, 1, 1, 0, stream, args, nullptr);
+	return attach::probed_launch_activity::agent_launch(
+		fn, 1, 1, 1, 1, 1, 1, 0, stream, args, nullptr);
 }
 
 CUresult launch_hash_rows(CUfunction fn, CUstream stream, uint64_t block,
@@ -479,8 +480,8 @@ CUresult launch_hash_rows(CUfunction fn, CUstream stream, uint64_t block,
 	const uint64_t items = n + bpftime_devhash::NUM_COUNTERS + 1;
 	const unsigned blocks =
 		(unsigned)std::min<uint64_t>((items + 255) / 256, 1024);
-	return cuLaunchKernel(fn, blocks, 1, 1, 256, 1, 1, 0, stream, args,
-			      nullptr);
+	return attach::probed_launch_activity::agent_launch(
+		fn, blocks, 1, 1, 256, 1, 1, 0, stream, args, nullptr);
 }
 
 // One launch of the hash snapshot over a block (generic address) into a
@@ -500,8 +501,8 @@ CUresult launch_hash_snapshot(CUfunction fn, CUstream stream, uint64_t block,
 	const uint64_t items = slots + bpftime_devhash::NUM_COUNTERS + 1;
 	const unsigned blocks =
 		(unsigned)std::min<uint64_t>((items + 255) / 256, 1024);
-	return cuLaunchKernel(fn, blocks, 1, 1, 256, 1, 1, 0, stream, args,
-			      nullptr);
+	return attach::probed_launch_activity::agent_launch(
+		fn, blocks, 1, 1, 256, 1, 1, 0, stream, args, nullptr);
 }
 
 uint64_t now_ns()
@@ -671,8 +672,8 @@ bool prepare_locked(delivery_state &s, uint64_t deadline_ns, bool stoppable)
 		CUdeviceptr none = 0;
 		uint64_t zero = 0, one = 1;
 		void *args[] = { &none, &none, &zero, &one, &one };
-		r = cuLaunchKernel(s.fn, 1, 1, 1, 32, 1, 1, 0, s.stream, args,
-				   nullptr);
+		r = attach::probed_launch_activity::agent_launch(
+			s.fn, 1, 1, 1, 32, 1, 1, 0, s.stream, args, nullptr);
 		if (r == CUDA_SUCCESS)
 			r = wait_stream(s, deadline_ns, stoppable);
 	}
@@ -823,8 +824,9 @@ uint64_t deliver_locked(delivery_state &s, delivery_kind kind,
 		unsigned blocks =
 			(unsigned)std::min<uint64_t>((n + 255) / 256, 1024);
 		uint64_t a = now_ns();
-		CUresult r = cuLaunchKernel(s.fn, blocks, 1, 1, 256, 1, 1, 0,
-					    s.stream, args, nullptr);
+		CUresult r = attach::probed_launch_activity::agent_launch(
+			s.fn, blocks, 1, 1, 256, 1, 1, 0, s.stream, args,
+			nullptr);
 		uint64_t b = now_ns();
 		if (r == CUDA_SUCCESS)
 			r = wait_stream(s, deadline_ns,

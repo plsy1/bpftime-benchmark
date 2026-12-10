@@ -642,6 +642,9 @@ Details: `attach/nv_attach_impl/README.md`, "CUDA Attach: Load-Time Substitution
   `any_running` only try-locks; the watcher thread runs in relaxed capture mode.
 - Lanes of a warp take the host-call lock in turn (no intra-warp spin). Map lookups return NULL
   for host memory the GPU cannot reach; the watcher makes the primary context current at start.
+- The agent launches its own kernels only through `probed_launch_activity::agent_launch`; the
+  `cuLaunchKernel` hook passes such a launch to the original before any other step (its
+  probed-code check waits for `load_substitution_mutex`).
 - GPU ringbuf: write the record, `membar.sys`, then publish the tail; drop oversize records;
   the drain reads the tail (acquire) and stores each head (release) after reading; one poller
   per map.

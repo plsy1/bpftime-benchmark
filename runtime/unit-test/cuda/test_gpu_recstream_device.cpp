@@ -26,16 +26,19 @@
 #include "bpftime_shm_internal.hpp"
 #include "handler/map_handler.hpp"
 #include <boost/interprocess/shared_memory_object.hpp>
+#include <atomic>
 #include <chrono>
 #include <csignal>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <memory>
 #include <poll.h>
 #include <set>
 #include <string>
 #include <sys/wait.h>
+#include <thread>
 #include <unistd.h>
 #include <utility>
 #include <vector>
@@ -1797,6 +1800,90 @@ int run_routed(const routed_config &c)
 	return v.total == 0 ? 0 : 1;
 }
 
+// ------------------------------------------------- the launch hook (S10)
+// The agent's own launches go to the driver past bpftime's cuLaunchKernel
+// hook (plan step S10): on CUTLASS the first pass's launch waited 3.5 s in it
+// for load_substitution_mutex, which the patch and compile of the
+// application's fatbin held. The child installs the hook (nv_attach_impl with
+// load-time substitution; no fatbin loaded through it, so every launch takes
+// the early path that checks for probed code) and holds the mutex for
+// 1,000 ms while another thread makes the first launch of a kernel the hook
+// has not seen: through agent_launch it returns during the hold; the control
+// (a plain cuLaunchKernel, the path before S10) is still waiting at 500 ms.
+int run_hook(bool agent)
+{
+	using clock = std::chrono::steady_clock;
+	if (!cuda_test::use_primary_context()) {
+		printf("no context\n");
+		return 1;
+	}
+	std::unique_ptr<bpftime::attach::nv_attach_impl> impl;
+	try {
+		impl = std::make_unique<bpftime::attach::nv_attach_impl>(true);
+	} catch (const std::exception &e) {
+		printf("nv_attach_impl: %s\n", e.what());
+		return 1;
+	}
+	const std::string ptx = ".version 7.8\n.target " +
+				cuda_test::device_sm_arch() +
+				"\n.address_size 64\n"
+				".visible .entry s10_empty()\n{\n\tret;\n}\n";
+	CUmodule module = nullptr;
+	CUfunction f = nullptr;
+	if (cuModuleLoadData(&module, ptx.c_str()) != CUDA_SUCCESS ||
+	    cuModuleGetFunction(&f, module, "s10_empty") != CUDA_SUCCESS) {
+		printf("module not loaded\n");
+		return 1;
+	}
+	CUcontext ctx = nullptr;
+	cuCtxGetCurrent(&ctx);
+	std::atomic<bool> returned{ false };
+	std::atomic<int> launch_rc{ -1 };
+	std::atomic<long long> returned_ms{ -1 };
+	auto held = impl->hold_load_substitution_for_test();
+	const auto t0 = clock::now();
+	const auto ms_since = [&] {
+		return (long long)std::chrono::duration_cast<
+			       std::chrono::milliseconds>(clock::now() - t0)
+			.count();
+	};
+	std::thread launcher([&] {
+		cuCtxSetCurrent(ctx);
+		using bpftime::attach::probed_launch_activity;
+		const CUresult r =
+			agent ? probed_launch_activity::agent_launch(
+					f, 1, 1, 1, 1, 1, 1, 0, nullptr,
+					nullptr, nullptr) :
+				cuLaunchKernel(f, 1, 1, 1, 1, 1, 1, 0, nullptr,
+					       nullptr, nullptr);
+		launch_rc.store((int)r);
+		returned_ms.store(ms_since());
+		returned.store(true, std::memory_order_release);
+	});
+	std::this_thread::sleep_for(std::chrono::milliseconds(500));
+	const bool returned_at_500 = returned.load(std::memory_order_acquire);
+	std::this_thread::sleep_until(t0 + std::chrono::milliseconds(1000));
+	const bool returned_in_hold = returned.load(std::memory_order_acquire);
+	held.unlock();
+	launcher.join();
+	const CUresult sync = cuCtxSynchronize();
+	printf("  %s: launch rc %d, returned at %lld ms (hold 1,000 ms), "
+	       "sync %d\n",
+	       agent ? "agent_launch" : "control", launch_rc.load(),
+	       returned_ms.load(), (int)sync);
+	violations v;
+	v.add("the launch failed", launch_rc.load() != CUDA_SUCCESS);
+	v.add("the kernel did not complete", sync != CUDA_SUCCESS);
+	if (agent)
+		v.add("agent_launch waited for the mutex", !returned_in_hold);
+	else
+		v.add("the control returned during the hold (the hold did "
+		      "not reach the hook)",
+		      returned_at_500);
+	cuModuleUnload(module);
+	return v.total == 0 ? 0 : 1;
+}
+
 // ------------------------------------------------- children
 const char *CHILD_ENV = "BPFTIME_RECSTREAM_GPU_CHILD";
 
@@ -1895,6 +1982,8 @@ TEST_CASE("Record stream GPU child", "[.recstream-gpu-child]")
 		rc = run_agent(w);
 	else if (const routed_config *r = find_routed(w))
 		rc = run_routed(*r);
+	else if (w == "hook-agent" || w == "hook-control")
+		rc = run_hook(w == "hook-agent");
 	else {
 		printf("unknown configuration %s\n", what);
 		rc = 99;
@@ -2589,4 +2678,17 @@ TEST_CASE("Record stream delivery on the GPU: passes every 20 ms while the "
 	kill_child(c);
 	INFO(c.output);
 	CHECK(c.status == 0);
+}
+
+TEST_CASE("An agent launch does not wait in the launch hook for a fatbin load",
+	  "[gpu-recstream-device]")
+{
+	if (!have_gpu())
+		SKIP("no GPU");
+	for (const char *what : { "hook-agent", "hook-control" }) {
+		SECTION(what)
+		{
+			check_child(what, std::chrono::seconds(30));
+		}
+	}
 }

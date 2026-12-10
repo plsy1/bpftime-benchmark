@@ -65,6 +65,39 @@ class probed_launch_activity {
 			agent_sync_depth()--;
 		}
 	};
+	// The agent's own kernels (the GPU maps' deliveries, 1534's passes)
+	// never run probed code. They are launched through agent_launch(),
+	// and the cuLaunchKernel hook hands a launch made under an
+	// agent_launch_scope straight to the driver: its bookkeeping for a
+	// kernel it has not seen takes load_substitution_mutex, which the
+	// patch and compile of a fatbin holds for seconds.
+	static int &agent_launch_depth() noexcept
+	{
+		static thread_local int depth = 0;
+		return depth;
+	}
+	struct agent_launch_scope {
+		agent_launch_scope() noexcept
+		{
+			agent_launch_depth()++;
+		}
+		~agent_launch_scope()
+		{
+			agent_launch_depth()--;
+		}
+	};
+	static CUresult agent_launch(CUfunction f, unsigned int grid_x,
+				     unsigned int grid_y, unsigned int grid_z,
+				     unsigned int block_x, unsigned int block_y,
+				     unsigned int block_z, unsigned int shared,
+				     CUstream stream, void **params,
+				     void **extra) noexcept
+	{
+		agent_launch_scope agent;
+		return cuLaunchKernel(f, grid_x, grid_y, grid_z, block_x,
+				      block_y, block_z, shared, stream, params,
+				      extra);
+	}
 	void note_app_sync() noexcept
 	{
 		if (agent_sync_depth() != 0)
