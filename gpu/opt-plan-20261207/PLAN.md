@@ -231,3 +231,14 @@ the mutex held 1,000 ms, a launch through the wrapper returns at 1 ms, a plain l
 Timed against S7 (two passes, all units valid): CUTLASS delivers 5.67-5.82 million records per run instead of 32,768,
 at +2.59-2.66 ms (0.25%); hotspot (records and deliveries as S7), lud, tg and hotspot's empty probe within resolution.
 hotspot's held pass (libcuda's lock, the application's copy) and the rate (P12) stay as they were: the user's call.
+
+12-11 (`gpu/cum-20261210`): **the plan's result in one run.** The section-1 table repeated on the plan-start build
+(p0 = 9cbfc34e1, code of 08ff7993f) and the current build (S10) in the same two passes (396 of 396 units valid);
+p0's patched PTX is byte-identical to the 12-06 dumps for all 14 probes. Throughput lost against the same build's
+zero probe, p0 -> S10: tg 1530 live value 5.8 -> 2.8-3.0%, dead value 2.7% -> within resolution, 1531 4.8 -> 3.9-4.0%,
+1532 24.9 -> 17.0%, 1533 8.9-9.0 -> 5.1%, 1534 (no consumer) 10.3-10.5 -> 8.0-8.1%; lud 1530 live 9.9-10.1 ->
+0.4-0.9%, dead 11.0-11.5% -> 0-0.4% (within resolution in p1 only), 1531 12.5-12.6 -> 12.0-12.5% (not lower
+beyond resolution in p1), 1532 34.6 -> 29.9-30.0%, 1533 16.5 ->
+11.9-12.0%, 1534 19.3-19.5 -> 10.7%. Found on the way: frozen builds must carry their own PTX pass libraries (the
+agent dlopens them from build-cuda); earlier steps are not affected (only S2 changed the passes, and every earlier
+comparison had both builds at or after S2).
