@@ -155,7 +155,8 @@ Valid only if rc 0, csg's override applied (one line), and every accounting iden
   `[cuda-host-call]`, `[cuda-ringbuf]`, `[cuda-watcher-policy]`, `[gpu-devhash-cpu]`,
   `[gpu-devhash-device]`, `[gpu-devhash-s5]`, `[gpu-device-array]`, `[gpu-map-host]`,
   `[gpu-tl-byvalue]`: 81 of 81 cases pass. `bpftime_nv_attach_tests`: 112 of 113; the failure is
-  `[ptx-failure]` (no exception thrown), the known failure that predates S2.
+  `[ptx-failure]` (no exception thrown), the known failure that predates S2. (Added 18:25: S8 counted
+  82 for this list; the 82nd case is `[cuda-no-device]`, run alone afterwards: 1 of 1 passes.)
 - Commit bpftime 92d68ce8c (on the revert 21e5b4823); frozen `builds/s10-92d68ce8c` (agent
   f9a68152..., server 2a02df2e...); `build-cuda` is S10.
 - G2 (17:22, `g2-s10.txt`): the patched PTX of mo1534 csg, hot, ludi, tgk is byte-identical on S7

@@ -22,6 +22,10 @@
   every 5.6 ms takes one buffer. The guard set the next pass in only 3 of 691 passes. A shorter
   period is a cost trade-off: the user's call.
 
+**Since (12-10 evening):** the S8 commit 242f4264c was reverted by its rule (bpftime 21e5b4823), and
+finding A below was built as step S10 and kept (bpftime 92d68ce8c, `gpu/s10-agent-launch-20261210`):
+CUTLASS now delivers mid-run without the CPU-time guard. The text below is S8's record as it was.
+
 **The step.** Plan step S8 (`gpu/opt-plan-20261207/PLAN.md`, section 4), on the user's word of
 12-10 ("昨晚S6之后继续推进其他步骤 不用问我"). Rules: `RULES-s8.md`, written before each part, with
 amendments A1-A3 before the runs they affect.

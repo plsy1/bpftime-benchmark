@@ -74,7 +74,8 @@ load" runs two children. Each installs the hook (`nv_attach_impl(true)`) and hol
 
 The other suites:
 - record-stream device and CPU suites: 25 of 25 pass;
-- the other GPU suites: 81 of 81 pass;
+- the other GPU suites: 81 of 81 pass, and `[cuda-no-device]` (run alone afterwards) 1 of 1:
+  82 of 82, the same set as S8's count;
 - `bpftime_nv_attach_tests`: 112 of 113 pass. The failure is `[ptx-failure]`, which has failed
   since before S2.
 
@@ -120,8 +121,9 @@ so S8's CUTLASS override applies to both.
   as the price of the deliveries S10 adds.
 - Per added delivery that is about 13-14 µs (about 193 more per run).
 - S8 had paid +3.59 / +1.07 ms for 172-180 more deliveries and 5.64-5.90 million records.
-- S10 makes 15-20 more DELIVERIES per run than S8. Passes during the 3.5 s load, at the 200 ms
-  idle cadence, would account for about that many; this was not checked pass by pass.
+- S10 makes more DELIVERIES per run than S8 (196-201 against 178-186, 10-23 more). Passes during
+  the 3.5 s load, at the 200 ms idle cadence, would account for about 17; this was not checked
+  pass by pass.
 
 ## Open
 
@@ -130,6 +132,11 @@ so S8's CUTLASS override applies to both.
 - **The rate (P12):** a shorter period than 5 ms is a cost trade-off: the user's call.
 - **S8's hot difference:** the cause was not found. S8 is reverted, so it no longer applies to the
   branch.
+- **The guard's measure: code and design disagree again.** The agent's header (and DESIGN 4.7) say
+  "four times the last pass's CPU work"; since the revert the code measures the pass's wall time,
+  so a launch call held by a lock counts as work. S10 removes the one hold seen in bpftime's own
+  code; a hold inside the driver (hotspot's) is still counted. Whether the header or the code is
+  right is the user's call.
 
 ## Files
 
