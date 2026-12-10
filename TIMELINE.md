@@ -836,6 +836,13 @@ and fp16 convolution.
   Counting only the pass's CPU time in the schedule's guard makes CUTLASS deliver 5.6-5.9 million
   records per run instead of 32,768, but hotspot ran 0.01-0.04% slower beyond its A/A resolution
   in both passes, which the step's rule counts as a regression. All plan steps have now run.
+- GPU map model, 12-10: S8 reverted by its rule (bpftime 21e5b4823); new step S10 built, timed and
+  kept (bpftime 92d68ce8c, results `gpu/s10-agent-launch-20261210`). The agent's own kernel
+  launches now skip bpftime's `cuLaunchKernel` hook, whose check for probed code waited for the
+  module-loading lock at a kernel's first launch. A test holding that lock for 1,000 ms shows the
+  agent's launch returning at 1 ms and a plain launch at 1,000 ms. CUTLASS now delivers 5.67-5.82
+  million records per run instead of 32,768, at +0.25% run time (the deliveries' price); hotspot,
+  lud and llama.cpp tg are within resolution.
 - Open: Gum's per-function usage counter under many threads; the agent's own load time (about
   9 ms); the CUDA late path (`bpftime attach` to a running GPU process; 5–9 µs per launch slower
   than official's); fixes not yet offered upstream.
