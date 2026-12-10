@@ -843,6 +843,15 @@ and fp16 convolution.
   agent's launch returning at 1 ms and a plain launch at 1,000 ms. CUTLASS now delivers 5.67-5.82
   million records per run instead of 32,768, at +0.25% run time (the deliveries' price); hotspot,
   lud and llama.cpp tg are within resolution.
+- GPU map model, 12-11: the optimization plan's result measured in one run (results
+  `gpu/cum-20261210`): the plan-start build and the current build in the same two passes, each
+  map's minimal probe against the empty probe. Throughput lost, before -> now: llama.cpp tg
+  thread-local state (value read back) 5.8 -> 2.8-3.0%, sum array 4.8 -> 3.9-4.0%, per-thread
+  array 24.9 -> 17.0%, device hash map 8.9-9.0 -> 5.1%, record stream (no consumer) 10.3-10.5 ->
+  8.0-8.1%; Rodinia lud 9.9-10.1 -> 0.4-0.9%, 12.5-12.6 -> 12.0-12.5% (within resolution in one
+  of the two passes, so not counted as a gain), 34.6 -> 29.9-30.0%, 16.5 -> 11.9-12.0%, 19.3-19.5
+  -> 10.7%; a thread-local value that is never read costs nothing measurable on tg and 0-0.4% on
+  lud. Found on the way: frozen builds must carry their own PTX pass libraries.
 - Open: Gum's per-function usage counter under many threads; the agent's own load time (about
   9 ms); the CUDA late path (`bpftime attach` to a running GPU process; 5–9 µs per launch slower
   than official's); fixes not yet offered upstream.
