@@ -1,0 +1,11 @@
+--- /home/y/src/bpftime-x86-runs/paper-20261124/harness/run_paper.py.pre-s4off	2026-12-11 01:59:23.583866035 +0900
++++ /home/y/src/bpftime-x86-runs/paper-20261124/harness/run_paper.py	2026-12-11 01:59:23.627865955 +0900
+@@ -103,7 +103,7 @@
+     'NOOP_OUTPUT': {'BPFTIME_DIAG_NOOP_OUTPUT': '1'},
+     'AOT0': {'BPFTIME_AOT_CACHE': '0'},
+ }
+-STAGES = ('S1', 'S2h', 'S2hm', 'S2m', 'S3', 'S4', 'S4lat', 'S4pb', 'S4mp', 'S4poll', 'S4rb', 'S4rb2')  # S4rb2: R1 (S4rb: superseded, NO_WAKEUP never drained), BPF ring buffer (+ SSLSNIFF_RB_FLAGS, SSLSNIFF_RB_POLL_MS)  # S4poll: W, + SSLSNIFF_POLL_US; S4pb: I4, + SSLSNIFF_PB_PAGES; S4mp: I2, -p per worker
++STAGES = ('S1', 'S2h', 'S2hm', 'S2m', 'S3', 'S4', 'S4lat', 'S4pb', 'S4mp', 'S4poll', 'S4rb', 'S4rb2', 'S4off')  # S4off (12-11): S4 loader + SSLSNIFF_FUNC_OFFSET (probe past endbr64)  # S4rb2: R1 (S4rb: superseded, NO_WAKEUP never drained), BPF ring buffer (+ SSLSNIFF_RB_FLAGS, SSLSNIFF_RB_POLL_MS)  # S4poll: W, + SSLSNIFF_POLL_US; S4pb: I4, + SSLSNIFF_PB_PAGES; S4mp: I2, -p per worker
+ S4LAT_LOADER = '/sslsniff/sslsniff-s4lat2'  # H2 (rebuilt after review; see module doc)
+ PERF = {'mode': None, 'start': 2.0, 'dur': 16.0}
+ PERF_EVENTS = {

@@ -1,0 +1,4 @@
+# P4 (12-11): kernel sslsniff probed past endbr64 (push, emulated) on the unchanged 6.12 kernel; no module loaded.
+# 16 B, policy M, 10 s, n = 20 (round 0: warm-up + 10, round 1: 10). Predictions: P4-PREDICTIONS.md; analysis: analyze_p4.py.
+--exp P4 --round 0 --payload 16 --reps 11 --warmup 1 --legs B,K+SSLSNIFF_PB_WAKEUP=32,K@S4off+SSLSNIFF_PB_WAKEUP=32+SSLSNIFF_FUNC_OFFSET=4,K@S4off+SSLSNIFF_PB_WAKEUP=32+SSLSNIFF_FUNC_OFFSET=0,L3port,Dallpc
+--exp P4 --round 1 --payload 16 --reps 10 --legs B,K+SSLSNIFF_PB_WAKEUP=32,K@S4off+SSLSNIFF_PB_WAKEUP=32+SSLSNIFF_FUNC_OFFSET=4,K@S4off+SSLSNIFF_PB_WAKEUP=32+SSLSNIFF_FUNC_OFFSET=0,L3port,Dallpc

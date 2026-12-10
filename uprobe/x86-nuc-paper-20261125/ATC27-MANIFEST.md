@@ -365,3 +365,11 @@ Each new dir has SHA256SUMS and NOT-COPIED.txt (files > 5 MB, binaries, cap/ cap
 
 Orin numbers rest on notes (orin-facts, orin-campaign-20261126, orin-e16-e18) and the Jetson's own run directory; they are re-checked when the Jetson is back. Kernel version statements (endbr64 still single-stepped at v7.4-rc6, nop5 in v6.18, nop10 in v7.3) are source readings, not data.
 
+
+## Added 12-11 (sec:endbr implications, intro F1)
+| Paper number | Source |
+|---|---|
+| +4 probe saves 1.08 us/event (CI 1.04-1.13), 57% of H (CI 55-59%) | P4-20261211/plan/analysis-P4.txt (Q1, Q2) |
+| checked bpftime-m leads the batched kernel 1.06x with the +4 probe | P4-20261211/plan/analysis-P4.txt (Q4, Dallpc/Kb4 1.0586) |
+| 11 images + host, 2.3 million function symbols; stepped 39-100%, CET bases 99-100%, +4 34-49%, endbr emulated 0-44% | census-endbr-20261211/detail.txt, out/*.json |
+| Debian 13 SSL_read: endbr64 then sub | census-endbr-20261211/detail.txt (functions probed by common tools) |
