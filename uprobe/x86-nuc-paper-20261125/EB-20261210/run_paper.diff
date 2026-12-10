@@ -1,0 +1,113 @@
+--- /home/y/src/bpftime-x86-runs/paper-20261124/harness/run_paper.py	2026-12-06 23:02:16.127160021 +0900
++++ run_paper.py.proposed	2026-12-10 02:33:29.678563924 +0900
+@@ -930,10 +930,47 @@
+     return float(m.group(1)), completed, errors, extra
+ 
+ 
++EMU = '/sys/module/endbr_emu/parameters'  # EB (12-10): endbr_emu.ko switch for K legs (ENDBR_EMU=0/1)
++EMU_WANT = {'0': 0, '1': 2}  # converted per K leg: SSL_read and SSL_write entries (both endbr64 in the image libssl)
++
++
++def endbr_emu_read():
++    return {k: open(f'{EMU}/{k}').read().strip() for k in ('enable', 'analyzed', 'converted', 'missed')}
++
++
++def endbr_emu_write(flag):
++    with open(f'{EMU}/enable', 'w') as f:
++        f.write(flag)
++
++
++def endbr_emu_set(v):
++    """Set the switch after kill_all, with no loader or server left, and record the counters before attach."""
++    assert v in EMU_WANT, f'ENDBR_EMU must be 0 or 1, got {v}'
++    t_end = time.time() + 5  # pkill in kill_all is asynchronous; a loader still attached would keep its uprobes
++    while leftovers() and time.time() < t_end:
++        time.sleep(0.2)
++    left = len(leftovers())  # a remaining loader shows up as emu_analyzed_d1 != 2 -> emu_manip in derive()
++    endbr_emu_write('Y' if v == '1' else 'N')
++    r = endbr_emu_read()
++    assert r['enable'] == ('Y' if v == '1' else 'N'), r
++    return dict({f'emu_{k}0': r[k] for k in r}, emu_left0=left)
++
++
++def endbr_emu_delta(row, tag):
++    r = endbr_emu_read()
++    return {f'emu_analyzed_d{tag}': int(r['analyzed']) - int(row['emu_analyzed0']),
++            f'emu_converted_d{tag}': int(r['converted']) - int(row['emu_converted0']),
++            f'emu_missed{tag}': int(r['missed']), f'emu_enable{tag}': r['enable']}
++
++
+ def run_leg(cfg, leg, conns, secs, threads, capdir, rate=None, tool=None):
+     pol = cfg['policies'][leg['policy']]
+     NW, NCONF = pol.get('nginx_workers', 1), pol.get('nginx_conf', 'nginx.conf')  # I2
+     base = leg['base']
++    emu = leg['env'].get('ENDBR_EMU')  # EB
++    if emu is not None and (base != 'K' or tool or not os.path.isdir(EMU)):
++        raise SystemExit(f'ENDBR_EMU only on K legs with endbr_emu loaded: {leg["text"]}')
++    lenv = {k: v for k, v in leg['env'].items() if k != 'ENDBR_EMU'}
+     kill_all()
+     pre_left = leftovers()
+     remove_shm(cfg, base)
+@@ -984,9 +1021,9 @@
+             nginx, worker = start_server(pol, None, NW, NCONF)
+         elif base == 'K':
+             nginx, worker = start_server(pol, None, NW, NCONF)
+-            env = dict(base_env, **leg['env'])  # E15: loader env such as SSLSNIFF_PB_WAKEUP
++            env = dict(base_env, **lenv)  # E15: loader env such as SSLSNIFF_PB_WAKEUP (EB: without ENDBR_EMU)
+             if leg['stage'] == 'S4lat':
+-                env = dict(base_env, SSLSNIFF_LAT_ANCHOR='usr2', **leg['env'])  # H2
++                env = dict(base_env, SSLSNIFF_LAT_ANCHOR='usr2', **lenv)  # H2
+             if 'BPFSTATS' in leg['flags']:
+                 env['SSLSNIFF_BPF_STATS'] = '1'
+             if isinstance(worker, list):  # I2: one -p per worker needs the multi-pid loader
+@@ -994,10 +1031,14 @@
+                 pargs = [a for w in worker for a in ('-p', str(w))]
+             else:
+                 pargs = ['-p', str(worker)]
++            if emu is not None:  # EB: switch before the loader attaches
++                row.update(endbr_emu_set(emu))
+             sniff = subprocess.Popen(sniff_args + pargs, env=env, stdout=outf, stderr=errf,
+                                      start_new_session=True, **affinity(pol['sniff']))
+             time.sleep(2)
+             assert sniff.poll() is None, 'kernel sslsniff exited'
++            if emu is not None:
++                row.update(endbr_emu_delta(row, '1'))
+         else:
+             build = cfg['builds'][base]
+             env = dict(base_env, LD_PRELOAD=f'{build}/libbpftime-syscall-server.so', **leg['env'])
+@@ -1057,6 +1098,8 @@
+         else:
+             rps, total, errors, _ = wrk(pol['wrk'], pol.get('wrk_threads', threads), conns, secs)
+         tt1 = time.time()
++        if emu is not None:  # EB: nothing may be analyzed or converted inside the measured window
++            row.update(endbr_emu_delta(row, '2'))
+         if sniff and leg['stage'] == 'S4lat':
+             sniff.send_signal(signal.SIGUSR1)  # H2: close the latency window before nginx stops
+             row['lat_usr1_t'] = time.time()
+@@ -1121,6 +1164,12 @@
+     finally:
+         if tool:  # E7b: also after another exception inside start_tool_leg
+             nginx, sniff = nginx or st.get('server'), sniff or st.get('proc')
++        if emu is not None:  # EB: back to N so every other leg runs in the same module state
++            try:
++                endbr_emu_write('N')
++                row['emu_reset'] = endbr_emu_read()['enable']
++            except OSError as e:
++                row['emu_reset'] = f'error: {e}'
+         stop(nginx)
+         time.sleep(1)
+         if sniff:
+@@ -1300,6 +1349,13 @@
+             reasons.append('rate_miss')
+     if row.get('tool'):  # E7b
+         tool_derive(row, leg, reasons)
++    emu = leg['env'].get('ENDBR_EMU')  # EB: manipulation check
++    if emu is not None:
++        want = EMU_WANT[emu]
++        if not (row.get('emu_converted_d1') == want and row.get('emu_analyzed_d1') == 2 and
++                row.get('emu_converted_d2') == want and row.get('emu_analyzed_d2') == 2 and
++                row.get('emu_missed2') == 0 and row.get('emu_reset') == 'N'):
++            reasons.append('emu_manip')
+     if row.get('redis_n') is not None:  # I1
+         exp_load = row['redis_n'] * len(REDIS['tests'])
+         load = row.get('req_load')

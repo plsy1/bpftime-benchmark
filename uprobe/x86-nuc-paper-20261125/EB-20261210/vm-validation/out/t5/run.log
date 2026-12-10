@@ -1,0 +1,20 @@
+default=0xffffffff8c00ade0 default+8=0xffffffff8c00ade8
+insmod: ERROR: could not insert module /home/y/src/livepatch-endbr/kmod/endbr_emu.ko: Invalid parameters
+insmod default+8 rc=1
+insmod: ERROR: could not insert module /home/y/src/livepatch-endbr/kmod/endbr_emu.ko: Invalid parameters
+insmod branch+8 rc=1
+[    0.531364] endbr_emu: default_xol_ops address resolves to default_xol_ops+0x8/0x20
+[    0.602314] endbr_emu: branch_xol_ops address resolves to branch_xol_ops+0x8/0x20
+insmod rc=0 enable=Y
+analyzed=0 converted=0 missed=0
+== attach/detach x30 while 6 threads hit target (enable=1)
+bpftrace failures=0 analyzed delta=30 converted delta=30
+  @h: 5328856 
+== same with enable toggling every attach
+analyzed delta=20 converted delta=10 (expect 20 / 10)
+lpt rc=0
+ok 0 bad over 22994680000 calls in 6 threads
+analyzed=50 converted=40 missed=0
+rmmod rc=0
+tainted=12288
+== done

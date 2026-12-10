@@ -1,0 +1,39 @@
+rps mean (n)
+  B             93675 (20)
+  Kb0           37408 (20)
+  Kb1           64995 (20)
+  K0            32127 (20)
+  K1            47068 (20)
+  Dall          72228 (20)
+  Dallpc        66655 (20)
+  Olpc          59640 (20)
+
+against the fair kernel (Kb1, endbr64 emulated)
+  Dall      / Kb1: 1.1113 [1.1029, 1.1197]  dx -0.770 ± 0.055 us/event  n=20
+  Dallpc    / Kb1: 1.0255 [1.0201, 1.0310]  dx -0.191 ± 0.040 us/event  n=20
+  Olpc      / Kb1: 0.9176 [0.9121, 0.9232]  dx +0.691 ± 0.048 us/event  n=20
+  B         / Kb1: 1.4412 [1.4313, 1.4511]  dx -2.355 ± 0.042 us/event  n=20
+  Kb0       / Kb1: 0.5756 [0.5728, 0.5784]  dx +5.672 ± 0.040 us/event  n=20
+  K1        / Kb1: 0.7242 [0.7208, 0.7276]  dx +2.930 ± 0.039 us/event  n=20
+  K0        / Kb1: 0.4943 [0.4919, 0.4967]  dx +7.870 ± 0.041 us/event  n=20
+
+against the VM stock kernel (Kb0; single step ~3x dearer under KVM: not the bare-metal baseline)
+  Dall      / Kb0: 1.9307 [1.9193, 1.9421]  dx -6.443 ± 0.044 us/event  n=20
+  Dallpc    / Kb0: 1.7817 [1.7722, 1.7912]  dx -5.864 ± 0.041 us/event  n=20
+  Kb1       / Kb0: 1.7374 [1.7289, 1.7459]  dx -5.672 ± 0.040 us/event  n=20
+  K0        / Kb0: 0.8588 [0.8565, 0.8611]  dx +2.197 ± 0.039 us/event  n=20
+
+wake per event, VM
+  K1        / Kb1: 0.7242 [0.7208, 0.7276]  dx +2.930 ± 0.039 us/event  n=20
+  K0        / Kb0: 0.8588 [0.8565, 0.8611]  dx +2.197 ± 0.039 us/event  n=20
+  Dallpc    / Dall: 0.9228 [0.9157, 0.9300]  dx +0.579 ± 0.056 us/event  n=20
+  Olpc      / Dallpc: 0.8948 [0.8900, 0.8996]  dx +0.882 ± 0.041 us/event  n=20
+
+audit: events per request (1.0 = one read + one write), max unreported-loss counter
+  Kb0       min 0.99999 max 1.00000 lost max 4
+  Kb1       min 0.99975 max 1.00000 lost max 320
+  K0        min 1.00000 max 1.00000 lost max 0
+  K1        min 0.99959 max 1.00000 lost max 390
+  Dall      min 0.99982 max 1.00000 lost max 265
+  Dallpc    min 0.99980 max 1.00000 lost max 277
+  Olpc      min 0.99969 max 1.00000 lost max 0

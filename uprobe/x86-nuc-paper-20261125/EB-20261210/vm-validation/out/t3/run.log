@@ -1,0 +1,50 @@
+== kernel 6.12.113+deb13-amd64 tainted=0
+== bad parameter: address inside the table must be refused
+/home/y/src/livepatch-endbr/vm/lp-test3.sh: 15: Illegal number: 0xffffffff9380ade0
+insmod: ERROR: could not insert module /home/y/src/livepatch-endbr/kmod/endbr_emu.ko: Invalid parameters
+insmod +8 rc=1
+insmod rc=0 enable=N
+analyzed=0 converted=0 missed=0
+== enable=0: resident but single-step
+ok 0 bad, 2784.6 ns/call   @hits: 200000 
+analyzed=1 converted=0 missed=0
+== enable=1: emulated
+ok 0 bad, 358.9 ns/call   @hits: 200000 
+analyzed=2 converted=1 missed=0
+== audit: branch fields, IP delta, single-step path count (untimed)
+ok 0 bad, 731.3 ns/call   @dip[4]: 50000 @f[4, 144, 0]: 50000 @hits: 50000 @ip0[237]: 94636145092112 @prexol: 0 @r[237]: 18446690475743739736 
+== negative controls with enable=1 (converted must not change)
+analyzed=3 converted=2 missed=0
+ok 0 bad, 2781.9 ns/call   @hits: 100000 
+analyzed=4 converted=2 missed=0
+ok 0 bad, 350.6 ns/call   @hits: 100000 
+analyzed=5 converted=2 missed=0
+body (target+4) at 0x0000000000001614
+ok 0 bad, 2780.9 ns/call   @hits: 100000 
+analyzed=6 converted=2 missed=0
+== same audit on the single-step path (enable=0): pre_xol should equal hits
+ok 0 bad, 2957.7 ns/call   @emu: 0 @hits: 50000 @prexol: 50000 
+== multi-CPU threads (6 CPUs), enable=1 then 0
+ok 0 bad over 6 threads   @hits: 1200000 
+analyzed=8 converted=3 missed=0
+ok 0 bad over 6 threads   @hits: 600000 
+== fork without exec, system-wide probe, enable=1 (hits must be 10*20000)
+ok 0/10 fork-only children failed
+  @hits: 200000 
+analyzed=10 converted=4 missed=0
+== attach/detach x30 while 6 threads hit target, enable=1
+ok 0 bad over 6 threads
+bpftrace failures=0 converted delta=0
+analyzed=10 converted=4 missed=0
+== rmmod while converted probe is being hit
+missed before rmmod=0
+rmmod rc=0
+ok 0 bad, 324.2 ns/call
+  @hits: 3000000 
+== kernel log
+[    0.497896] endbr_emu: loading out-of-tree module taints kernel.
+[    0.497900] endbr_emu: module verification failed: signature and/or required key missing - tainting kernel
+[    0.499729] endbr_emu: `' invalid for parameter `default_xol_ops'
+[   36.892825] endbr_emu: unloaded; analyzed 11, converted 5, missed 0
+tainted=12288
+== done

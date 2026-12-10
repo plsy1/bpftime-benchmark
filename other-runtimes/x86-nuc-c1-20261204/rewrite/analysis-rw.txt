@@ -1,0 +1,50 @@
+== exactness (union over 3 repetitions; rc per run kind)
+-- root exact4: s1 s2 s3 s4 s5 s6 s7 s8 s9 s10 s11 s12 s13 s14 s15 s104 s107 s108
+   mode 0: ok ok ok W:tid pid W:tid pid W:tid pid W:tid ok W:comm W:comm W:comm W:uid ok W:uid ok ok ok W:tid  rc [0] 
+   mode 1: ok ok ok ok ok ok ok ok ok ok W:comm ok ok ok ok ok ok ok  rc [0] 
+   mode 2: ok ok ok ok ok ok ok ok ok ok ok ok ok ok ok ok ok ok  rc [0] 
+   mode 3: ok ok ok ok ok ok ok ok ok ok W:comm ok ok ok ok ok ok ok  rc [0] 
+   mode 4: ok ok ok ok ok ok ok ok ok ok W:comm ok ok ok ok - ok ok  rc [139] skip-vfork rc [0]
+-- root late: s30 s31 s32 s33 s34 s35 s36
+   mode 0: ok W:comm W:comm W:tid pid W:tid pid W:uid W:uid  rc [0] 
+   mode 1: ok ok ok ok ok ok ok  rc [0] 
+   mode 2: ok ok ok ok ok ok ok  rc [0] 
+   mode 3: ok ok ok ok ok ok ok  rc [0] 
+   mode 4: ok W:comm W:comm W:tid pid W:tid pid W:uid W:uid  rc [0] 
+-- user exact4: s1 s2 s3 s4 s5 s6 s7 s8 s9 s10 s11 s104 s107 s108
+   mode 0: ok ok ok W:tid pid W:tid pid W:tid pid W:tid ok W:comm W:comm W:comm ok ok W:tid  rc [0] 
+   mode 1: ok ok ok ok ok ok ok ok ok ok W:comm ok ok ok  rc [0] 
+   mode 2: ok ok ok ok ok ok ok ok ok ok ok ok ok ok  rc [0] 
+   mode 3: ok ok ok ok ok ok ok ok ok ok W:comm ok ok ok  rc [0] 
+   mode 4: ok ok ok ok ok ok ok ok ok ok W:comm - ok ok  rc [139] skip-vfork rc [0]
+-- user late: s30 s31 s32 s33 s34
+   mode 0: ok W:comm W:comm W:tid pid W:tid pid  rc [0] 
+   mode 1: ok ok ok ok ok  rc [0] 
+   mode 2: ok ok ok ok ok  rc [0] 
+   mode 3: ok ok ok ok ok  rc [0] 
+   mode 4: ok W:comm W:comm W:tid pid W:tid pid  rc [0] 
+
+== costs (medians; paired difference vs m0 per round, mean +- 95% t)
+query      m0       7.07 | m1 +0.39+-0.05 | m3 +0.40+-0.02 | m4 +0.37+-0.08 | zp +0.01+-0.06 (ns per op)
+getppid    m0      97.20 | m1 +21.26+-0.80 | m3 +20.55+-0.92 | m4 +27.46+-0.35 | zp +26.35+-0.46 (ns per op)
+setname    m0     180.47 | m1 +7669.06+-41.26 | m3 +1301.14+-5.56 | m4 +128.40+-1.46 | zp +19.75+-1.02 (ns per op)
+setresuid  m0      99.24 | m1 +7677.78+-43.40 | m3 +1281.24+-5.03 | m4 +134.48+-0.75 | zp +25.99+-1.01 (ns per op)
+fork       m0   63042.71 | m1 +21080.72+-1714.25 | m3 +18977.99+-1294.99 | m4 +53313.79+-1362.65 | zp +45902.49+-1361.91 (ns per op)
+hook share of a trapped call: m4 - zp setname +108.65 +- 1.08 ns
+hook share of an untrapped call: m4 - zp getppid +1.11 +- 0.68 ns
+start /bin/true m0: median 3.96 ms, vs none +0.06 +- 0.30 ms
+start /bin/true m1: median 5.08 ms, vs none +1.37 +- 0.24 ms
+start /bin/true m3: median 3.94 ms, vs none +0.06 +- 0.26 ms
+start /bin/true m4: median 371.66 ms, vs none +368.18 +- 1.27 ms
+
+== nginx (rps median; ratio = geometric mean of per-round ratios, 95% t interval)
+m0/none: 0.9943 [0.9791, 1.0097] n=10
+m1/none: 0.9736 [0.9552, 0.9924] n=10
+m4/none: 0.9461 [0.9296, 0.9628] n=10
+m4/m1: 0.9717 [0.9600, 0.9836] n=10
+m4/m0: 0.9515 [0.9336, 0.9697] n=10
+m1/m0: 0.9792 [0.9645, 0.9941] n=10
+m1: rps median 85765; worker Private_Dirty median 792.0 kB, Rss 9200.0 kB; page0 ['0'] seccomp ['2']; requests/(rps*s) median 10.04
+none: rps median 88211; worker Private_Dirty median 788.0 kB, Rss 9210.0 kB; page0 ['0'] seccomp ['0']; requests/(rps*s) median 10.04
+m4: rps median 82812; worker Private_Dirty median 804.0 kB, Rss 14512.0 kB; page0 ['1'] seccomp ['0']; requests/(rps*s) median 10.03
+m0: rps median 87630; worker Private_Dirty median 796.0 kB, Rss 9196.0 kB; page0 ['0'] seccomp ['0']; requests/(rps*s) median 10.03

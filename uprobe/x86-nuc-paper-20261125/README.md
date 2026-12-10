@@ -88,3 +88,19 @@ Deviations and notes:
 - 2026-12-06: R1 kernel sslsniff on a BPF ring buffer (sslsniff-src/sslsniff-rb*.c, stage S4rb2; S4rb superseded:
   never drained under BPF_RB_NO_WAKEUP), R1-20261206-try1/SUMMARY.md. Uprobe cost by probe site: other-runtimes/
   x86-nuc-c1-20261204/trap (endbr64 single-stepped out of line: 1,392 ns vs 479 ns on an emulated push, 3.5 GHz).
+- 2026-12-08..12-10 (committed in the 12-10 submission freeze; see ATC27-MANIFEST.md for which paper number comes from
+  which file and build):
+  - E5/harm (E5-harm 12-08, PREDICTIONS-harm sha 78f623c3) and E5/harmR (R 12-09, PREDICTIONS-R sha eef946ba): identity
+    harm under caches in make, Python, Java, runc and a Go launcher. Raw dumps stored as *.dump.xz (COMPRESSED-DUMPS.txt).
+  - K3smoke-20261209, K3-20261209-try1: kind-3 safe reads by fault report (build dsigpc, now commit 68aee53e; predictions
+    in other-runtimes/x86-nuc-c1-20261204/kind3, sha 0d0e43d4). Build logs in K3-20261209-try1/logs.
+  - BM3smoke-20261209, BM3-20261209-s1..s3, BM3-20261209-summary: bare-metal sessions pooled with U1 and K3, incl. the
+    derived careful+notification+fault-report / Dall bound 0.9876 [0.9834, 0.9919].
+  - CC-20261209 (per-CPU record mixing, CC-PREDICTIONS hashed) and CC-20261209-wrongimage (discarded run).
+  - LY-20261209: layout-perturbed rebuild (DallpcL64), layout effect 0.6-0.95%.
+  - EB-20261210: bare-metal endbr64 emulation with the endbr_emu module (preregistered, n=20): 59% [58, 60] of the
+    saving; module source and the five VM validation rounds included.
+  - harness/ synced (SYNC-20261210.txt): run_paper.py is now the EB version; run_paper.py.pre-eb is the version every
+    earlier session ran. config-x86.json.pre-cc / .pre-ly / .pre-dsig are the configs the 12-08/09 sessions ran with.
+    timers/: pause/restore records of the 12-08..12-10 sessions. patches/dsig: the fault-report diff.
+  - Every build is tagged locally atc27-submission/<build>; nothing here is pushed yet.

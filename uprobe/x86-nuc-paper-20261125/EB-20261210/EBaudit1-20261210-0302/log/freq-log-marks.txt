@@ -1,0 +1,4 @@
+step 1 at freq-log line 0: !setsid sudo -n timeout -s INT 900 bpftrace -q -e 'kprobe:arch_uprobe_pre_xol /comm == "nginx"/ { @prexol = count(); } kprobe:branch_emulate_op /comm == "nginx"/ { @emu = count(); } kprobe:arch_uprobe_pre_xol /comm != "nginx"/ { @prexol_other = count(); } kprobe:branch_emulate_op /comm != "nginx"/ { @emu_other = count(); }' </dev/null >"$OUT/audit-bpftrace.txt" 2>&1 & sleep 10; pgrep -x bpftrace >/dev/null
+step 2 at freq-log line 10: --exp EBaudit1 --round 0 --payload 16 --reps 1 --secs 3 --legs K+SSLSNIFF_PB_WAKEUP=32+ENDBR_EMU=1+BPFSTATS
+step 3 at freq-log line 23: !sudo -n pkill -INT -x bpftrace; sleep 3; cat "$OUT/audit-bpftrace.txt"
+end at freq-log line 26

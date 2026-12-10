@@ -1,0 +1,76 @@
+== kernel 6.12.113+deb13-amd64 tainted=0
+default_xol_ops=0xffffffff8f60ade0 branch_xol_ops=0xffffffff8f60adc0
+== A no probe
+ok 0 bad, 3.2 ns/call
+== B probes, module not loaded (single step)
+ok 0 bad, 2800.5 ns/call   @hits: 200000 
+ok 0 bad, 3082.1 ns/call   @hits: 200000 
+== C1 bad parameters must be refused
+insmod: ERROR: could not insert module /home/y/src/livepatch-endbr/kmod/endbr_emu.ko: Invalid parameters
+insmod swapped rc=1
+insmod: ERROR: could not insert module /home/y/src/livepatch-endbr/kmod/endbr_emu.ko: Invalid parameters
+insmod bogus rc=1
+== C2 load
+insmod rc=0
+analyzed=0 converted=0
+ok 0 bad, 361.1 ns/call   @hits: 200000 
+analyzed=1 converted=1
+ok 0 bad, 532.0 ns/call   @hits: 200000 
+analyzed=2 converted=2
+ok 0 bad over 8 threads   @hits: 800000 
+ok 0 bad, 4.8 ns/call ok 0 bad, 5.0 ns/call ok 0 bad, 5.2 ns/call ok 0 bad, 5.6 ns/call ok 0 bad, 5.1 ns/call ok 0 bad, 4.3 ns/call ok 0 bad, 4.1 ns/call ok 0 bad, 3.6 ns/call ok 0 bad, 3.7 ns/call ok 0 bad, 3.6 ns/call ok 0 bad, 3.6 ns/call ok 0 bad, 3.6 ns/call ok 0 bad, 3.6 ns/call ok 0 bad, 3.6 ns/call ok 0 bad, 3.6 ns/call ok 0 bad, 3.6 ns/call ok 0 bad, 3.6 ns/call ok 0 bad, 3.6 ns/call ok 0 bad, 3.6 ns/call ok 0 bad, 3.6 ns/call ok 0/20 children failed   @hits: 0 
+ok 0 bad over 8 threads   @hits: 800000 
+== D attach/detach x30 with module loaded
+attach loop failures=0
+analyzed=35 converted=35
+== E unload; probes single-step again
+rmmod rc=0
+ok 0 bad, 2753.5 ns/call   @hits: 200000 
+== F load/unload x30, then probe with module loaded and unloaded
+load/unload failures=0
+ok 0 bad, 359.9 ns/call   @hits: 200000 
+analyzed=1 converted=1
+ok 0 bad, 2769.6 ns/call   @hits: 200000 
+== G kernel log
+[   18.659478] endbr_emu: loaded; endbr64 uprobes analyzed from now on are emulated as NOPs
+[   18.701829] endbr_emu: unloaded; analyzed 0, converted 0, missed 0
+[   18.758667] endbr_emu: loaded; endbr64 uprobes analyzed from now on are emulated as NOPs
+[   18.793982] endbr_emu: unloaded; analyzed 0, converted 0, missed 0
+[   18.849136] endbr_emu: loaded; endbr64 uprobes analyzed from now on are emulated as NOPs
+[   18.869780] endbr_emu: unloaded; analyzed 0, converted 0, missed 0
+[   18.928731] endbr_emu: loaded; endbr64 uprobes analyzed from now on are emulated as NOPs
+[   18.965782] endbr_emu: unloaded; analyzed 0, converted 0, missed 0
+[   19.020477] endbr_emu: loaded; endbr64 uprobes analyzed from now on are emulated as NOPs
+[   19.069811] endbr_emu: unloaded; analyzed 0, converted 0, missed 0
+[   19.119090] endbr_emu: loaded; endbr64 uprobes analyzed from now on are emulated as NOPs
+[   19.141716] endbr_emu: unloaded; analyzed 0, converted 0, missed 0
+[   19.222979] endbr_emu: loaded; endbr64 uprobes analyzed from now on are emulated as NOPs
+[   19.253905] endbr_emu: unloaded; analyzed 0, converted 0, missed 0
+[   19.300036] endbr_emu: loaded; endbr64 uprobes analyzed from now on are emulated as NOPs
+[   19.317684] endbr_emu: unloaded; analyzed 0, converted 0, missed 0
+[   19.381841] endbr_emu: loaded; endbr64 uprobes analyzed from now on are emulated as NOPs
+[   19.405825] endbr_emu: unloaded; analyzed 0, converted 0, missed 0
+[   19.462878] endbr_emu: loaded; endbr64 uprobes analyzed from now on are emulated as NOPs
+[   19.497935] endbr_emu: unloaded; analyzed 0, converted 0, missed 0
+[   19.547897] endbr_emu: loaded; endbr64 uprobes analyzed from now on are emulated as NOPs
+[   19.573826] endbr_emu: unloaded; analyzed 0, converted 0, missed 0
+[   19.635051] endbr_emu: loaded; endbr64 uprobes analyzed from now on are emulated as NOPs
+[   19.657820] endbr_emu: unloaded; analyzed 0, converted 0, missed 0
+[   19.713254] endbr_emu: loaded; endbr64 uprobes analyzed from now on are emulated as NOPs
+[   19.753756] endbr_emu: unloaded; analyzed 0, converted 0, missed 0
+[   19.804094] endbr_emu: loaded; endbr64 uprobes analyzed from now on are emulated as NOPs
+[   19.853696] endbr_emu: unloaded; analyzed 0, converted 0, missed 0
+[   19.924055] endbr_emu: loaded; endbr64 uprobes analyzed from now on are emulated as NOPs
+[   19.949801] endbr_emu: unloaded; analyzed 0, converted 0, missed 0
+[   20.002344] endbr_emu: loaded; endbr64 uprobes analyzed from now on are emulated as NOPs
+[   20.021783] endbr_emu: unloaded; analyzed 0, converted 0, missed 0
+[   20.084056] endbr_emu: loaded; endbr64 uprobes analyzed from now on are emulated as NOPs
+[   20.105757] endbr_emu: unloaded; analyzed 0, converted 0, missed 0
+[   20.157367] endbr_emu: loaded; endbr64 uprobes analyzed from now on are emulated as NOPs
+[   20.193883] endbr_emu: unloaded; analyzed 0, converted 0, missed 0
+[   20.251727] endbr_emu: loaded; endbr64 uprobes analyzed from now on are emulated as NOPs
+[   20.285860] endbr_emu: unloaded; analyzed 0, converted 0, missed 0
+[   20.344393] endbr_emu: loaded; endbr64 uprobes analyzed from now on are emulated as NOPs
+[   20.781732] endbr_emu: unloaded; analyzed 1, converted 1, missed 0
+tainted=12288
+== done

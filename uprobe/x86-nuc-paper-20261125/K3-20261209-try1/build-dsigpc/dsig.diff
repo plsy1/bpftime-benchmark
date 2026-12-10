@@ -1,0 +1,101 @@
+diff --git a/runtime/src/bpf_helper.cpp b/runtime/src/bpf_helper.cpp
+index 762c1e252..0b920d4cc 100644
+--- a/runtime/src/bpf_helper.cpp
++++ b/runtime/src/bpf_helper.cpp
+@@ -27,6 +27,8 @@
+ #include <sched.h>
+ #include <sys/syscall.h>
+ #include <sys/uio.h>
++#include <setjmp.h>
++#include <signal.h>
+ #endif
+ #ifdef BPFTIME_BUILD_WITH_LIBBPF
+ #include "bpf/bpf.h"
+@@ -141,6 +143,78 @@ inline void probe_read_ahead_invalidate()
+ 	tls_probe_read_ahead.len = 0;
+ 	tls_probe_read_ahead.generation = 0;
+ }
++
++// Paper experiment (12-08, not upstream): BPFTIME_PROBE_READ_SIGNAL=1 makes a
++// checked probe read a plain copy guarded by SIGSEGV/SIGBUS handlers, the
++// kernel's own report of a bad address, instead of one process_vm_readv.
++// Opt-in, installed once at load; a fault inside the copy window returns
++// -EFAULT through siglongjmp, any other fault goes to the disposition that was
++// installed before (handler called, or the default restored and the fault
++// taken again). Not covered: a host that installs its own handler later
++// replaces ours, and then a bad probe pointer reaches the host's handler.
++struct sigaction probe_prev_segv, probe_prev_bus;
++__thread sigjmp_buf *volatile probe_fault_jmp;
++
++void probe_fault_handler(int sig, siginfo_t *si, void *uc)
++{
++	sigjmp_buf *jmp = probe_fault_jmp;
++	if (jmp != nullptr && si != nullptr && si->si_code > 0) {
++		probe_fault_jmp = nullptr;
++		siglongjmp(*jmp, 1);
++	}
++	const struct sigaction &prev =
++		sig == SIGBUS ? probe_prev_bus : probe_prev_segv;
++	if ((prev.sa_flags & SA_SIGINFO) && prev.sa_sigaction != nullptr) {
++		prev.sa_sigaction(sig, si, uc);
++		return;
++	}
++	if (!(prev.sa_flags & SA_SIGINFO) && prev.sa_handler != SIG_DFL &&
++	    prev.sa_handler != SIG_IGN) {
++		prev.sa_handler(sig);
++		return;
++	}
++	struct sigaction dfl = {};
++	dfl.sa_handler = SIG_DFL;
++	sigemptyset(&dfl.sa_mask);
++	sigaction(sig, &dfl, nullptr);
++	if (si == nullptr || si->si_code <= 0)
++		raise(sig);
++}
++
++bool probe_read_signal_install()
++{
++	const char *v = getenv("BPFTIME_PROBE_READ_SIGNAL");
++	if (v == nullptr || strcmp(v, "1") != 0)
++		return false;
++	struct sigaction sa = {};
++	sa.sa_sigaction = probe_fault_handler;
++	sa.sa_flags = SA_SIGINFO | SA_NODEFER | SA_ONSTACK | SA_RESTART;
++	sigemptyset(&sa.sa_mask);
++	if (sigaction(SIGSEGV, &sa, &probe_prev_segv) != 0)
++		return false;
++	if (sigaction(SIGBUS, &sa, &probe_prev_bus) != 0) {
++		sigaction(SIGSEGV, &probe_prev_segv, nullptr);
++		return false;
++	}
++	return true;
++}
++
++const bool probe_read_signal_active = probe_read_signal_install();
++
++__attribute__((noinline)) bool probe_read_signal_copy(void *dst,
++						      const void *src,
++						      size_t size)
++{
++	sigjmp_buf jmp;
++	if (sigsetjmp(jmp, 0) != 0)
++		return false;
++	probe_fault_jmp = &jmp;
++	__asm__ __volatile__("" ::: "memory");
++	memcpy(dst, src, size);
++	__asm__ __volatile__("" ::: "memory");
++	probe_fault_jmp = nullptr;
++	return true;
++}
+ } // namespace
+ #endif
+ extern "C" {
+@@ -266,6 +340,8 @@ static bool probe_read_memory(void *dst, const void *src, size_t size)
+ 				      &copied) == KERN_SUCCESS &&
+ 	       copied == size;
+ #elif __linux__
++	if (probe_read_signal_active)
++		return probe_read_signal_copy(dst, src, size);
+ 	pid_t pid = probe_access_atfork_status == 0 ? probe_access_pid :
+ 							  getpid();
+ 	if (probe_read_ahead_active()) {

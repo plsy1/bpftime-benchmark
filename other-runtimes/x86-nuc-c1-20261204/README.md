@@ -110,3 +110,8 @@ Sources, scripts, text results and the pinned rerun's raw CSV. Not included: com
   (cost2-r10.csv, analysis2-r10.txt); README.md last section. Predictions: E5/PREDICTIONS-v9.md.
 - `e2e-others/` (12-07): end-to-end tax in nginx for DynamoRIO, uftrace and gVisor (README.md). Binaries and tools not included.
 - `fair-kernel-vm/` (12-07): Linux 6.12 with endbr64 emulated (patch + run-time switch) in a VM, the harness image as root; checked Tern 1.022x the batched kernel without the single step (README.md). Kernel source, image and root filesystem not included.
+
+## Added 12-10 (submission freeze, data from 12-08..12-09)
+- `kind3/`: kind-3 safe reads by fault report: safety tests S1-S3, predictions PREDICTIONS-k3.md (sha 0d0e43d4); the nginx sessions are uprobe/x86-nuc-paper-20261125/K3*. FREEZE-NOTE.md: dsig.diff is now commit 68aee53e.
+- `rewrite/`: zpoline rewrite interception (libidc mode 4) with predictions PREDICTIONS-rw.md; the VM runs are in `vm-rw-20261208/`.
+- `vm-calib-20261208/`, `vm-sig-20261209/`, `vm-trap-20261209/`, `vm-rw-20261208/`: VM sessions in the layout of `fair-kernel-vm/` (calibration, fault-report reads, probe-site trap cost, rewrite). Kernel source, images and network records not included.

@@ -1,0 +1,54 @@
+rows 200; pairs (round, rep) 20
+invalid rows: none
+
+== P1 Delta = x(Kb0) - x(Kb1): 1.127 [1.104, 1.151] us/event, n=20
+== P3 H = x(Kb0) - x(L3port): 1.906 [1.873, 1.938] us/event (C2 1.92)
+== P2 share Delta/H: 0.592 Fieller 95% [0.580, 0.603]; paired bootstrap 95% [0.581, 0.603]
+   paper wording rule: "most" only if the Fieller lower bound >= 0.50 -> most
+== tau = Delta / (1.500 entries/event x 0.913 us) = 0.823: microbenchmark overstates (<0.9)
+
+== P4/P5 ratios (paired GMR [95% CI]; dx us/event), descriptive
+  Dallpc   /Kb1       1.0499 [1.0455, 1.0544]  dx -0.308 [-0.335, -0.281] n=20
+  Dall     /Kb1       1.1540 [1.1462, 1.1618]  dx -0.864 [-0.903, -0.824] n=20
+  DallpcCS /Kb1       1.0341 [1.0288, 1.0394]  dx -0.213 [-0.246, -0.181] n=20
+  Olpc     /Kb1       0.9349 [0.9316, 0.9383]  dx +0.451 [+0.427, +0.475] n=20
+  Dallpc   /Kb0       1.2327 [1.2274, 1.2380]  dx -1.435 [-1.463, -1.407] n=20
+  Dall     /Kb0       1.3548 [1.3444, 1.3654]  dx -1.991 [-2.038, -1.944] n=20
+  Kb1      /Kb0       1.1741 [1.1701, 1.1781]  dx -1.127 [-1.151, -1.104] n=20
+  Dallpc   /Dall      0.9099 [0.9030, 0.9168]  dx +0.556 [+0.511, +0.600] n=20
+  K1       /K0        1.1525 [1.1468, 1.1582]  dx -1.140 [-1.180, -1.100] n=20
+  Kb0      /K0        1.1328 [1.1282, 1.1375]  dx -1.010 [-1.044, -0.976] n=20
+  Kb1      /K1        1.1541 [1.1492, 1.1589]  dx -0.998 [-1.027, -0.968] n=20
+
+== P4b per-leg x (us/event, mean of pairs with B)
+  Kb0       3.014 (n=20)
+  Kb1       1.886 (n=20)
+  K0        4.024 (n=20)
+  K1        2.884 (n=20)
+  L3port    1.108 (n=20)
+  Dall      1.023 (n=20)
+  Dallpc    1.578 (n=20)
+  DallpcCS  1.673 (n=20)
+  Olpc      2.337 (n=20)
+
+== exploratory: Delta_K - Delta_Kb = +0.012 [-0.033, +0.058] us/event (additivity: want within +-0.10)
+
+== sensitivity: Delta and share dropping the first rep of each round / noisy pairs
+  {'drop_first': True}: Delta 1.126, share 0.593 [0.580, 0.606] n=18
+  {'drop_noisy': True}: Delta 1.127, share 0.592 [0.580, 0.603] n=20
+
+== carry-over: x(Kb0) and x(Kb1) by predecessor leg
+  Kb0: Dall 3.047 (n=2), Dallpc 2.995 (n=2), DallpcCS 3.024 (n=3), K0 3.033 (n=3), K1 3.033 (n=2), Kb1 2.986 (n=3), L3port 2.993 (n=2), Olpc 2.969 (n=1), first 3.018 (n=2)
+  Kb1: B 1.889 (n=4), Dallpc 1.898 (n=2), K0 1.895 (n=3), K1 1.882 (n=1), Kb0 1.896 (n=4), L3port 1.907 (n=3), Olpc 1.820 (n=2), first 1.860 (n=1)
+
+== audit per leg: del/exp min, unreported max; emu checks on K legs
+  B         del/exp min nan  unreported max 0
+  Dall      del/exp min 0.99974  unreported max 0
+  Dallpc    del/exp min 0.99976  unreported max 0
+  DallpcCS  del/exp min 0.99980  unreported max 0
+  K0        del/exp min 0.99906  unreported max 2  conv_d1 [0] conv_d2 [0]
+  K1        del/exp min 0.99959  unreported max 2  conv_d1 [2] conv_d2 [2]
+  Kb0       del/exp min 0.99951  unreported max 2  conv_d1 [0] conv_d2 [0]
+  Kb1       del/exp min 0.99967  unreported max 2  conv_d1 [2] conv_d2 [2]
+  L3port    del/exp min 0.99918  unreported max 1451
+  Olpc      del/exp min 0.99951  unreported max 716

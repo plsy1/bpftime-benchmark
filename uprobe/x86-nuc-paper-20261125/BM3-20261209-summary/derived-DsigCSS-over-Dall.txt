@@ -1,0 +1,32 @@
+# Output of derive-DsigCSS-over-Dall.py, run 2026-12-10 in this directory (no new measurement; rows only):
+#   PYTHONPATH=../harness python3 -B derive-DsigCSS-over-Dall.py ../K3-20261209-try1/rows.jsonl ../BM3-20261209-s1/rows.jsonl ../BM3-20261209-s2/rows.jsonl ../BM3-20261209-s3/rows.jsonl
+# Helpers: ../harness/analyze_c2.py (sha256 d130270d3fe4271c...), ../harness/analyze_u1.py (sha256 7fb4ba297edc8b38...); python 3.13.5, scipy 1.15.3
+# GMR = rps_DsigCSS / rps_Dall (throughput ratio, < 1 means DsigCSS is slower); dx = (1/rps_a - 1/rps_b) 1e6 / 2 us per event.
+# Used by the paper's F4 'about 1%' bound (notes: findings-draft-20261210.md F4: 0.9876 [0.9834, 0.9919], +0.057 to +0.092 us/event).
+
+== ../K3-20261209-try1/rows.jsonl
+   sha256 38701211e690902751d9b4aeca6deae39bef542a06370ccb370bec09f422c74b  rows 140  pair sets identical: True (n=20)
+   DsigCSS/Kb 1.3358  dx -1.912   Dall/Kb 1.3578  dx -2.004
+   (a) ratio of GMRs DsigCSS/Kb / Dall/Kb = 0.9838; dx difference +0.092 us/event
+   (b) direct paired DsigCSS/Dall 0.9838 [0.9793, 0.9884] 90% [0.9801, 0.9876]  dx +0.092 [+0.066, +0.119] us/event
+== ../BM3-20261209-s1/rows.jsonl
+   sha256 a646c8a2dcbdd4b6fa8d4f6168a77b50f4ba46f6ed627415555e4178476649d6  rows 160  pair sets identical: True (n=20)
+   DsigCSS/Kb 1.3353  dx -1.907   Dall/Kb 1.3517  dx -1.976
+   (a) ratio of GMRs DsigCSS/Kb / Dall/Kb = 0.9879; dx difference +0.069 us/event
+   (b) direct paired DsigCSS/Dall 0.9879 [0.9815, 0.9943] 90% [0.9826, 0.9932]  dx +0.069 [+0.032, +0.106] us/event
+== ../BM3-20261209-s2/rows.jsonl
+   sha256 359bfae864484aa92e21908ce56817b081d7d8e6bd97f1cb6634a42de87a2bcf  rows 160  pair sets identical: True (n=20)
+   DsigCSS/Kb 1.3427  dx -1.945   Dall/Kb 1.3564  dx -2.002
+   (a) ratio of GMRs DsigCSS/Kb / Dall/Kb = 0.9899; dx difference +0.057 us/event
+   (b) direct paired DsigCSS/Dall 0.9899 [0.9846, 0.9954] 90% [0.9855, 0.9944]  dx +0.057 [+0.026, +0.088] us/event
+== ../BM3-20261209-s3/rows.jsonl
+   sha256 56201b9185b6074ce167fb87ae0d0e5aa197c73da1df92e2a7c22dfae16687dc  rows 160  pair sets identical: True (n=20)
+   DsigCSS/Kb 1.3384  dx -1.921   Dall/Kb 1.3535  dx -1.984
+   (a) ratio of GMRs DsigCSS/Kb / Dall/Kb = 0.9888; dx difference +0.064 us/event
+   (b) direct paired DsigCSS/Dall 0.9888 [0.9815, 0.9961] 90% [0.9828, 0.9949]  dx +0.064 [+0.021, +0.106] us/event
+
+== between sessions (k=4): mean of session log-ratios, t interval df=k-1 from between-session SD
+   (a) ratio of GMRs     sessions 0.9838 0.9879 0.9899 0.9888  mean 0.9876 [0.9834, 0.9919]  SD 0.27%
+   (b) direct paired     sessions 0.9838 0.9879 0.9899 0.9888  mean 0.9876 [0.9834, 0.9919]  SD 0.27%
+   dx DsigCSS-Dall       sessions +0.092 +0.069 +0.057 +0.064  mean +0.070 [+0.046, +0.095] us/event  range +0.057 to +0.092
+   check: mean DsigCSS/Kb 1.3381 / mean Dall/Kb 1.3548 = 0.9876 (the hand derivation in the notes)

@@ -1,0 +1,164 @@
+{
+ "method": {
+  "verdict": "ready-after-fixes",
+  "issues": [
+   {
+    "severity": "blocker",
+    "issue": "审计腿按现在的写法根本跑不起来：宿主上的 bpftrace 一启动，session.sh 的起始检查就会拒绝开跑。chain 又不看审计 session 的退出码，结果 M3 会悄无声息地得到两份计数为 0（或空）的 bpftrace 输出，被当成审计已经做过。",
+    "evidence": "chain-EB.sh 的审计循环先 `sudo -n bpftrace ... &`，sleep 5 之后才调 session.sh。session.sh 起始检查的 leftover 名单里有 'bpftrace'（`if b in ('nginx','wrk','test','uprobe','memleak','funclatency','bpftrace',...)` → sys.exit），session 在第一条腿之前就 exit 1。chain 那一行没有 `||` 判断，后面的 abort_if_bad 只看 dmesg 和 taint。另外，审计和冒烟两个 session 之前都没有 waitload：lpt 冒烟和 bpftrace 编译之后负载可能 ≥0.3，同样会被 session.sh 拒绝。",
+    "fix": "推荐的做法是把审计放进 run_paper.py：加一个 EMUAUDIT 腿标志，只对 K 腿生效。sslsniff attach 完成后，用 `nsenter -t 1 -m -- bpftrace` 启动计数（--perf-mode 跑宿主 perf 也是这个办法），计时窗口结束、kill 之前停掉，计数写进 row。run_paper 自己的 leftovers() 不检查 bpftrace，session 起始检查时 bpftrace 也还没起。退一步，也可以给 session.sh 加一个只在审计计划里设置的 PAPER_ALLOW_BPFTRACE=1。无论用哪种，chain 都要做到三点：每个 session 前都 waitload，并照 chain-BM3.sh 的写法对 exit 3/load too high 重试；审计 session 退出码非 0 就中止；用脚本解析两份计数并按下面 M3 的定量判据判断，不靠人看。"
+   },
+   {
+    "severity": "blocker",
+    "issue": "内核日志这道闸门实际上不起作用。本机 kernel.dmesg_restrict=1，chain 里的 dmesg 都没有加 sudo，读不到任何内容，grep 永远不会命中。'CET detected' 的记录同样是空的。",
+    "evidence": "/proc/sys/kernel/dmesg_restrict = 1；以用户 y 运行 `dmesg` 报 'read kernel buffer failed: Operation not permitted'。chain-EB.sh 的 abort_if_bad、dmesg-before/end 和 insmod 之后的 `dmesg | grep -E \"CET detected|endbr_emu\"` 都是无 sudo 调用，stderr 也没有被检查。",
+    "fix": "统一改成 `sudo -n dmesg`。开始前先存一份基线（sudo -n dmesg > dmesg-before.txt），abort_if_bad 只检查基线之后新增的行（例如用 `sudo -n dmesg --since` 或按行数取 tail），避免开机时就有的告警造成误中止。insmod 之后强制要求同时出现 'CET detected: Indirect Branch Tracking enabled' 和 'endbr_emu: loaded'，任一条没有就中止，不能只把输出记进日志。"
+   },
+   {
+    "severity": "should-fix",
+    "issue": "各条预测带默认的 Δ 不是同一个数，P4 的带和 P1 也对不上。三个“预期值”分别对应 Δ≈1.31、1.34、1.40。Olpc/Kb1 的带整体偏高：如果 Δ 落在 P1 带的上段（1.62–1.80），P4 会判失败，但原因完全是 P1 本身，并不说明别的问题。",
+    "evidence": "用 BM3 三个 session 的每事件代价重算（x=(1/rps−1/rps_B)·1e6/2）：未 trace 基线 b=4.586 µs/event，Kb 3.018，Dall 1.031，Dallpc 1.584，DallpcCS 1.687，Olpc 2.370。x(Kb1)=3.018−Δ，比值 =(b+x_Kb1)/(b+x_L)。Δ=1.37 时：Dallpc/Kb1 1.010，Dall/Kb1 1.110，DallpcCS/Kb1 0.994，Olpc/Kb1 0.896。Δ=1.40 时：1.006 / 1.105 / 0.989 / 0.892。按 P1 带 Δ∈[1.10,1.80] 推出：Dallpc [0.941,1.054]，Dall [1.033,1.158]，DallpcCS [0.925,1.037]，Olpc [0.834,0.935]。草稿反推回 Δ：Dallpc [0.95,1.06]→Δ 1.06–1.74；Dall [1.04,1.17]→1.03–1.76；CS [0.93,1.05]→1.02–1.77；Olpc [0.86,0.97]→0.86–1.62。“预期约 1.02”来自 C2 的 Kb 3.045 和 Dnpc 1.566，不是本计划的 Dallpc，对应 Δ≈1.31。P2 的 0.71 配本 session 预计的 H≈1.89，对应 Δ≈1.34；P1 写的却是 1.4。",
+    "fix": "先只定一个 Δ 预期：1.5 入口/事件 × 913 ns × 应用内放大系数。I5 的系数 0.98 → 1.34；若与 VM 一样是 1.28 → 1.75。预期写 1.34，P1 带保持 [1.10,1.80]。P4 不再单独估计，统一用公式从 P1 带推出，再按其他腿 x 的跨 session 漂移（约 ±0.03 µs）各放宽 ±0.5%：Dallpc/Kb1 [0.936,1.059]（预期 1.011），Dall/Kb1 [1.028,1.164]（1.111），DallpcCS/Kb1 [0.920,1.042]（0.995），Olpc/Kb1 [0.830,0.940]（0.897）。P2 预期改为约 0.72，带 [0.55,0.95] 可以保留。在 EB-PREDICTIONS 里明确写出：P4 是 P1 的推论，不是独立检验。另加一条真正独立的预测 P4b：用户态腿不受模块影响，x(Dall)、x(Dallpc)、x(DallpcCS)、x(Olpc) 各自与 BM3 均值之差 ≤0.06 µs，Dallpc/Dall 落在 [0.905,0.916]。"
+   },
+   {
+    "severity": "should-fix",
+    "issue": "预测相对测量精度太宽，'CI 不含 0' 也是空话。等于预注册了一个无论结果如何都能通过的检验，没法区分微基准能直接迁移、VM 式放大这几种解释。",
+    "evidence": "C2 里两条内核腿的配对差 K−Kb 是 0.988，SD 0.053，n=20，95% 半宽 0.025。C2 的 H 配对 SD 0.083，半宽 0.039。BM3 的 Kb−Dallpc 半宽 0.036–0.047。所以 Δ 的 CI 半宽预计约 0.03–0.04 µs，份额约 ±0.03。P1 带宽 0.70 µs，大约是 CI 宽度的 10 倍；P2 带宽 0.40，大约是 7 倍。",
+    "fix": "把能把各种解释分开的量写进预注册：(a) 每次命中的迁移系数 τ = Δ / (实测入口数/事件 × 0.913 µs)，事先分三档：τ<0.9 微基准高估；0.9–1.15 可以迁移（预期在这一档，I5 是 0.98）；>1.15 应用内有放大（VM 是 1.28）。(b) 论文要用的那一句只对应一个确认性判据：份额的 95% CI 下界 ≥0.50 才写 'most'，否则写实测值和 CI。删掉 'CI excludes 0'。"
+   },
+   {
+    "severity": "should-fix",
+    "issue": "还没有分析脚本，也没写份额的 CI 怎么算、哪些对比算确认性、各条比值怎么报告。'paired GMR / mean-difference log-t, as BM3' 处理不了份额：份额是两个共用 Kb0 的配对均值差之比。",
+    "evidence": "harness/ 下只有 analyze_bm3.py、analyze_c2.py 等，没有 analyze_eb.py。EB-PREDICTIONS 的 'Reporting fixed in advance' 一句没有份额的方法，没有多重比较说明，也没说排除一个 run 之后怎么配对。",
+    "fix": "跑之前写好 analyze_eb.py 并和预测一起哈希，内容包括：配对单位 (round,rep)，n=20，剔除 warmup。Δ 和 H 用配对均值差的 t-CI。份额用 Fieller CI 作为主结果（对每对 Kb0−Kb1 和 Kb0−L3port 取均值、方差和协方差），按 (round,rep) 重抽 10,000 次的配对 bootstrap 作为核对。确认性家族只放份额和 Δ 两项，按 Holm 校正，或者明确份额只做估计、不做检验。P3–P5 写成描述性的点估计是否落在带内，附未校正的 95% CI。排除规则：invalid 或 emu 检查不过的 run，只在涉及该腿的对比里删掉那一对（complete-pair）。同时报告每条腿的排除数和它们的 pred_leg，以判断排除是否与顺序有关。敏感性分析沿用 C2：每轮去掉第一个正式 rep，去掉 noisy 的对，再做 Kb0/Kb1 的 carry-over（x ~ pred_leg）和 leg×round 检验。另外，EB 只有一个 session，正文要同时给出 BM3 的跨 session SD（比值 0.11–0.28%）。"
+   },
+   {
+    "severity": "should-fix",
+    "issue": "操控检查只是记录下来，没有进 valid 判定。leftover 检查查的是 tracefs 的 uprobe_events，跟 sslsniff 实际的 attach 方式无关。计数器只在 attach 后 2 秒读一次。",
+    "evidence": "run_paper.diff 的 endbr_emu_after 只是往 row 里写字段，derive() 不检查 emu_*，所以 row 的 valid 照样为 True，冒烟 session 也就照样 exit 0。sslsniff 通过 bpf_program__attach_uprobe_opts 走 perf_event PMU uprobe，这类 uprobe 不出现在 /sys/kernel/tracing/uprobe_events。而且 `cat ... 2>/dev/null | wc -l` 在 tracefs 不可读时返回 0，断言照样通过。kill_all 用的 pkill -9 是异步的，只等 0.3 秒。",
+    "fix": "在 derive() 里，凡是 row 带 emu_converted_d 的：期望值是 ENDBR_EMU=1 → converted_d==2，=0 → converted_d==0；同时要求 analyzed_d==2、emu_missed1==0，不满足就记 reasons 'emu_manip'。计时窗口结束、kill 之前再读一次计数器（emu_*2），要求 2 和 1 之间增量为 0，以排除窗口内又有新的分析或转换。把 uprobe_events 检查换成：在 endbr_emu_set 之前轮询，直到没有 sslsniff* 进程（最多 5 秒，超时就判腿失败）。每条 K 腿结束后在 finally 里把 enable 写回 N，这样所有非 K 腿都在同一个模块状态下跑。冒烟闸门改成解析 EBsmoke 的 rows：全部 valid，两条 K 腿 emu 检查通过，ev_per_req≈2。"
+   },
+   {
+    "severity": "should-fix",
+    "issue": "M3 的判据太弱（'>0 / =0'），也没限定只计 nginx。计数是全系统的；Kb0 这边的计数也可能来自别人挂的单步 uprobe。",
+    "evidence": "bpftrace 脚本是 `kprobe:arch_uprobe_pre_xol { @prexol = count(); } kprobe:branch_emulate_op { @emu = count(); }`，没有任何过滤。E7-counters 的 BPF stats 显示 probe_SSL_rw_enter 的 run_cnt 每请求 3.00 次（3,434,557 / 1,144,818），read_exit 2.00，write_exit 1.00，所以 1.5 入口/事件可以做精确的定量核对。6.12 的 uretprobe 返回走 trampoline 和 uretprobe syscall，不会单步。",
+    "fix": "bpftrace 加 `/comm == \"nginx\"/`，最好按 worker pid 过滤；另外再按 comm 分组计一份全系统总数。审计腿加 BPFSTATS 标志（只加在不计时的腿上，因为 bpf_stats 本身有开销，放进计时腿会破坏和 C2/BM3 的可比性）。判据改成：Kb0 下 prexol/rw_enter_run_cnt ∈ [0.99,1.01] 且 emu=0；Kb1 下 emu/run_cnt ∈ [0.99,1.01] 且 prexol=0；run_cnt/req_nginx ∈ [2.95,3.05]。这里得到的入口数/事件就是 τ 的分母。正式 session 结束后再跑一对审计（EBaudit0/1 后测），证明开关到最后仍然有效。"
+   },
+   {
+    "severity": "should-fix",
+    "issue": "裸机上的 lpt 冒烟有一半是空测：fork-only 子进程不会被 bpftrace -c 的 pid 过滤命中（VM t1 已经出过一次）。冒烟也不检查命中数和转换数，只 grep FAIL。",
+    "evidence": "chain-EB.sh 用 `bpftrace -q -e \"uprobe:...:target {...}\" -c \"env LPT_FN=target taskset -c 2 lpt forkonly 5 20000\"`。README 和 review 都记了 t1 'pr uprobe fork 20 20000' 得到 @hits 0，因为 -c 按 pid 过滤，t2 改用 wide 才修好。冒烟里也没有检查 converted 增量（Y 时 +1，N 时 0），没有检查 @hits == 调用数，也没有检查每次调用的耗时。",
+    "fix": "fork-only 一项改成系统范围的探测：先 `bpftrace -e 'uprobe:.../lpt:target{@h=count();}' &`，等 attach 完成再跑 lpt，然后 kill -INT。判据：@hits == K×N，0 bad。两种 enable 状态下分别核对 converted 增量（+1 / 0），并用 lpt 自报的 ns/call 区分单步（µs 量级）和模拟（几百 ns）。任何一项不符都中止。"
+   },
+   {
+    "severity": "nit",
+    "issue": "问题 (1) 的核对结果：H 的定义和 C2 一致。",
+    "evidence": "C2 计划行里的 Kb 是 'K+SSLSNIFF_PB_WAKEUP=32'，和 EB 的腿字符串相同（S4，policy M，100 连接，16 B，10 s）。C2 的 L3port 行 build_sha256 和现在 builds/l3port/sha256.txt 四行完全一致（11-23 构建，之后没动过）。sslsniff-s4 的 sha c4487dd4… 从 11-24 起未变，早于 C2。C2 的 Kb−L3port 配对均值是 1.920（SD 0.083）。EB 里 Kb0 的 sslsniff 环境多了 ENDBR_EMU=0，模块常驻，但它的 kretprobe 只在 attach 时触发。不同之处：C2 一个 session 22 条腿，EB 8 条；BM3 那几次 session 里 Kb 的 x 是 3.013–3.024，C2 是 3.045，所以本 session 的 H 预计约 1.89（L3port 历次是 1.109–1.125）。",
+    "fix": "P3 带 [1.80,2.05] 可以保留，把预期写成约 1.89。另加 P3b：x(Kb0) ∈ [2.95,3.10]，并和 BM3 的 Kb 对照（跨 session，描述性），用来说明模块常驻（enable=0）不影响 Kb。L3port 也纳入 P6 的投递审计（C2 里 del/exp ≥0.9991，unreported ≤1523）。"
+   },
+   {
+    "severity": "nit",
+    "issue": "问题 (3) 的核对结果：analyzed_d=2 是对的，它还顺带检查了 inode；两个入口确实都是 endbr64。",
+    "evidence": "uprobe 以 (inode, offset) 为键。同一 offset 上的 uprobe 和 uretprobe 共用一个 struct uprobe，prepare_uprobe 受 UPROBE_COPY_INSN 保护，只分析一次，所以 SSL_read 和 SSL_write 加起来是 +2。分析发生在 install_breakpoint 里，而且只对通过 pid 过滤的 mm 执行。如果 sslsniff 用 ldconfig -p 解析出的 libssl 和 nginx 映射的不是同一个 inode，就没有 mm 会被安装断点，analyzed_d=0，M1 会判失败，同时投递审计 ev=0。我核对了 livepatch-endbr/libssl/libssl.so（sha256 a40e7b67…，build-id e33015d5…）：SSL_read@0x365d0、SSL_write@0x36b40 的头 4 字节都是 f3 0f 1e fa；sslsniff 不加 --handshake 时只挂这两个函数，不挂 _ex 版本。",
+    "fix": "把 M1 的这层含义写进预测文件（analyzed_d=2 也证明挂到的是 nginx 实际映射的那份 inode）。chain 里加一步：`docker exec paper-x86 sha256sum $(ldconfig -p | grep libssl.so | head -1 的目标)`，结果必须等于 a40e7b67…，在冒烟阶段做一次即可。"
+   },
+   {
+    "severity": "nit",
+    "issue": "为了让持怀疑态度的审稿人信服，建议补两项便宜的佐证：stock 唤醒的 K0/K1 一对腿，以及一轮 perf 计数，证明省下的时间全部在内核态。",
+    "evidence": "份额的解释依赖一个隐含假设：单步是每次命中的固定开销，和唤醒策略无关。C2 有 K−Kb=0.988 µs，可以拿来检验可加性。harness 已经支持 --perf-mode cyc（C2 night 2 的 round 2 就是 perf sc，3×20 s）。",
+    "fix": "(a) 加 K+ENDBR_EMU=0 和 K+ENDBR_EMU=1 两条腿，作为探索性对照，不进确认性家族，session 会长约 25%。预测 Δ_K−Δ_Kb ∈ [−0.10,+0.10] µs，可加性成立的话，份额就不依赖基线选择。(b) 正式两轮之后加一个 round 2：Kb0/Kb1 在 --perf-mode cyc 下各跑 3×20 s，预测每请求 cycles:k 差 ≈ 2Δ×频率，cycles:u 差 ≈0。可选：harness 把 nginx 的 utime 和 stime 分开记，Δ 应该全部出现在 stime 里。"
+   },
+   {
+    "severity": "nit",
+    "issue": "chain 还有几处小毛病：sysctl 恢复时硬写 0；EB 正式 session 的退出码只是 echo 出来，不当作闸门；P1 落在带外时才替换 71% 的写法有歧义。",
+    "evidence": "cleanup 里写的是 `sudo -n sysctl -w $s=0`。现在三个值都是 0，所以暂时没问题，但写法不对。chain 末尾只有 `echo \"EB exit $?\"`，没有判断。预测文件写的是 'if P1's point falls outside its band, the paper's estimated 71% is replaced ... either way'。",
+    "fix": "开始时把三个 sysctl 的原值存下来，退出时按原值恢复，再和 sysctl-before 做 diff。EB 退出码非 0 时在 module.txt 里标记，analyze_eb.py 拒绝分析。预测文件改成明确的一句：不论结果如何，论文都用实测份额和 CI 替换 'estimated 71%'。"
+   }
+  ],
+  "summary": "总体结论：可以做，但要先修。测量设计本身没问题：一个 session 里同一个原装内核，用模块常驻加开关的方式在单步和模拟之间切换，Kb0、Kb1、L3port 和用户态各腿 20 对轮转配对，三个问题都能直接回答。H = x(Kb0) − x(L3port) 和 C2 的定义一致：L3port 构建的 sha 相同，policy M、S4、100 连接、16 B 一样，Kb 的腿字符串也一样。analyzed_d=2 是对的（uprobe 和 uretprobe 在同一 offset 上共用一个 struct uprobe），而且它同时证明挂到的是 nginx 实际映射的 inode；镜像 libssl 的 SSL_read 和 SSL_write 入口我核对过，都是 endbr64。\n\n跑之前必须修的两处：(1) 审计腿会被 session.sh 的 leftover 检查直接拒绝（名单里有 bpftrace），而 chain 不看退出码，M3 会在不报错的情况下变成空数据；(2) 本机 dmesg_restrict=1，chain 里的 dmesg 都没加 sudo，内核日志闸门和 CET 检查实际上没起作用。\n\n应该修的：预测带要从同一个 Δ 统一推出。按 BM3 每事件代价重算，Δ=1.37 时 Dallpc/Kb1 是 1.010，不是 1.02；Olpc/Kb1 的带 [0.86,0.97] 对应 Δ 0.86–1.62，和 P1 带不一致；P4 只是 P1 的推论，应另加一条“用户态腿 x 不变”的独立预测。带宽是预计 CI 的 7–10 倍，建议预注册每次命中的迁移系数 τ，并用“份额 CI 下界 ≥0.5”作为论文措辞的唯一确认性判据。份额的 CI 用 Fieller 法，配对 bootstrap 作核对；跑前写好 analyze_eb.py（含 complete-pair 排除和 carry-over 检验）并哈希。操控检查要进 derive() 的 valid 判定。M3 改成按 nginx 过滤，并以 BPF stats 的 run_cnt 为准做定量核对（每请求 3.00 个入口）。lpt 冒烟里的 fork-only 一项在 -c 下是空测。\n\n可选佐证：加一对 stock 唤醒的 K0/K1 腿，检验 Δ 和唤醒策略无关（可加性）；再跑一轮 perf cyc，证明省下的全在 cycles:k。\n\n相关文件：/home/y/src/livepatch-endbr/session/chain-EB.sh，/home/y/src/livepatch-endbr/session/EB-PREDICTIONS.md，/home/y/src/livepatch-endbr/session/run_paper.py.proposed，/home/y/src/bpftime-x86-runs/paper-20261124/harness/session.sh。"
+ },
+ "execution": {
+  "verdict": "ready-after-fixes",
+  "issues": [
+   {
+    "severity": "blocker",
+    "issue": "内核日志闸门实际上不起作用：chain 里的 dmesg 全都没加 sudo，而本机 dmesg_restrict=1",
+    "evidence": "cat /proc/sys/kernel/dmesg_restrict = 1；以用户 y 直接运行 dmesg 被拒绝（dmesg-denied）。所以 abort_if_bad 里 `dmesg | grep -q -E \"WARNING:|BUG:|...\"` 永远是空输入、永远不触发中止；dmesg-before.txt、dmesg-end.txt 都是空的；module.txt 里的 `dmesg | grep -E \"CET detected|endbr_emu\"` 也是空的。另外：(1) 即使加了 sudo，全量 grep 会把开机以来已有的告警也算进去（应该只看本次 chain 开始之后的日志）；(2) 机器 11-15 开机，环形缓冲区很可能已经覆盖掉开机时的 \"CET detected\" 那一行，所以 IBT 检查要改用 journal。用户 y 不在 adm/systemd-journal 组里，journalctl -k 也需要 sudo。",
+    "fix": "START=$(date +%s)   # 放在 insmod 之前\nklog() { sudo -n journalctl -k -b --since \"@$START\" -o short-monotonic --no-pager; }\nsudo -n dmesg > $LOG/dmesg-before.txt || { echo \"sudo dmesg failed\"; exit 1; }\nsudo -n journalctl -k -b -o cat | grep -m1 'CET detected' >> $LOG/module.txt\ngrep -q 'Indirect Branch Tracking enabled' $LOG/module.txt || { echo 'ABORT: IBT line not found'; exit 2; }\nabort_if_bad() {\n  if klog | grep -E 'WARNING:|BUG:|Oops|control protection|general protection|Call Trace' > $LOG/klog-bad-$1.txt; then echo \"ABORT: kernel log at $1\"; exit 2; fi\n  local t; t=$(cat /proc/sys/kernel/tainted); [ $(( t & ~(T0 | 12288) )) -eq 0 ] || { echo \"ABORT: taint $t at $1\"; exit 2; }\n  [ -d $P ] && [ \"$(cat $P/missed)\" = 0 ] || { echo \"ABORT: module missing or missed>0 at $1\"; exit 2; }\n}\n# cleanup 里：sudo -n dmesg | tail -100 > $LOG/dmesg-end.txt; klog > $LOG/klog-chain.txt"
+   },
+   {
+    "severity": "blocker",
+    "issue": "审计腿永远跑不起来：宿主 bpftrace 在 session.sh 之前启动，而 session.sh 的启动检查会把 bpftrace 当成残留进程而拒绝运行；chain 既不检查审计 session 的退出码，也不解析计数，M3 就会悄无声息地缺失",
+    "evidence": "session.sh 的 python 检查里，列表包含 'bpftrace'（按 exe 的 basename 判断：/usr/bin/bpftrace），命中就 sys.exit('leftover processes')，退出码 1。chain 里是先 `sudo -n bpftrace ... & BT=$!; sleep 5`，再运行 `session.sh EBaudit$m ...`，后面没有 `||` 处理；audit-bpftrace-$m.txt 也从来没被读过。附带问题：(a) 后台的 sudo 受 sudoers 里 Defaults use_pty 影响：如果 chain 是从终端启动的，后台 sudo 可能因 SIGTTOU 被挂起，`wait $BT` 就会永远卡住，而这时 panic sysctl 开着、定时器也停着；(b) cleanup 不会杀掉审计用的 bpftrace，chain 被中断后它会成为孤儿常驻；(c) chain 在 kill bpftrace 和 bpftrace 自身启动的过程中都没持有任何锁。",
+    "fix": "把 bpftrace 挪进审计计划，写成 `!` 宿主命令行，这样它在 session.sh 的启动检查之后才启动（run_paper 自己的 leftovers() 不检查 bpftrace）。EBaudit0.txt（EBaudit1 只把 ENDBR_EMU 改成 1）：\n!setsid sudo -n timeout -s INT 600 bpftrace -q -e 'kprobe:arch_uprobe_pre_xol { @prexol = count(); } kprobe:branch_emulate_op { @emu = count(); }' </dev/null >\"$OUT/audit-bpftrace.txt\" 2>&1 & sleep 10; pgrep -x bpftrace >/dev/null\n--exp EBaudit0 --round 0 --payload 16 --reps 1 --secs 3 --legs K+SSLSNIFF_PB_WAKEUP=32+ENDBR_EMU=0\n!sudo -n pkill -INT -x bpftrace; for i in $(seq 30); do pgrep -x bpftrace >/dev/null || break; sleep 1; done; ! pgrep -x bpftrace; cat \"$OUT/audit-bpftrace.txt\"\n\nchain 里改成（run_session 见下面“信号”一条）：\nfor m in 0 1; do run_session EBaudit$m-$D $S/EBaudit$m.txt || { echo \"ABORT: audit $m\"; exit 2; }; done\ncnt() { grep -oP \"^@$2: \\K[0-9]+\" \"$1\" || echo 0; }\nf0=$R/raw/EBaudit0-$D/audit-bpftrace.txt; f1=$R/raw/EBaudit1-$D/audit-bpftrace.txt\np0=$(cnt $f0 prexol); e0=$(cnt $f0 emu); p1=$(cnt $f1 prexol); e1=$(cnt $f1 emu)\necho \"audit Kb0 prexol=$p0 emu=$e0 Kb1 prexol=$p1 emu=$e1\" | tee $LOG/audit.txt\n[ $p0 -gt 0 ] && [ $e0 -eq 0 ] && [ $p1 -eq 0 ] && [ $e1 -gt 0 ] || { echo 'ABORT: audit M3'; exit 2; }\ncleanup 第一行加：sudo -n pkill -INT -x bpftrace 2>/dev/null"
+   },
+   {
+    "severity": "should-fix",
+    "issue": "chain 在中途被中断时清理不安全：收到 TERM/HUP 时，bash 不等前台的 session.sh 结束就立刻执行 EXIT trap；收到 SIGKILL 时则什么都不清理",
+    "evidence": "在 scratchpad 里实测：`bash -c 'trap ... EXIT; sleep 3'`，收到 TERM 后 rc=143，trap 立刻执行，不等子进程结束（INT 对后台 bash 是被忽略的）。这意味着 chain 收到 TERM 时，cleanup 会马上 rmmod、把 sysctl 写回 0、启动 apt 等定时器，而成了孤儿的 session.sh 还在继续测量：后面的 K 腿因为找不到模块全部变成 error 行，而且是在定时器已经恢复的状态下测的。如果收到的是 SIGKILL（比如 TaskStop，或者 SSH 断开时 chain 挂在终端上），模块会留在内核里，enable 可能还是 Y（之后系统里每一次新的 uprobe 挂载都会被改写），panic_on_oops/softlockup/hardlockup 保持 1，11 个定时器保持停止，直到重启为止。另外 session.sh 收到 TERM 后会推迟执行 trap，要等前台的 docker exec 流水线跑完，最长 6000 s。",
+    "fix": "让 session.sh 在后台跑，用 wait 等它，并把信号转发给它的整个进程组：\nCHILD=\non_sig() { echo \"signal $1 $(date +%T)\" >> $LOG/chain-events.txt; [ -n \"$CHILD\" ] && { sudo -n kill -TERM -- -$CHILD 2>/dev/null; wait $CHILD; }; exit $2; }\ntrap 'on_sig TERM 143' TERM; trap 'on_sig HUP 129' HUP; trap 'on_sig INT 130' INT\n# session.sh 收到 TERM 后执行 finish：docker rm -f、恢复 pin；之后 chain 的 EXIT trap 再做 rmmod/sysctl/定时器。\n启动方式：setsid nohup bash $S/chain-EB.sh </dev/null > $S/logs/chain-EB-$(date +%Y%m%d-%H%M).out 2>&1 &\n停止只用 kill -TERM <chain pid>，不要用 -9。\n另外准备一个 RECOVER-EB.sh，在 SIGKILL 之后手动运行：\n[ -d /sys/module/endbr_emu ] && { echo N | sudo -n tee /sys/module/endbr_emu/parameters/enable; sudo -n rmmod endbr_emu; }\nsudo -n pkill -INT -x bpftrace\nfor s in kernel.panic_on_oops kernel.softlockup_panic kernel.hardlockup_panic; do sudo -n sysctl -w $s=0; done\npgrep -f harness/session.sh || sudo -n docker rm -f paper-x86   # 并对最后一个 raw/<sid>/log/pin-state.txt 运行 pin-cpus.sh restore\nfor d in /home/y/src/bpftime-x86-runs/paper-20261124/timers-paused-*eb*; do [ -f $d/restored-at.txt ] || $d/RESTORE.sh; done"
+   },
+   {
+    "severity": "should-fix",
+    "issue": "测量锁只在一开始检查一次：insmod、lpt 冒烟、审计、两个 session 之间的间隙都没有持锁，其他会话（它们遵守“先查锁”的规则）可能趁这些间隙跑 build、sudo 或 docker",
+    "evidence": "chain 只执行了 `flock -n $R/.measure.lock true`。session.sh 自己用 `exec 9>lock; flock -n 9` 拿锁；flock 锁是按 open file description 算的，chain 如果一直拿着锁，session.sh 会拒绝运行（exit 3），所以不能一直持有，只能在调用 session.sh 前后放锁、再拿锁。",
+    "fix": "exec 8>>$R/.measure.lock; flock -n 8 || { echo 'measure lock held'; exit 1; }\nwaitload() { local d=$((SECONDS+1800)); until awk '{exit !($1 < 0.10)}' /proc/loadavg; do [ $SECONDS -lt $d ] || { echo 'load never < 0.10'; return 1; }; sleep 5; done; }\nrun_session() {  # $1 sid $2 plan；和 BM3 一样，遇到 exit 3 或 load too high 就重试\n  local id=$1 plan=$2 s=1 i\n  for i in $(seq 10); do\n    waitload || return 9\n    flock -u 8\n    setsid $R/harness/session.sh $id $plan > $LOG/$id.out 2>&1 8>&- & CHILD=$!; wait $CHILD; s=$?; CHILD=\n    flock -n 8 || { echo \"ABORT: lost measure lock after $id\"; exit 2; }\n    if [ $s -eq 3 ] || grep -q 'load too high' $LOG/$id.out; then rm -rf \"$R/raw/$id\"; sleep 60; continue; fi\n    return $s\n  done; return $s\n}"
+   },
+   {
+    "severity": "should-fix",
+    "issue": "审计和冒烟之前没有等负载降下来：session.sh 在 loadavg ≥ 0.3 时会拒绝运行（exit 1），而前面刚跑完 lpt 冒烟和 bpftrace 的编译；等负载的循环也没有超时",
+    "evidence": "session.sh 第 51 行：load ≥ 0.3 时 exit 1。chain 只在正式 EB session 之前跑了 `until awk ... < 0.10`，审计和 EBsmoke 之前都没有；EBsmoke 失败会直接走 ABORT，白跑一轮。那个 until 循环没有截止时间，负载一直降不下来时，panic sysctl 和暂停的定时器会无限期保持。BM3 有重试循环（exit 3 或 load too high），EB 没有。",
+    "fix": "所有 session.sh 调用都改用上面的 run_session（自带 waitload，最长 30 min，并处理重试），例如：\nrun_session EBsmoke-$D $S/EBsmoke.txt || { echo 'ABORT: smoke'; exit 2; }\nrun_session EB-$D $S/EB.txt; s=$?; echo \"EB exit $s $(date +%T)\""
+   },
+   {
+    "severity": "should-fix",
+    "issue": "harness 里的 uprobe_events 预检查没有实际作用：libbpf 走的是 perf_event_open 的 uprobe PMU，不会在 uprobe_events 里留下条目",
+    "evidence": "endbr_emu_set 检查的是 `cat /sys/kernel/tracing/uprobe_events | wc -l == 0`。容器里能看到 tracefs（宿主 /proc/mounts 显示 tracefs 挂在 /sys/kernel/tracing；docker 的 -v /sys:/sys 是递归 bind，加上 --privileged），但内核版 sslsniff 和 bpftrace 都不经过 tracefs 的 uprobe_events。所以检查结果总是 0；就算 tracefs 不可见，`2>/dev/null | wc -l` 也是 0。真正需要确认的是“这次挂载触发了一次新的 arch_uprobe_analyze_insn”，模块的 analyzed 计数器正好能证明这一点。/sys/module/endbr_emu/parameters 在容器里可见也可写（/sys/module 不分命名空间，容器里是 root），往 enable 写 'Y'/'N' 内核能接受。",
+    "fix": "删掉 uprobe_events 检查，换成：确认没有残留的 loader，再在挂载之后强制检查计数增量（见下一条）：\ndef endbr_emu_set(v):\n    assert v in ('0', '1'), f'ENDBR_EMU must be 0 or 1, got {v}'\n    assert not leftovers(), f'loader/server left before endbr_emu switch: {leftovers()}'\n    endbr_emu_write('Y' if v == '1' else 'N')\n    r = endbr_emu_read()\n    assert r['enable'] == ('Y' if v == '1' else 'N'), r\n    return {f'emu_{k}0': r[k] for k in r}"
+   },
+   {
+    "severity": "should-fix",
+    "issue": "M1 操纵检查在 harness 里只做了记录、没有强制执行；预期值 2 也从来没在裸机上验证过（sslsniff 默认同时开着 gnutls 和 nss）；chain 也没有在正式 session 前用冒烟数据把关",
+    "evidence": "sslsniff.c 里 env 默认 .openssl=.gnutls=.nss=true，镜像里如果有 libgnutls 或 libnspr4，就会多挂几个 uprobe，analyzed_d 和 converted_d 都可能大于 2。BM3 的 sniff-stderr 里出现过 'no program attached for probe_SSL_rw_enter: Invalid argument'。EB-PREDICTIONS 里 M1 要求 analyzed_d=2、converted_d=2 或 0，但 endbr_emu_after 只是 row.update，检查没通过的腿照样产出看起来有效的数据。",
+    "fix": "run_paper.py：\nEMU_WANT = {'0': 0, '1': 2}  # K 腿 converted 增量（SSL_read、SSL_write），在 EBsmoke 里确认\ndef endbr_emu_after(row, v):\n    r = endbr_emu_read()\n    d = dict(emu_analyzed1=r['analyzed'], emu_converted1=r['converted'], emu_missed1=r['missed'],\n             emu_analyzed_d=int(r['analyzed']) - int(row['emu_analyzed0']),\n             emu_converted_d=int(r['converted']) - int(row['emu_converted0']))\n    row.update(d)\n    if d['emu_analyzed_d'] != 2 or d['emu_converted_d'] != EMU_WANT[v] or r['missed'] != row['emu_missed0']:\n        raise RuntimeError(f'endbr_emu manipulation check failed: {d}')  # 变成 error 行，valid=False\n# 调用处：row.update(endbr_emu_after(row)) 改成 endbr_emu_after(row, emu)\nchain 里，EBsmoke 之后、EB 之前加：\npython3 - $R/raw/EBsmoke-$D/rows.jsonl <<'PY' || { echo 'ABORT: smoke M1'; exit 2; }\nimport json, sys\nrows = [json.loads(l) for l in open(sys.argv[1])]\nbad = [(r.get('leg'), r.get('error'), r.get('emu_analyzed_d'), r.get('emu_converted_d')) for r in rows if r.get('error')]\nk = [r for r in rows if 'ENDBR_EMU' in (r.get('env') or {})]\nprint('smoke', len(rows), 'rows,', len(k), 'emu rows, bad:', bad); sys.exit(1 if bad or len(k) != 2 else 0)\nPY"
+   },
+   {
+    "severity": "should-fix",
+    "issue": "一条 ENDBR_EMU=1 的腿结束后，enable 一直停在 Y；缺少整体预检查（模块没加载、ENDBR_EMU 写在了非 K 腿上）；ENDBR_EMU 会被传进 sslsniff 的环境变量",
+    "evidence": "run_leg 只在 K 分支里写 enable，finally 里不复位，所以之后整个 session 里，宿主上任何新的 uprobe 挂载都会被改写，直到下一条 K 腿或者 chain 的 cleanup。模块不存在时，每条 K 腿都会以 FileNotFoundError 变成 error 行，整个 session 白跑。B 腿或 bpftime 腿上写了 ENDBR_EMU 会被悄悄忽略。`env = dict(base_env, **leg['env'])` 会把 ENDBR_EMU=0/1 传给 sslsniff：功能上无害，但会让 Kb0 和 Kb1 的 loader 环境多出一处差异。parse_leg 的正则能接受 `+ENDBR_EMU=0`，这一点没问题；row['env'] 和 leg 文本保留了这个字段，分析时能区分。",
+    "fix": "def endbr_emu_write(flag):\n    with open(f'{EMU}/enable', 'w') as f:\n        f.write(flag)\n# run_leg 开头：\nemu = leg['env'].get('ENDBR_EMU')\nlenv = {k: v for k, v in leg['env'].items() if k != 'ENDBR_EMU'}\n# K 分支：env = dict(base_env, **lenv)（S4lat 那一行同样改）\n# finally 里 kill_all() 之后：\nif emu is not None:\n    try:\n        endbr_emu_write('N'); row['emu_reset'] = endbr_emu_read()['enable']\n    except OSError as e:\n        row['emu_reset'] = repr(e)\n# main 里解析完 legs 之后（I1 循环旁边）：\nfor leg in legs:\n    if 'ENDBR_EMU' in leg['env']:\n        if leg['base'] != 'K' or a.tool:\n            raise SystemExit(f\"ENDBR_EMU only on plain kernel legs: {leg['text']}\")\n        if not os.path.isdir(EMU):\n            raise SystemExit('ENDBR_EMU leg but endbr_emu is not loaded')"
+   },
+   {
+    "severity": "should-fix",
+    "issue": "chain 不检查 harness 是否已经打上了补丁；如果 run_paper.py 还是旧版本，ENDBR_EMU 腿会悄无声息地变成两条一样的 Kb",
+    "evidence": "run_paper.diff 还没合入（已核对：run_paper.py.proposed 等于当前文件加上这个 diff，并且能编译）。session.sh 的 check_sha 只检查 builds 和 sslsniff，不检查 harness。用旧 harness 时，ENDBR_EMU 只会作为环境变量传给 sslsniff，enable 永远是 N，行里也没有 emu_* 字段。",
+    "fix": "在 insmod 之前加：\ngrep -q 'def endbr_emu_set' $R/harness/run_paper.py || { echo 'ABORT: harness not patched'; exit 1; }\nsha256sum $R/harness/run_paper.py $S/EB*.txt >> $LOG/module.txt\n# 合入方式：cp $S/run_paper.py.proposed $R/harness/run_paper.py（先备份成 run_paper.py.pre-eb），在用户审过之后做"
+   },
+   {
+    "severity": "should-fix",
+    "issue": "lpt 冒烟的把关太弱，而且日志和 session ID 在同一天内会复用",
+    "evidence": "(1) 只检查了 `grep -q FAIL`：bpftrace 挂不上、或者 lpt 根本没跑起来时，不会输出 FAIL，冒烟照样“通过”。也没有检查每种模式下的 converted 增量（N 应为 0、Y 应为 1）。(2) LOG=$S/logs 是固定目录，lpt-smoke.txt 用的是 >> 追加，重跑时会读到上一次留下的 FAIL 或 ok；module.txt 会被覆盖。(3) session ID 用的是 $(date +%Y%m%d)：session.sh 用 `mkdir \"$OUT\"` 建目录，当天重跑会因为目录已存在失败；过零点后，冒烟和正式 session 的日期还会对不上。(4) T=timers-paused-<日期>eb 在当天复用：如果上一次 chain 被 SIGKILL，定时器还停着，再跑一次时 active-before.txt 会全部记成 inactive，于是 RESTORE 永远不会重新启动它们。",
+    "fix": "D=$(date +%Y%m%d-%H%M); LOG=$S/logs/$D; mkdir -p $LOG; T=$R/timers-paused-${D}eb\nfor d in $R/timers-paused-*; do [ -f $d/active-before.txt ] && [ ! -f $d/restored-at.txt ] && { echo \"unrestored pause $d\"; exit 1; }; done\n# （已核对：现有目录里只有 20261125 没有 restored-at，但它也没有 active-before，所以不会误报）\nfor en in N Y; do echo $en | sudo -n tee $P/enable >/dev/null; c0=$(cat $P/converted)\n  sudo -n bpftrace -q -e \"uprobe:$E/test/lpt:target { @hits = count(); }\" -c \"taskset -c 2,6 $E/test/lpt threads 2 200000\" </dev/null >> $LOG/lpt-smoke.txt 2>&1 || { echo \"ABORT: lpt threads $en\"; exit 2; }\n  sudo -n bpftrace -q -e \"uprobe:$E/test/lpt:target { @hits = count(); }\" -c \"env LPT_FN=target taskset -c 2 $E/test/lpt forkonly 5 20000\" </dev/null >> $LOG/lpt-smoke.txt 2>&1 || { echo \"ABORT: lpt forkonly $en\"; exit 2; }\n  dc=$(( $(cat $P/converted) - c0 )); echo \"enable=$en converted_d=$dc\" >> $LOG/lpt-smoke.txt\n  [ $dc -eq $([ $en = Y ] && echo 2 || echo 0) ] || { echo \"ABORT: lpt converted_d=$dc at $en\"; exit 2; }\ndone\n[ $(grep -c '^ok ' $LOG/lpt-smoke.txt) -eq 4 ] && ! grep -q FAIL $LOG/lpt-smoke.txt || { echo 'ABORT: lpt smoke'; exit 2; }\n# 每次 bpftrace 挂一次 uprobe，analysis 只做一次，所以每种模式下两次 bpftrace 的 converted_d 应该是 2/0。分析是按每次挂载做的，第一次在 VM 里先跑一遍确认这个数。"
+   },
+   {
+    "severity": "nit",
+    "issue": "cleanup 不检查 rmmod 是否失败；sysctl 无条件写成 0，而不是恢复成原值；sysctl -w 失败也没人发现",
+    "evidence": "`sudo -n rmmod endbr_emu` 没有检查返回值；如果模块没卸掉，enable 已经是 N，但模块仍驻留，日志里看不出来。三个 sysctl 现在都是 0（已核对），所以写 0 目前恰好正确，但更稳妥的做法是先保存原值、退出时恢复原值。设置阶段的 sysctl -w 失败了，chain 会在没有 panic 保护的情况下继续跑。",
+    "fix": "# 设置之前：for s in \"${SYSCTLS[@]}\"; do echo \"$s $(sysctl -n $s)\"; done > $LOG/sysctl-orig.txt\nfor s in \"${SYSCTLS[@]}\"; do sudo -n sysctl -q -w $s=1 || { echo \"ABORT: sysctl $s\"; exit 2; }; done\ncleanup() {\n  set +e; sudo -n pkill -INT -x bpftrace 2>/dev/null\n  if [ -d $P ]; then echo N | sudo -n tee $P/enable >/dev/null; echo \"final $(for k in analyzed converted missed; do printf '%s=%s ' $k $(cat $P/$k); done)\" >> $LOG/module.txt; sudo -n rmmod endbr_emu || echo 'RMMOD FAILED' >> $LOG/module.txt; fi\n  [ -d /sys/module/endbr_emu ] && echo 'WARNING: endbr_emu still loaded' | tee -a $LOG/module.txt\n  sudo -n dmesg | tail -100 > $LOG/dmesg-end.txt; klog > $LOG/klog-chain.txt\n  [ -f $LOG/sysctl-orig.txt ] && while read -r s v; do sudo -n sysctl -q -w \"$s=$v\"; done < $LOG/sysctl-orig.txt\n  sysctl kernel.panic \"${SYSCTLS[@]}\" > $LOG/sysctl-after.txt\n  if [ -x $T/RESTORE.sh ]; then $T/RESTORE.sh > $LOG/timers-restore.txt 2>&1\n    while read -r t st; do [ \"$st\" = active ] && ! systemctl is-active --quiet $t && echo \"TIMER NOT RESTORED: $t\"; done < $T/active-before.txt | tee -a $LOG/timers-restore.txt; fi\n  echo \"tailscale-watchdog.timer $(systemctl is-active tailscale-watchdog.timer)\" >> $LOG/timers-restore.txt\n  cat /proc/sys/kernel/tainted > $LOG/tainted-end.txt\n}"
+   },
+   {
+    "severity": "nit",
+    "issue": "从 kallsyms 取地址时没有确认恰好只匹配一个、而且非零",
+    "evidence": "awk 会打印所有匹配行。目前 default_xol_ops 和 branch_xol_ops 各只有一个（已核对，类型 d），kptr_restrict=0，sig_enforce=N，lockdown=none，insmod 应该能成功。万一出现空值或多行，模块的 init 会因为 sprint_symbol 校验返回 -EINVAL，走 ABORT 也是安全的，但错误信息不直观。",
+    "fix": "DEF=$(sudo -n awk '$3==\"default_xol_ops\"{print \"0x\"$1}' /proc/kallsyms); BR=$(sudo -n awk '$3==\"branch_xol_ops\"{print \"0x\"$1}' /proc/kallsyms)\n[[ $DEF =~ ^0x[0-9a-f]{16}$ && $BR =~ ^0x[0-9a-f]{16}$ && $DEF != 0x0000000000000000 ]] || { echo \"ABORT: kallsyms '$DEF' '$BR'\"; exit 2; }"
+   },
+   {
+    "severity": "nit",
+    "issue": "endbr_emu_after 只在挂载后 2 s 读一次；EB 退出码不影响 chain 的最终状态；定时器暂停时没写 paused-at",
+    "evidence": "如果 loader 挂载慢于 2 s，增量会是 0；按上面的修改，这种情况会抛异常、该腿被排除，属于安全的失败方式，但可以在负载跑完、stop 之前再读一次作为佐证。chain 正常结束时退出码总是 0（EB 的退出码只 echo 了一下）。BM3 的 chain 会写 paused-at.txt，EB 的没有。另外，下游分析脚本如果是按 'K+SSLSNIFF_PB_WAKEUP=32' 这个腿名找 Kb 的，需要加上两个新腿名的映射。",
+    "fix": "# run_leg 里 wrk 结束、stop(nginx) 之前（只在 K 腿且 emu 不为空时）：\nr = endbr_emu_read(); row['emu_converted_end'] = int(r['converted']) - int(row['emu_converted0'])\n# chain：date '+%F %T' > $T/paused-at.txt（停定时器之后）；最后 exit $s（用 EB 的退出码）"
+   }
+  ],
+  "summary": "结论：chain-EB.sh 和 run_paper.diff 现在不能直接跑。修完下面的问题后可以跑，建议先再审一遍。所有检查都是只读的；我没有运行 sudo、docker、insmod 或 session。\n\n两个阻断问题：\n1. 内核日志闸门实际上不起作用。本机 dmesg_restrict=1，chain 里的 dmesg 没加 sudo。我以用户身份直接运行 dmesg 被拒绝，所以 abort_if_bad 永远不会因内核告警而中止，dmesg-before/end 和 IBT 检查的输出全是空的。修法是 `sudo -n journalctl -k -b --since @START`；IBT 那一行开机至今可能已经被环形缓冲区覆盖，也改从 journal 查。\n2. 审计腿永远跑不起来。宿主 bpftrace 先于 session.sh 启动，而 session.sh 的残留进程检查名单里就有 bpftrace，会直接 exit 1。chain 既不检查这个退出码，也不解析 bpftrace 的计数，M3 会悄悄缺失。修法是把 bpftrace 写成审计计划里的 `!` 行（在 session.sh 的启动检查之后才启动），然后在 chain 里检查 prexol 和 emu 两个计数。\n\n需要修的执行问题：\n- **中断处理。** 我在 scratchpad 里实测过：bash 收到 TERM/HUP 后不等前台的 session.sh 结束，就立刻执行 EXIT trap。结果是 rmmod、sysctl 归零、定时器恢复都在测量还没停时发生，孤儿 session 会接着测、产出无效数据。如果收到 SIGKILL，模块和 enable 会留在内核里，panic sysctl 保持 1，定时器保持停止。修法是 session.sh 改在后台跑并用 wait 等，用 sudo kill 把 TERM 转发给它的整个进程组；chain 本身用 setsid nohup 启动；另外准备一个手动运行的 RECOVER-EB.sh。\n- **测量锁。** chain 只在开头检查一次锁，insmod、lpt 冒烟、审计这些步骤之间都没持锁。修法是 chain 用 fd 8 持锁，每次调 session.sh 前放锁、回来再拿锁。session.sh 用自己的文件描述拿锁，所以 chain 不能一直拿着。\n- **负载等待。** 审计和冒烟前没有等负载降下来，session.sh 在 load ≥ 0.3 时会拒绝运行；等负载的循环也没有超时。修法是加一个统一的 run_session：带 waitload（最长 30 min），并像 BM3 一样在 exit 3 或 load too high 时重试。\n- **lpt 冒烟。** 只 grep FAIL 太弱：bpftrace 挂不上时也不会输出 FAIL。应该改成要求 4 个 ok，并检查每种模式的 converted 增量。\n- **目录复用。** 日志目录、session ID 和定时器暂停目录都按天命名、当天会复用。上一次如果是被 SIGKILL 的，再跑会把 active-before 记成 inactive，定时器就永远不会被恢复。修法是改用带时分的时间戳命名，并在开始时拒绝运行，只要发现有目录写了 active-before、却没有 restored-at。\n- **harness 补丁。** chain 要先检查 run_paper.py 已经打上补丁。\n\nharness 补丁本身的问题：\n- uprobe_events 预检查没有作用：libbpf 和 bpftrace 都走 perf_event_open 的 uprobe PMU，不经过 uprobe_events，所以结果永远是 0。应该换成在挂载之后强制检查 analyzed_d=2、converted_d 为 2 或 0，不通过就抛异常，让这一行变成 error 行。\n- 预期值 2 还没在裸机上验证过：sslsniff 默认同时开着 gnutls 和 nss，可能多挂几个 uprobe。所以 EBsmoke 跑完后，chain 要先检查 M1 再进正式 session。\n- 每条腿的 finally 里要把 enable 复位成 N。\n- main 里要预检查：模块已加载，ENDBR_EMU 只出现在 K 腿上。\n- 不要把 ENDBR_EMU 传给 sslsniff 的环境变量。parse_leg 本身能正确解析 `+ENDBR_EMU=0`。\n\n已核对、没有问题的部分：\n- 容器里能看到也能写 /sys/module/endbr_emu（--privileged 加上递归 bind 的 -v /sys:/sys，/sys/module 不分命名空间）；宿主 tracefs 挂在 /sys/kernel/tracing，容器里也看得到。\n- T0 在第一次调用 abort_if_bad 之前已经赋值；cleanup 里用到的变量都在 trap 之前定义好了，没有 set -u 的坑。\n- insmod 失败或模块不存在时，cleanup 会跳过 rmmod，照常恢复 sysctl 和定时器。\n- RESTORE.sh 只对 active-before.txt 里记为 active 的定时器执行 systemctl start。TIMERS 列表里没有 tailscale-watchdog.timer（它目前是 active）；建议在 cleanup 末尾把它的状态记进日志。\n- 宿主 bpftrace 只在 uprobe 路径上挂 kprobe，sshd 和 tailscaled 不会触发，也不涉及网络。唯一的风险是 use_pty 下后台的 sudo 可能被挂起、或者 bpftrace 成为孤儿，已在上面给了修法（</dev/null、setsid、timeout 限时、cleanup 里 pkill）。\n- 符号 default_xol_ops、branch_xol_ops、branch_emulate_op、arch_uprobe_pre_xol 都在 kallsyms 里且各只有一个；kptr_restrict=0，sig_enforce=N，lockdown=none；CPU 有 ibt 标志，模块的两个 handler 入口都有 endbr64。\n- run_paper.py.proposed 等于当前的 run_paper.py 加上这个 diff，能编译。\n\n相关文件：/home/y/src/livepatch-endbr/session/chain-EB.sh、/home/y/src/livepatch-endbr/session/run_paper.diff、/home/y/src/livepatch-endbr/session/run_paper.py.proposed、/home/y/src/livepatch-endbr/session/EBaudit0.txt、/home/y/src/livepatch-endbr/session/EBaudit1.txt、/home/y/src/bpftime-x86-runs/paper-20261124/harness/session.sh、/home/y/src/bpftime-x86-runs/paper-20261124/timers-paused-20261204/RESTORE.sh。"
+ }
+}

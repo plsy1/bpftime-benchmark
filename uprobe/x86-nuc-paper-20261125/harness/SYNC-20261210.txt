@@ -1,0 +1,84 @@
+# Sync of harness/, plans/, scripts/, sslsniff-src/ with /home/y/src/bpftime-x86-runs/paper-20261124 (NUC), 2026-12-10.
+# Scope: text files <= 5 MB created or modified on the NUC after the last results commit (388470e8d, 2026-12-07 19:07 +0900).
+# Older .pre-* backups, __pycache__, ELF binaries and keys that predate that commit stay on the NUC (as before; see ../README.md).
+# sslsniff-src/: nothing new since the last commit (sslsniff-poll.c.v1 of 12-02 is a pre-commit backup, left on the NUC).
+# Sessions these files belong to: K3 (12-08/09, kernel fault report, build Dsigpc), BM3 (12-09, three bare-metal sessions),
+# CC (12-09, record-content check, HAProxy H4/H8O), LY (12-09, layout-perturbed rebuild DallpcL64). run_paper.py also
+# carries the EB (12-10) endbr_emu switch for K legs (ENDBR_EMU=0/1).
+# Also added: ../patches/dsig/dsig.diff (from builds/dsigpc/) and ../timers/ (timer pause/restore records 12-08..12-10).
+
+## CHANGED (old = committed in 388470e8d, new = copied 2026-12-10)
+# path  old_sha256  old_bytes  new_sha256  new_bytes  new_mtime
+harness/config-x86.json  c84aef725754ee03856c070b5a12bb8e74cae76df65b00183112fb2034b22603  3996  bea26c67602e032804b624d9105c836e3fece953fa0697ddc5b2aff2d65de2bf  4377  2026-12-09 22:36:43
+harness/run_paper.py  7962a972ec5ad94aca7f01f746e76fa5467d8cbfe2a7ec58353f1da77984b3af  70687  d16f20567eef257e47fceaadf6beac8f9627a334de579ead85afc43ba779caba  73483  2026-12-10 03:00:34
+
+## NEW (sha256  bytes  mtime  path)
+95f512c75ad8544ffdef3ee0f279c4bd787199313317298329c75d88c157eb90  2381533  2026-12-10 04:25:09  harness/access.log
+0d59ea30a1c76373bf3a79c26a5148389313c3706091eec73f19f1a547f8722b  2422  2026-12-09 16:58:02  harness/analyze_bm3.py
+706e71438c3529b1b9a117f34eb7495be8d11c2199dc1a671ffbc1bc6f9f54c8  3242  2026-12-09 22:32:24  harness/analyze_cc.py
+f05f95538dd39d59beb5f90179d3148aaae0874e025a97d46c3f0e420c33cdae  2797  2026-12-09 00:06:13  harness/analyze_k3.py
+55dd2d76d80e0c3b026b2b8c6f6d0155046cde99fe9b52049b3a931e92b2fd58  4028  2026-12-09 22:19:57  harness/config-x86.json.pre-cc
+c84aef725754ee03856c070b5a12bb8e74cae76df65b00183112fb2034b22603  3996  2026-12-09 00:05:26  harness/config-x86.json.pre-dsig
+0a53f3e023f8b9c0d810628a661424463fa1e6ba8111fcc9e552d0fd201f92a0  4339  2026-12-09 22:36:43  harness/config-x86.json.pre-ly
+97fb1a83288e4e8d011c7b194fa4c1c406a6a3a99932a179a84babe65b80364e  949  2026-12-09 22:19:57  harness/haproxy-t8o.cfg
+904ac1eb2e31623a3e3637877084d629b449f9cb8011e1fc60a79dea84d7f342  16  2026-12-10 04:24:58  harness/index.html
+d1bd32f56a7a2abc7ccb0df61c445d9f981b2c3974cfc07b02e1ec6aa80eb9d1  1792  2026-12-09 16:57:26  plans/BM3-PREDICTIONS.md
+386fc0a31a8356222a712e241b606c27fa26a70e4d05a5c629e19c54ac3a3200  171  2026-12-09 16:57:26  plans/BM3.sha256
+66238b019756c746f5ef039b0abd8baa5c65daf5c420e300d4fc4b1ffc6da623  311  2026-12-09 16:57:26  plans/BM3smoke.txt
+aa59fced61a853c66759ccfb58eae59837f0fb4cb0f27b4ca4e2bc5f92070e34  746  2026-12-09 16:57:26  plans/BM3.txt
+36d3f3290852a49649d78c589d32b5fac759556567aab8a6b31ec1b1871136b0  1632  2026-12-09 22:19:57  plans/CC-PREDICTIONS.md
+54246814776d55917e0a7e6787b67c8eed7249263e13a43a1306fd7f24df6e80  203  2026-12-09 22:24:50  plans/CC-PREDICTIONS.md.notes
+d19a4853c6534460acc878616709693f8927687dc25e8c7305fb7c0fcd9c28cd  259  2026-12-09 22:19:57  plans/CC.sha256
+5740b7d978861ef5fc89a2ec14d3ee23a6c7c9beea3bb3fe9bf6d5faf26ddd9e  424  2026-12-09 22:19:57  plans/CC.txt
+996ad62ffb5b104ed74728dc416fe721f430a0218c4a2dff623998f1afe59fb4  261  2026-12-08 23:31:33  plans/K3smoke.txt
+4d2ca441f76e58095d5a44543f26bc2ef4cf5ed315481c6e988b04f7baab4fb9  583  2026-12-08 23:31:33  plans/K3.txt
+24b3b22b0c7e8963eb8b98e3c2221162d2c344fb555f310562859004fc56f6aa  1276  2026-12-09 22:35:48  plans/LY-PREDICTIONS.md
+d1adb41793b53b730e7fbe89a7869e80f5c771e5af93b5b6bfa6c6e196083b79  169  2026-12-09 22:35:48  plans/LY.sha256
+89b53cb8a87f12623cf58b89679040aaa86267c08205e1c9f92af4b325b4ce0e  324  2026-12-09 22:35:48  plans/LY.txt
+77d62a505b5d353eb2957723db23fa1cae4b4c0a42796ff19a2171ca713f3a38  1434  2026-12-09 16:57:31  scripts/chain-BM3.sh
+0b0ebbcfa15a23a5bc8805c925bcdb11b9fd9c17e289baa801005fc1e06b3bc2  1191  2026-12-09 22:24:50  scripts/chain-CC.sh
+2182d9b6fa6cb7b1bf9e8571ff857cbfd843e04efff40d415b70312e6e9d1bc1  1361  2026-12-09 00:05:37  scripts/chain-K3.sh
+84743adf04c17d6710ee9cf4c5ec741841901453a6305fdcfb6482e51dae501c  1140  2026-12-09 22:36:43  scripts/chain-LY.sh
+158998f3623c6e5ff3083b2443797d331ee67e31949161e6e5b6e296787c2bdd  3350  2026-12-09 00:04:43  patches/dsig/dsig.diff  (source: builds/dsigpc/dsig.diff)
+0b983ae84604163ef52a7ef43575595fb7fcd767feb587a99fbc71b870f681d4  290  2026-12-08 23:27:55  timers/timers-paused-20261208calib/active-before.txt
+6d7e7827e0762faea431158fcc89385929550d98b02231fb695f4a44e3d7b0f9  20  2026-12-09 00:02:32  timers/timers-paused-20261208calib/restored-at.txt
+a818c128a59700f877f8469947407eaf4b11373dae0a38e112cccd77f887b0e6  352  2026-12-08 23:27:55  timers/timers-paused-20261208calib/RESTORE.sh
+0b983ae84604163ef52a7ef43575595fb7fcd767feb587a99fbc71b870f681d4  290  2026-12-08 10:42:26  timers/timers-paused-20261208rw/active-before.txt
+6c222f5be461b8230c0b2ddd689421c35355388568addfbe0ca1c59aa9816c9a  20  2026-12-08 10:54:55  timers/timers-paused-20261208rw/restored-at.txt
+a818c128a59700f877f8469947407eaf4b11373dae0a38e112cccd77f887b0e6  352  2026-12-08 10:42:26  timers/timers-paused-20261208rw/RESTORE.sh
+0b983ae84604163ef52a7ef43575595fb7fcd767feb587a99fbc71b870f681d4  290  2026-12-09 16:57:37  timers/timers-paused-20261209bm3/active-before.txt
+081dfbfc077486c0fe46090c9c564776d9239ee3df12e9ed285e56df4b68e77b  20  2026-12-09 16:57:38  timers/timers-paused-20261209bm3/paused-at.txt
+293cd0ecd9a9e80959e04b455858cb13d28c9b90860c0da22014026729c2b03e  20  2026-12-09 19:12:53  timers/timers-paused-20261209bm3/restored-at.txt
+a818c128a59700f877f8469947407eaf4b11373dae0a38e112cccd77f887b0e6  352  2026-12-09 16:57:37  timers/timers-paused-20261209bm3/RESTORE.sh
+0b983ae84604163ef52a7ef43575595fb7fcd767feb587a99fbc71b870f681d4  290  2026-12-09 22:24:50  timers/timers-paused-20261209cc/active-before.txt
+89b2a3c312fea56f14f0a32b5e55a3e7bf4683d2167d7d362e83d1541f971454  20  2026-12-09 22:24:50  timers/timers-paused-20261209cc/paused-at.txt
+9a5585497e4b234795a05dd6efb5a0525c86880f940f73531c9cfc9bc1fed88a  20  2026-12-09 22:32:06  timers/timers-paused-20261209cc/restored-at.txt
+a818c128a59700f877f8469947407eaf4b11373dae0a38e112cccd77f887b0e6  352  2026-12-09 22:24:50  timers/timers-paused-20261209cc/RESTORE.sh
+0b983ae84604163ef52a7ef43575595fb7fcd767feb587a99fbc71b870f681d4  290  2026-12-09 00:05:37  timers/timers-paused-20261209k3/active-before.txt
+af647ac9bb24ae84bc00ae8eea8083773fe532034335f8d04dcf964f2f0941d1  20  2026-12-09 00:05:37  timers/timers-paused-20261209k3/paused-at.txt
+481031d1c567f9308a9ee050b5d8d254f93c9b5a2477558e46de005cc88c7166  20  2026-12-09 00:48:57  timers/timers-paused-20261209k3/restored-at.txt
+a818c128a59700f877f8469947407eaf4b11373dae0a38e112cccd77f887b0e6  352  2026-12-09 00:05:37  timers/timers-paused-20261209k3/RESTORE.sh
+0b983ae84604163ef52a7ef43575595fb7fcd767feb587a99fbc71b870f681d4  290  2026-12-09 22:36:49  timers/timers-paused-20261209ly/active-before.txt
+385d43020e9990060b7c9d4d3b908e7f5e8d52c8ed550d61f8a8dc4add75cf83  20  2026-12-09 22:36:49  timers/timers-paused-20261209ly/paused-at.txt
+1a71fc318f6f4f2ec0a6cf6e078fef23c5a26b7fc0ce49d73009c9be81de3bf2  20  2026-12-09 23:07:04  timers/timers-paused-20261209ly/restored-at.txt
+a818c128a59700f877f8469947407eaf4b11373dae0a38e112cccd77f887b0e6  352  2026-12-09 22:36:49  timers/timers-paused-20261209ly/RESTORE.sh
+0b983ae84604163ef52a7ef43575595fb7fcd767feb587a99fbc71b870f681d4  290  2026-12-09 15:50:04  timers/timers-paused-20261209sig/active-before.txt
+49051ef6ad3dbc9dfe5f8077566456016906eeacf147b1f0c752ed4314df0b6c  20  2026-12-09 16:17:38  timers/timers-paused-20261209sig/restored-at.txt
+a818c128a59700f877f8469947407eaf4b11373dae0a38e112cccd77f887b0e6  352  2026-12-09 15:50:04  timers/timers-paused-20261209sig/RESTORE.sh
+0b983ae84604163ef52a7ef43575595fb7fcd767feb587a99fbc71b870f681d4  290  2026-12-09 22:13:54  timers/timers-paused-20261209trap/active-before.txt
+f2f9192267a7bce985712db3bdcebc37a92969e96d68135e489ad853c27d2a35  20  2026-12-09 22:15:42  timers/timers-paused-20261209trap/restored-at.txt
+a818c128a59700f877f8469947407eaf4b11373dae0a38e112cccd77f887b0e6  352  2026-12-09 22:13:54  timers/timers-paused-20261209trap/RESTORE.sh
+0b983ae84604163ef52a7ef43575595fb7fcd767feb587a99fbc71b870f681d4  290  2026-12-10 03:01:18  timers/timers-paused-20261210-0301eb/active-before.txt
+c9e82f7c6e2a3e5a9e74170b75b4b4ab618fbb00fd98a8745e963e35255492b7  20  2026-12-10 03:01:18  timers/timers-paused-20261210-0301eb/paused-at.txt
+65d875768085460480cc9bcf17ce3055fe5e1217e9f41aa32e1a03cd0e1368f0  20  2026-12-10 03:01:19  timers/timers-paused-20261210-0301eb/restored-at.txt
+a818c128a59700f877f8469947407eaf4b11373dae0a38e112cccd77f887b0e6  352  2026-12-10 03:01:17  timers/timers-paused-20261210-0301eb/RESTORE.sh
+
+## Notes
+# harness/access.log and harness/index.html are the nginx/HAProxy scratch outputs of the last run (12-10 04:25);
+#   access.log has only status/bytes columns (no addresses). Kept as found.
+# harness/config-x86.json.pre-dsig / .pre-cc / .pre-ly are the configs as they stood before Dsigpc, H8O/CC and DallpcL64 were added.
+# Not copied (binary): see NOT-COPIED.txt.
+# 12-10 freeze review: access.log and index.html removed again (scratch output of the last nginx run, not session data).
+# Added run_paper.py.pre-eb (sha256 7962a972..., byte-identical to the run_paper.py committed before 12-10): the
+#   harness version every session before EB ran with (K3, BM3, CC, LY). run_paper.py is now the EB version (d16f2056...);
+#   its EB code runs only when ENDBR_EMU is set.

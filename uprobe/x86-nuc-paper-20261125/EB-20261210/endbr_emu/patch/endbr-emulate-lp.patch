@@ -1,0 +1,20 @@
+--- a/arch/x86/kernel/uprobes.c
++++ b/arch/x86/kernel/uprobes.c
+@@ -852,6 +852,17 @@ static int branch_setup_xol_ops(struct arch_uprobe *auprobe, struct insn *insn)
+ 		break;
+ 
+ 	case 0x0f:
++		/*
++		 * Experiment (livepatch, 2026-12-10): emulate endbr64 (f3 0f 1e fa) as a NOP instead of
++		 * single-stepping it out of line. Without user-space IBT (not enabled on Linux) endbr64
++		 * has no architectural effect. Same check as the VM patch, without the module parameter:
++		 * loading the livepatch is the switch.
++		 */
++		if (insn->opcode.nbytes == 2 && OPCODE2(insn) == 0x1e && insn->modrm.nbytes == 1 &&
++		    insn->modrm.value == 0xfa && insn->length == 4 && auprobe->insn[0] == 0xf3) {
++			opc1 = 0x90;	/* endbr64: same as nop */
++			goto setup;
++		}
+ 		if (insn->opcode.nbytes != 2)
+ 			return -ENOSYS;
+ 		/*

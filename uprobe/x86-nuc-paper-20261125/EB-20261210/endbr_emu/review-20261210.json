@@ -1,0 +1,116 @@
+{
+ "kernel": {
+  "verdict": "safe-to-proceed",
+  "issues": [
+   {
+    "severity": "should-fix",
+    "issue": "VM 证据大概率没有覆盖 IBT：guest 内核很可能是在 IBT 关闭的状态下跑的，所以“IBT 下不会 #CP”这一点只有静态证据，VM 并没有实际测到",
+    "evidence": "vm-run-stock.sh 用的是 `-cpu host`，宿主内核是 6.12，而 KVM 的 CET/IBT 虚拟化到 6.18 才合入，因此 guest 的 CPUID 不会有 IBT，guest 内核也就不会启用 IBT。console.txt/boot.txt 是 quiet 启动，没有 \"CET detected\" 这一行可以作证。宿主机 /proc/cpuinfo 有 ibt 和 user_shstk，CONFIG_X86_KERNEL_IBT=y。静态检查（objdump endbr_emu.ko）：init_module、cleanup_module、entry_handler、ret_handler 入口都有 endbr64；没有 .ibt_endbr_seal 段；check_fn 和两个 handler 里没有任何间接调用，导入表里只有 __fentry__、sprint_symbol_no_offset、printk、register/unregister_kretprobe 这类直接调用。kprobe/rethook 在 IBT 内核上的路径是内核自带的、常规使用的（落点由 arch_adjust_kprobe_addr 跳过 endbr）",
+    "fix": "代码不用改。写结论时要注明 VM 只验证了逻辑正确性，IBT 这一项靠的是静态检查。在宿主机上 insmod 之后、挂 probe 之前，先用 dmesg 确认 \"CET detected: Indirect Branch Tracking enabled\" 并且没有 \"control protection\"；第一次挂 probe 后再看一次 dmesg 和 /proc/sys/kernel/tainted（预期只有 O|E = 12288）"
+   },
+   {
+    "severity": "nit",
+    "issue": "名字校验用的是 sprint_symbol_no_offset，会忽略偏移，所以 default_xol_ops+8 这种落在符号内部的地址也能通过名字检查",
+    "evidence": "endbr_emu.c:108-117。这不影响安全：名字检查在解引用 d->/b-> 之前完成，sprint_symbol 本身只查 kallsyms 表、不会解引用目标地址，而地址落在该符号范围内意味着那里是已映射的 rodata。偏移不对时，后面的函数指针校验一定失败（例如 +8 时 default.emulate 会读到 default_pre_xol_op，branch.emulate 会读到 NULL）。ret_handler 里 a->ops 与 default_ops_addr 是精确比较，本来也不会误匹配",
+    "fix": "可选：改用 sprint_symbol，并要求结果以 \"default_xol_ops+0x0/\" 和 \"branch_xol_ops+0x0/\" 开头，让参数校验本身就是精确的"
+   },
+   {
+    "severity": "nit",
+    "issue": "kretprobe 漏触发（maxactive 用尽）时这个 uprobe 会静默保持单步，测量里会混入两种模式，而 nmissed 只在 rmmod 时才打印",
+    "evidence": "maxactive=64，被 hook 的函数不睡眠，又在 consumer_rwsem 写锁下按 uprobe 串行，实际几乎不可能用尽。漏触发只意味着该 uprobe 保持 default_xol_ops（就是原始内核行为），安全上没有影响",
+    "fix": "可选：把 krp.nmissed 也导出成只读参数；每次 attach 之后检查 converted 计数确实加了 1（lp-test.sh 已经是这么做的）"
+   },
+   {
+    "severity": "nit",
+    "issue": "影响面是全系统，并且依赖时机：模块加载期间被分析的、入口是 endbr64 的 uprobe（包括服务器上其他人或其他工具挂的）都会被转换；rmmod 之后，已转换的 uprobe 要等最后一个 consumer 解除、uprobe 被释放才会恢复单步；insmod 之前已经分析过的 uprobe 则一直保持单步",
+    "evidence": "prepare_uprobe 对每个 uprobe（inode+offset）只调用一次 arch_uprobe_analyze_insn（UPROBE_COPY_INSN）。t2/run.log 证实：加载前挂上的 probe 一直约 2.75us（单步），加载后新挂的约 386ns（模拟）。语义上等价（NOP），所以对其他用户不构成危害",
+    "fix": "测量流程上：先 insmod，再启动 bpftrace；确认没有残留的 uprobe consumer（比如 ls /sys/kernel/tracing/uprobe_events、bpftool link）之后再做模式对比"
+   },
+   {
+    "severity": "nit",
+    "issue": "模块没有签名，加载后内核带 O|E taint，一直保留到重启",
+    "evidence": "CONFIG_MODULE_SIG=y 但没有开 FORCE，/sys/kernel/security/lockdown 是 [none]，所以可以加载，VM 里 tainted=12288 与此一致。当前宿主机 tainted=0",
+    "fix": "不需要处理；只需记住之后宿主机的 oops 报告会带 OE 标记"
+   }
+  ],
+  "summary": "结论：可以在宿主机上加载。我对照 6.12.113 源码逐项检查，没有发现会导致宿主机 oops 或卡死的问题。唯一的证据缺口是 VM 大概率没测到 IBT 路径，静态检查显示没有问题，但加载后要看一眼 dmesg。\n\n按审查要求的六点：\n\n(1) Hook 时机\n- kretprobe 只能挂在函数入口，此时 regs->di 就是 auprobe。反汇编确认 entry_handler 读的是 pt_regs+0x70（di），ret_handler 读的是 +0x50（ax）。\n- 返回 handler 在 rethook trampoline 里同步执行，一定先于 prepare_uprobe 拿到返回值。\n- arch_uprobe_analyze_insn 是全局函数，只有 kernel/events/uprobes.c:929 一个调用者，内核是 CONFIG_LTO_NONE，所以不会被内联或改调用约定。另外 VM 用的是同一个 vmlinuz，analyzed/converted 计数和预期一致，hook 能触发已有实测。\n- 32 位进程走的也是这一个入口，只是用 INSN_MODE_32 解码。\n\n(2) 改写后残留的状态\n- 对 endbr64，默认路径只设置了 defparam.fixups=UPROBE_FIX_IP 和 ilen=4。modrm 0xfa 的 mod=3，riprel_analyze 直接返回，所以不改 insn[]、不用 scratch 寄存器。\n- branch 和 defparam 是同一个 union，模块写 offs/ilen/opc1 会覆盖 defparam，但改写后 ops 已经是 branch_xol_ops，没有人再读 defparam。\n- 改写后的状态和原始内核处理被 probe 的 0x90 NOP 完全一样（opc1=0x90，offs=0）。handle_swbp 总是先调 arch_uprobe_skip_sstep，而 opc1=0x90 时 branch_emulate_op 一定返回 true，所以 pre_xol、post_xol（含 branch_post_xol_op 里的 BUG_ON）和 abort（branch 表里是 NULL，有判空）都走不到。\n- 在 32 位或兼容模式下，f3 0f 1e fa 也是 4 字节 NOP，Linux 也没有用户态 IBT，所以按 ip+=4 处理是对的。\n\n(3) 竞态\n- 同一个 uprobe 的分析由 consumer_rwsem 写锁串行；改写发生在 prepare_uprobe 的 smp_wmb/set_bit(UPROBE_COPY_INSN) 之前，而断点要等之后才安装，handle_swbp 有配对的 smp_rmb，所以不存在命中时看到半改写状态的情况。\n- 漏触发就是保持单步，安全上没有影响。\n- 卸载路径：unregister_kretprobes 先 rethook_stop（handler 置 NULL），再 synchronize_rcu；trampoline 是在 preempt_disable 下读 handler 的，所以 rmmod 返回后不会再有执行进入模块代码。\n- 已转换的 uprobe 只指向内核 rodata 里的 branch_xol_ops，rmmod 之后没有任何东西指向模块内存。\n\n(4) IBT\n- 模块里所有会被间接调用的入口都有 endbr64，没有 seal 段，模块内部没有间接调用。\n- 宿主机 CPU 支持 ibt；VM 是在 6.12 宿主上跑的，KVM 不虚拟化 CET，所以 IBT 大概率没有实际测过。见问题 1。\n\n(5) 参数校验\n- 先判非零，再做名字检查，名字检查通过后才解引用 d->/b->。sprint_symbol 只查 kallsyms 表，不会解引用传入的地址，所以随意传一个地址不会出 fault。\n- 名字检查会忽略偏移，但后面的函数指针校验能把偏移不对的地址挡掉。见问题 2。\n\n(6) 宿主机层面的风险\n- 当前设置：panic_on_oops=0，panic_on_warn=0，lockdown=none，tainted=0；模块的 vermagic 与运行内核一致；.ko 比源码新，VM 是在 .ko 编译之后跑的。\n- 加载失败只会返回错误码，不会留下任何状态。\n- 模块不碰网络，不影响 SSH 远程访问。\n\n建议的加载步骤：从 /proc/kallsyms 取两个地址 → insmod → dmesg 确认 IBT 已启用且没有 control protection → 挂 probe → 检查 converted 计数 → 测量结束后 rmmod，并确认 uprobe 的 consumer 都已经解除。\n\n相关文件：/home/y/src/livepatch-endbr/kmod/endbr_emu.c，/home/y/src/livepatch-endbr/vm/vm-run-stock.sh，/home/y/src/livepatch-endbr/vm/out/t1/run.log，/home/y/src/livepatch-endbr/vm/out/t2/run.log"
+ },
+ "tests": {
+  "verdict": "proceed-after-fixes",
+  "issues": [
+   {
+    "severity": "should-fix",
+    "issue": "t1 的 fork 测试是空测：bpftrace -c 按 pid 过滤，fork+exec 出来的子进程根本没被探测。t2 只补上了 exec 路径。nginx worker 是 master 直接 fork、不 exec 的，这条路径（子进程继承断点后命中，走 dup_mmap）没有覆盖。",
+    "evidence": "t1/run.log 中 'pr uprobe fork 20 20000' 输出 '@hits: 0'，子进程 3.6-5.6 ns/call，等于没探测。lp-test2.sh 的 wide() 修好了过滤问题，但 lpt.c 的 fork 模式在子进程里立即 execl。",
+    "fix": "lpt.c 加 'forkonly K N' 模式：子进程直接调 run_check 后 _exit，不 exec。在 VM 里用系统范围探测（wide），模块加载和未加载各跑一次，hits 必须等于 K*N，且 0 bad。"
+   },
+   {
+    "severity": "should-fix",
+    "issue": "多线程测试实际都在一个 CPU 上分时运行，同一 uprobe 被多个 CPU 同时命中的情况从未测过。'attach/detach 时目标函数正在被并发命中'（sslsniff 挂到正在跑的 nginx 上正是这种情况）也没有测过。",
+    "evidence": "lp-test.sh 的 pr() 用 'taskset -c 0 $T $*' 运行 lpt，所以 'threads 8' 的 8 个线程都在 CPU 0。D 循环里每次 attach 都发生在 lpt 启动之前。",
+    "fix": "VM 里改为 taskset -c 0-5 跑 threads。再加一项：lpt threads 6 在 6 个 CPU 上长时间运行，同时在加载模块的状态下让 bpftrace attach/detach 30 次。要求 0 bad、dmesg 无告警、converted 每次 +1。"
+   },
+   {
+    "severity": "should-fix",
+    "issue": "lpt 抓不到 ilen=1 的错误：从 +1 开始的 0f 1e fa 会被当作 hint NOP（nop edx）原生执行，结果完全正确，耗时也和 ilen=4 一样。其他错误能抓到：ilen=0 会反复撞 int3（hits 远大于调用数），ilen=2 落到 1e（push ds，64 位下 #UD），ilen=3 落到 fa（cli，#GP），ilen>=5 会跳过 pushfq（结果或栈不对）。offs≠0 也能抓到。opc1 写错成条件跳转，因为 offs=0 而无害，同样抓不到。",
+    "evidence": "endbr_emu.c 的 ret_handler 写的是 a->branch.ilen = sizeof(endbr64)，即常量 4，出错概率低。但目前没有任何直接读出这些字段的证据，run.log 里只有正确性和耗时。",
+    "fix": "成本最低的审计：在不计时的窗口里用 bpftrace fentry/kprobe 挂 branch_emulate_op，打印 auprobe->branch.{offs,ilen,opc1}（BTF 可用），用 kretfunc 量 regs->ip 前后的差值（应恰为 4）。另一种做法：通过 tracefs uprobe_events 在 target+1 放一个哨兵 uprobe，只要 ilen=4，它的命中数应为 0。"
+   },
+   {
+    "severity": "should-fix",
+    "issue": "缺少对模块筛选条件的负对照。所有测试都只探测 endbr64 入口，从没验证过模块加载时非 endbr 指令不会被改写。",
+    "evidence": "lp-test*.sh 中所有探测点都是 'uprobe:$T:target'（入口 endbr64）。analyzed 和 converted 始终相等（1/1、2/2、35/35）。",
+    "fix": "模块加载状态下增加三项：探测 target+4（pushfq，走 default single-step），探测一个以 endbr32（f3 0f 1e fb）开头的函数，探测一个 push 开头的函数（已经走 push_xol_ops）。要求 analyzed 增加、converted 不变，耗时仍是 single-step 水平，0 bad。"
+   },
+   {
+    "severity": "should-fix",
+    "issue": "决定在 attach 时做出，并按 (inode, offset) 绑定在 struct uprobe 上。只要还有残留的 consumer，或者有未返回的 uretprobe return_instance（6.12 里它会持有 uprobe 的引用），新的 attach 就会复用旧的 uprobe，沿用上一组的决定，这一组就被污染了。",
+    "evidence": "t2 最后一段证实了这一点：模块加载前 attach 的探针，加载后仍是 2756.7 ns/call；重新 attach 后变成 386.5 ns，converted=1。源码：put_uprobe 在引用归零时才 rb_erase（kernel/events/uprobes.c:646-670），prepare_uretprobe 用 try_get_uprobe 持有引用（1952/2012 行），prepare_uprobe 由 UPROBE_COPY_INSN 保护，只分析一次（905-938 行）。",
+    "fix": "每组的切换流程：先停 sslsniff，等它退出；确认没有残留的 uprobe（bpftool perf show、bpftool link show 中无 uprobe/uprobe_multi，/sys/kernel/tracing/uprobe_events 为空，也没有其他探测工具）；再 insmod 或 rmmod；记录 analyzed/converted；然后启动 sslsniff，等它完成 attach，再记一次。sslsniff 每组都必须重新 attach。"
+   },
+   {
+    "severity": "should-fix",
+    "issue": "操控检查（manipulation check）还没有写进计划。converted 只说明 attach 时改写了几个 uprobe，不能证明计时窗口里实际走的是哪条路径。kretprobe 的 nmissed 也没有导出成参数，只在 rmmod 时打进 dmesg；一旦漏触发，那个 uprobe 就会悄悄保持 single-step。",
+    "evidence": "endbr_emu.c 只导出 converted 和 analyzed 两个参数，nmissed 只在 endbr_emu_exit 的 pr_info 里出现。maxactive=64。",
+    "fix": "每组记录 converted 的增量，必须等于预先登记的 K（sslsniff 实际挂到的、以 endbr64 开头的不同入口 offset 数；同一 offset 上的 uprobe 和 uretprobe 只算一次）；single-step 组则必须是模块未加载（或增量为 0）。每次 rmmod 后从 dmesg 解析 'missed N'，N>0 即作废。计时窗口结束后另开约 5 秒的审计窗口，用 kprobe 计数 arch_uprobe_pre_xol（single-step 路径）和 branch_emulate_op：emulation 组 pre_xol 应约为 0，single-step 组 branch_emulate_op 应约为 0。这些 kprobe 有每次命中的开销，不能放进计时窗口。"
+   },
+   {
+    "severity": "should-fix",
+    "issue": "还没有核实 nginx 镜像里的 libssl 在被探测的入口上确实是 endbr64。如果某个入口不是 endbr64（例如 push 开头，已经被 push_xol_ops 模拟；或者 sub/mov 开头，两种状态下都是 single-step），这个探测点就不贡献对比，效应会被稀释。另外，探测的必须是容器里实际映射的那份 libssl inode（overlayfs）。",
+    "evidence": "VM 只用 lpt.c 里手写的 target（汇编 endbr64）测过，没有用真实的 libssl 测过。",
+    "fix": "会前做三件事：从镜像里取出 libssl.so.3，记录 build-id 和 sha256；对 sslsniff 实际挂的每个符号（SSL_read/SSL_write/_ex/SSL_do_handshake 等）用 objdump 检查入口 4 字节；把 K 写进预登记。每组核对 sslsniff 的事件数大于 0，且在相同负载下各组之间一致，以证明挂到的是 nginx 实际使用的那份库。"
+   },
+   {
+    "severity": "should-fix",
+    "issue": "模块本身不在命中路径上，但加载/卸载会引入一次性的扰动和状态差（text_poke/IPI、synchronize_rcu、taint O+E）。用加载与否当开关，'模块在场'和'处理'是混在一起的。",
+    "evidence": "源码：用户态 int3 走 do_int3 → kprobe_int3_handler，后者对 user_mode 直接 return 0（arch/x86/kernel/kprobes/core.c:1012），notify_die 链不变；arch_uprobe_analyze_insn 每个 uprobe 只调一次。VM 中模块卸载后的 single-step（E：2753.5，F：2769.6）与从未加载（B：2800.5）没有可见差异，但这只是单次运行。",
+    "fix": "每次切换后先 warmup 再计时。加一个对照组：模块已加载、但探针在加载前已 attach（即模块在场但仍 single-step），用来分离'在场'效应。更干净的做法是给模块加一个 0644 的 enable 参数，模块在所有组里常驻，只在 analyze 时读这个开关，和 in-tree 补丁的 emulate_endbr 参数语义一致。无探针基线组（A 类）同样在模块在场和不在场下各跑一次。"
+   },
+   {
+    "severity": "should-fix",
+    "issue": "裸机的安全与中止条件还没有写明。本机 panic_on_oops=0，所以 kernel.panic=10 只对真正的 panic 生效。如果 kretprobe handler 出 oops，不会重启，可能留下 prepare_uprobe 持有的 consumer_rwsem 写锁，之后的 attach 卡在 D 状态，机器处于带病的 taint 状态。",
+    "evidence": "/proc/sys/kernel/panic_on_oops=0、panic=10、tainted=0；SecureBoot disabled、lockdown [none]，因此未签名模块可以加载（VM 中 taint 为 12288 = O+E）。KASLR 下每次启动的 kallsyms 地址都会变。",
+    "fix": "每次启动都从 /proc/kallsyms 重新取地址。模块不放进 /etc/modules，确保重启即回到 stock。先在裸机上跑一遍完整的 lpt 套件（含新增的负对照和 forkonly）作为冒烟测试，再开始 nginx 各组。中止条件：insmod 被拒；dmesg 出现 WARNING/BUG/Oops/'control protection'；taint 除 O|E 之外多出 W(512) 或 D(128)；nmissed>0；converted 增量≠K；sslsniff attach 超时；nginx 出现非 200 或错误率上升；lpt 任一 FAIL。"
+   },
+   {
+    "severity": "nit",
+    "issue": "在命中路径上，模块方案与 in-tree 补丁等价，但两者是不同的内核二进制。早先 vmkernel（重编的内核）上的数字不能和这次 stock 二进制加模块的数字混在一起。",
+    "evidence": "union 里 branch.offs（s32）覆盖了 defparam.fixups/ilen，模块写 offs=0、ilen=4、opc1=0x90，结果与补丁中 goto setup 产生的字段逐字节相同（补丁的 immediate.value 为 0）。写入发生在 kretprobe 返回、prepare_uprobe 执行 smp_wmb/set_bit(UPROBE_COPY_INSN) 之前，handle_swbp 不会看到写了一半的状态。命中时执行的都是同一个 branch_emulate_op。",
+    "fix": "论文里写明：开关是'stock 内核 + attach 时改写，命中路径代码等同于补丁'，并且所有组都在同一个 stock 二进制上测。不要和 vmkernel 的结果合并统计。"
+   },
+   {
+    "severity": "nit",
+    "issue": "寄存器和标志位的覆盖面窄：只比较了 6 个参数寄存器、rax、CF/PF/AF/ZF/SF/OF/DF，其中 DF 从没被置位；callee-saved 寄存器、red zone、xmm 都没有检查。按构造，branch_emulate_op 只改 regs->ip，风险很低。",
+    "evidence": "lpt.c 的掩码为 0x8d5|0x400，call_with_flags 只切换 CF。",
+    "fix": "可选：在汇编里给 rbx/rbp/r12-r15 放 canary，调用前后比较；另加一组 std/cld 的变体。成本很低。"
+   },
+   {
+    "severity": "nit",
+    "issue": "没有测过'converted 的 uprobe 仍在命中时 rmmod'。按推理是安全的（ops 指向内核静态的 branch_xol_ops，模块代码不在命中路径上），但会话流程可能出现这种顺序。VM 里的耗时（single-step 约 2.8 µs）不代表裸机，只能作为正确性证据。",
+    "evidence": "t1/t2 每次 rmmod 前，bpftrace 都已退出。",
+    "fix": "VM 里补一项：attach（模块已加载）→ rmmod → 继续命中 10 万次，要求 0 bad、无告警。"
+   }
+  ],
+  "summary": "结论：修完再进行（proceed-after-fixes）。\n\n(1) 正确性：VM 证据能说明模拟路径在主路径上语义正确。依据：RIP 前进 4（target 内部读 8(%rsp) 和 pushfq 都对）；参数寄存器、返回值、算术标志位与 DF 无误；hits 正好等于调用次数（排除了 ilen=0 的死循环和重复命中）；uretprobe 断点同在入口时也正确；attach 时做决定、已 attach 的探针沿用旧决定都有证据；fork+exec（t2）通过；参数错误时模块拒绝加载。\n\n覆盖不到的地方：\n- ilen=1 抓不到：0f 1e fa 作为 hint NOP 原生执行，结果和耗时都一样。ilen 为 0、2、3、≥5 都能抓到。\n- t1 的 fork 是空测（hits 0），fork 不 exec 的路径（nginx worker 的模式）没覆盖。\n- 线程都钉在 CPU 0，没有多 CPU 并发命中，也没有边命中边 attach/detach。\n- 没有对筛选条件的负对照（非 endbr 指令、endbr32）。\n\n这些都能便宜地补上：用 fentry 挂 branch_emulate_op 直接读出 ilen/opc1/offs 和 ip 差值，或在 target+1 放哨兵 uprobe；加 forkonly 模式；taskset -c 0-5；在 target+4 和 endbr32 函数上做负对照。\n\n(2) 是否与 in-tree 补丁测的是同一件事：是。arch_uprobe 被改写后与补丁产生的字段逐字节相同（union 覆盖完整）；改写发生在 smp_wmb/set_bit(UPROBE_COPY_INSN) 之前，不会被看到写了一半；命中时执行的都是 stock 二进制里同一个 branch_emulate_op。差别只在内核二进制不同（stock 加模块，对比 vmkernel 重编），两边结果不要混在一起。\n\n各组要干净，每组须做到：\n- sslsniff 必须重新 attach。\n- 确认没有残留的 uprobe consumer，也没有未返回的 uretprobe（6.12 里 return_instance 持有 uprobe 的引用）。\n- 记录 converted 增量，必须等于预登记的 K。\n- rmmod 后检查 dmesg 里的 missed=0。\n- 计时窗口结束后开审计窗口，用 kprobe 分别计数 arch_uprobe_pre_xol 和 branch_emulate_op。\n- 会前用 objdump 核实镜像 libssl 各被探测入口确实以 endbr64 开头，并确认挂到的是容器实际使用的那份 inode。\n\n(3) 模块在场的开销：命中路径上为零。用户态 int3 进入 kprobe_int3_handler 后直接 return 0；analyze 每个 uprobe 只调一次。但加载/卸载有一次性扰动，还有 taint 状态差，切换后需要 warmup。建议加一个'模块在场但 single-step'的对照组（加载前 attach），或给模块加 enable 参数让它在所有组里常驻；无探针基线组在模块在场和不在场下各跑一次。\n\n(4) 裸机会话计划的补充：\n- 预登记：K 与各探测符号的入口字节；libssl 的 build-id 和 sha256；组设计（无探针 / single-step / emulation / 在场对照），交错且随机顺序，次数固定；warmup 时长；主指标与审计指标。\n- 审计：每组 converted 增量；dmesg 的 missed 数；残留 uprobe 检查（bpftool perf/link）；sslsniff 事件数；审计窗口的 kprobe 计数；每次启动重新取 kallsyms 地址；模块 sha256 和 vermagic。\n- 中止条件：insmod 失败；出现 WARN/BUG/Oops/CP；taint 多出 W 或 D；nmissed>0；converted≠K；attach 超时；nginx 出错；lpt 任一 FAIL。\n\n注意：本机 panic_on_oops=0，模块出 oops 不会自动重启，可能留下锁住的 consumer_rwsem，所以中止判据要靠 taint 和 dmesg。SecureBoot 已关、lockdown 为 none，未签名模块可以加载。正式开始前先在裸机跑一遍 lpt 冒烟测试。\n\n文件：/home/y/src/livepatch-endbr/kmod/endbr_emu.c，/home/y/src/livepatch-endbr/test/lpt.c，/home/y/src/livepatch-endbr/vm/lp-test.sh，/home/y/src/livepatch-endbr/vm/lp-test2.sh，/home/y/src/livepatch-endbr/vm/out/t1/run.log，/home/y/src/livepatch-endbr/vm/out/t2/run.log"
+ }
+}

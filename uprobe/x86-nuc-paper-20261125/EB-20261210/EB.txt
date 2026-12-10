@@ -1,0 +1,5 @@
+# EB (12-10): bare-metal endbr64 single step vs emulation, same stock kernel, endbr_emu resident for every leg.
+# 16 B, policy M, 10 s, n = 20 (round 0: warm-up + 10, round 1: 10). Kb pair confirmatory; stock-wakeup K pair
+# exploratory. Predictions: EB-PREDICTIONS.md; analysis: analyze_eb.py (both hashed before the run).
+--exp EB --round 0 --payload 16 --reps 11 --warmup 1 --legs B,K+SSLSNIFF_PB_WAKEUP=32+ENDBR_EMU=0,K+SSLSNIFF_PB_WAKEUP=32+ENDBR_EMU=1,K+ENDBR_EMU=0,K+ENDBR_EMU=1,L3port,Dall,Dallpc,Dallpc+BPFTIME_CAREFUL=1+BPFTIME_SECCOMP_NOTIFY=1,Olpc
+--exp EB --round 1 --payload 16 --reps 10 --legs B,K+SSLSNIFF_PB_WAKEUP=32+ENDBR_EMU=0,K+SSLSNIFF_PB_WAKEUP=32+ENDBR_EMU=1,K+ENDBR_EMU=0,K+ENDBR_EMU=1,L3port,Dall,Dallpc,Dallpc+BPFTIME_CAREFUL=1+BPFTIME_SECCOMP_NOTIFY=1,Olpc
