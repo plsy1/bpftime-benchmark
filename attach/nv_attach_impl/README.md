@@ -518,7 +518,12 @@ end: one buffer of 32,768 records delivered per run (plan step S10, results
 `runtime/src/bpf_map/gpu` holds no plain `cuLaunchKernel` call. Test: "An
 agent launch does not wait in the launch hook for a fatbin load"
 (`[gpu-recstream-device]`; with the mutex held 1,000 ms, `agent_launch`
-returns during the hold, a plain launch, the control, does not).
+returns during the hold, a plain launch, the control, does not). Measured as
+built (against S7): CUTLASS delivers 5.67-5.82 million records per run in
+196-201 deliveries instead of 32,768 in 6, at +2.59-2.66 ms per run (0.25%, the
+deliveries' price); hotspot, lud and llama.cpp tg within resolution. hotspot
+still delivers one buffer per run: its passes wait in the driver for libcuda's
+lock, which the application's `cudaMemcpy` holds through the region.
 
 Not covered: several CUDA processes on one segment (each agent zeroes
 `CommSharedMem` at start, and any process's watcher may serve a request).
