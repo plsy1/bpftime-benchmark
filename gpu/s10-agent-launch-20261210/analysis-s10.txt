@@ -1,0 +1,62 @@
+== builds: S7 agent 491220e4 server ed74953b; S10 (/home/jetson/src/bpftime-gpu-work/builds/s10-92d68ce8c) agent f9a68152 server 2a02df2e
+
+== csg (ms; lower is better)
+  pass 1 m7   n 10/10  median   1046.804  records [32768]  DELIVERIES 6..6
+  pass 1 ma7  n 10/10  median   1046.037  records [32768]  DELIVERIES 6..6
+  pass 1 m10  n 10/10  median   1049.466  records 5694100..5803672 (10 values)  DELIVERIES 197..200
+  pass 2 m7   n 10/10  median   1046.830  records [32768]  DELIVERIES 6..6
+  pass 2 ma7  n 10/10  median   1045.383  records [32768]  DELIVERIES 6..6
+  pass 2 m10  n 10/10  median   1049.416  records 5669083..5824320 (10 values)  DELIVERIES 196..201
+  A/A ma7 - m7: -0.767 / -1.447
+  S10 - S7 m10 - m7: +2.662 / +2.585  (resolution 0.767 / 1.447) BEYOND (+, S10 slower)
+
+== hot (ms; lower is better)
+  pass 1 m7   n  5/ 5  median   1729.438  records [32768]  DELIVERIES 10..10
+  pass 1 ma7  n  5/ 5  median   1728.905  records [32768]  DELIVERIES 10..10
+  pass 1 m10  n  5/ 5  median   1729.027  records [32768]  DELIVERIES 10..10
+  pass 2 m7   n  5/ 5  median   1728.932  records [32768]  DELIVERIES 10..10
+  pass 2 ma7  n  5/ 5  median   1728.259  records [32768]  DELIVERIES 10..10
+  pass 2 m10  n  5/ 5  median   1729.395  records [32768]  DELIVERIES 10..10
+  A/A ma7 - m7: -0.533 / -0.673
+  S10 - S7 m10 - m7: -0.411 / +0.463  (resolution 0.533 / 0.673) within
+
+== ludi (ms; lower is better)
+  pass 1 m7   n 10/10  median     59.448  records [32768]  DELIVERIES 6..6
+  pass 1 ma7  n 10/10  median     59.398  records [32768]  DELIVERIES 6..6
+  pass 1 m10  n 10/10  median     59.448  records [32768]  DELIVERIES 6..6
+  pass 2 m7   n 10/10  median     59.402  records [32768]  DELIVERIES 6..6
+  pass 2 ma7  n 10/10  median     59.521  records [32768]  DELIVERIES 6..6
+  pass 2 m10  n 10/10  median     59.304  records [32768]  DELIVERIES 6..6
+  A/A ma7 - m7: -0.049 / +0.119
+  S10 - S7 m10 - m7: +0.001 / -0.098  (resolution 0.049 / 0.119) within
+
+== tg (us/token; lower is better)
+  pass 1 m7   n  1/ 1  median  16596.106  records [62455808]  DELIVERIES 2119..2119
+  pass 1 ma7  n  1/ 1  median  16555.825  records [62357504]  DELIVERIES 2119..2119
+  pass 1 m10  n  1/ 1  median  16563.174  records [62488576]  DELIVERIES 2120..2120
+  pass 2 m7   n  1/ 1  median  16582.235  records [62455808]  DELIVERIES 2157..2157
+  pass 2 ma7  n  1/ 1  median  16572.480  records [62488576]  DELIVERIES 2196..2196
+  pass 2 m10  n  1/ 1  median  16567.428  records [62455808]  DELIVERIES 2140..2140
+  A/A ma7 - m7: -40.280 / -9.756
+  S10 - S7 m10 - m7: -32.931 / -14.808  (resolution 40.280 / 12.550) within
+  samples 3-5 spread m7 / m10: 22.55 / 3.24 | 9.77 / 12.55
+
+== hot, empty probe (attribution only)
+  pass 1 e7   n  5/ 5  median   1724.938  records -  DELIVERIES -
+  pass 1 ea7  n  5/ 5  median   1724.740  records -  DELIVERIES -
+  pass 1 e10  n  5/ 5  median   1725.315  records -  DELIVERIES -
+  pass 2 e7   n  5/ 5  median   1725.573  records -  DELIVERIES -
+  pass 2 ea7  n  5/ 5  median   1724.645  records -  DELIVERIES -
+  pass 2 e10  n  5/ 5  median   1724.374  records -  DELIVERIES -
+  A/A ea7 - e7: -0.198 / -0.928
+  e10 - e7: +0.377 / -1.199  (resolution 0.198 / 0.928) within
+
+== statements
+ 1. csg delivers mid-run (S10 > 65,536 records and DELIVERIES > 12 in every valid process; S7 32,768): yes
+    per process (pass, records, DELIVERIES): [(1, 5779686, 199), (1, 5694100, 197), (1, 5774016, 199), (1, 5765703, 199), (1, 5786351, 200), (1, 5734632, 198), (1, 5766195, 199), (1, 5803672, 200), (1, 5723971, 198), (1, 5772596, 199), (2, 5824320, 201), (2, 5789865, 200), (2, 5669083, 196), (2, 5746379, 198), (2, 5733434, 198), (2, 5785977, 200), (2, 5670702, 196), (2, 5775608, 199), (2, 5739529, 198), (2, 5797705, 200)]
+ 2. hot: records 32,768 in every valid process: yes; DELIVERIES 10 in every valid process: yes; region within
+ 3. lud: records 32,768: yes; DELIVERIES 6: yes; time within. tg within
+ 4. regression: none
+    csg slower beyond resolution while delivering: the price of the deliveries (reported per buffer)
+
+verdict: KEPT
