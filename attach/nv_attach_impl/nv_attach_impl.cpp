@@ -2666,6 +2666,39 @@ CUresult nv_attach_impl::load_library_with_probes(
 	if (!is_enabled() || hook_entries.empty() || shared_mem_ptr == 0 ||
 	    !map_basic_info)
 		return load(code);
+	// Most fatbins hold no probed kernel (FAISS with cuBLAS: 2,992 of
+	// them, compressed). Load the original and ask the driver, which reads
+	// every format, before extracting anything: without a probed kernel
+	// the application keeps the load it asked for. With one, unload it
+	// and patch as below (one extra load of that fatbin). A fatbin seen
+	// before has its answer in image_by_fatbin.
+	if (image_by_fatbin.find(fatbin) == image_by_fatbin.end()) {
+		if (auto err = load(code); err != CUDA_SUCCESS)
+			return err;
+		bool holds_probed_kernel = false;
+		for (const auto &[_, entry] : hook_entries) {
+			for (const auto &kernel : entry.kernels) {
+				CUkernel handle = nullptr;
+				if (cuLibraryGetKernel(&handle, *library,
+						       kernel.c_str()) ==
+				    CUDA_SUCCESS) {
+					holds_probed_kernel = true;
+					break;
+				}
+			}
+			if (holds_probed_kernel)
+				break;
+		}
+		if (!holds_probed_kernel) {
+			image_by_fatbin[fatbin] = nullptr;
+			SPDLOG_DEBUG(
+				"nv_attach_impl: the fatbin at {} has no probed kernel; loaded as it is, not extracted",
+				fatbin);
+			return CUDA_SUCCESS;
+		}
+		cuLibraryUnload(*library);
+		*library = nullptr;
+	}
 	const std::vector<uint8_t> *image = nullptr;
 	try {
 		image = patched_image_for_fatbin(fatbin);

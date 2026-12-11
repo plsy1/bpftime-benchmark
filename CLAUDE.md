@@ -631,6 +631,8 @@ Details: `runtime/src/bpf_map/README.md`, "Kernel-User Proxy Maps".
   `__bpftime_probes_enabled`, a `.const` word (a global costs a load in every probe call).
 - A patched module's `.version` is the highest of its parts' (`filter_out_version_headers_ptx`),
   never the trampoline's alone; `rewrite_ptx_target` only raises it.
+- A fatbin goes to extraction only if the driver finds a probed kernel in its original load
+  (`cuLibraryGetKernel` in `load_library_with_probes`); keep that check before any cuobjdump.
 
 Details: `attach/nv_attach_impl/README.md`, "CUDA Attach: Load-Time Substitution".
 

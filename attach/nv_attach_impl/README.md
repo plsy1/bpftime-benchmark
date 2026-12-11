@@ -339,6 +339,16 @@ newer than the agent's compiler supports (9.3 against CUDA 13.2's 9.2) is now
 refused and loads unpatched, where under the old 8.1 header it compiled if it
 used nothing newer.
 
+Which fatbins are extracted (12-11, PLAN step L2): `load_library_with_probes`
+first loads the original image and asks the driver (`cuLibraryGetKernel`) for
+each probed kernel. A fatbin without one stays loaded as it is: no cuobjdump,
+no PTX passes. Only a fatbin with a probed kernel is unloaded and goes on to
+extraction, patching and compilation (it is loaded once more than before).
+The driver reads every format, so nothing is guessed from the bytes: the
+2,992 fatbins FAISS and cuBLAS load are zstd-compressed, 2,332 hold no PTX.
+Before, each went through cuobjdump (about 126 s of a 130 s eager FAISS
+start) and each PTX through the passes. Results: `gpu/l2-skip-20261211`.
+
 ### CUDA Attach: Host Calls And GPU Ringbuf
 
 The trampoline (`attach/nv_attach_impl/trampoline/default_trampoline.cu`,
