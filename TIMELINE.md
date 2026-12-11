@@ -869,6 +869,12 @@ and fp16 convolution.
   of step S1 leaves the kernel exactly as the empty probe has it, so the full cost shows. The
   empty probe is therefore not always a clean zero: a probe's code shape can change how the
   whole host kernel is compiled.
+- GPU map model, 12-11: plan step L1 built (bpftime b6e9ded98, results
+  `gpu/l1-version-20261211`). A patched module used to take the trampoline's PTX version (8.1),
+  so CUTLASS, whose PTX needs 9.2, was refused by the compiler and ran unprobed unless we
+  rewrote the line by hand. The module now keeps the highest version of its parts. CUTLASS is
+  probed without hand-made overrides, with every count as on 12-03. Every other measured
+  module compiles to the same machine code as before, so no timing was needed.
 - Open: Gum's per-function usage counter under many threads; the agent's own load time (about
   9 ms); the CUDA late path (`bpftime attach` to a running GPU process; 5–9 µs per launch slower
   than official's); fixes not yet offered upstream.
