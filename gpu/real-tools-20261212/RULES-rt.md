@@ -55,3 +55,51 @@ check covered the 71 minimal probe objects, not these tools' modules. To locate 
 Then, only if the static step names more than one candidate step: a timed bisect of `tg:lat` on
 the frozen builds between p0 and l3, two passes, each with its own base. The r1/r2 verdicts stand
 as they are; this only explains them.
+
+## Amendment A2 (12-12; written before its runs): the register-limited variant
+
+User 12-12: "先做寄存器变体". Question: does the occupancy step (56 -> 64 registers in lat's Q4_K
+mul_mat_vec_q under S3, 9 -> 8 blocks per SM) account for `lat` being dearer on tg128?
+
+- **Variants** (PTX overrides of L3's generated mul_mat_vec_q module of `lat`, keyed by its
+  sha256, file in `ovr/<variant>/`):
+  - `ctl`: the generated text unchanged (the override path itself);
+  - `r56`: the same text with `.maxnreg 56` on that one kernel (the Q4_K, one-column kernel whose
+    registers S3 raised), nothing else.
+- **Static, before timing:** ptxas -v on both; r56 must report at most 56 registers for that
+  kernel and the occupancy calculator 9 blocks of 128 threads; its spill bytes are recorded and
+  reported (a spill is part of what is measured, not a reason to drop the variant); every other
+  function's SASS must equal ctl's.
+- **Runs:** tg128, items `base`, `base-aa`, `lat-p0`, `lat-l3`, `lat~ctl-l3`, `lat~r56-l3`; one
+  process each, order shuffled; pre-check, then passes v1 and v2. Valid as before, plus exactly
+  one "PTX override" line on the two variant items and none on the others.
+- **Reading:** overhead as before; differences count beyond twice the resolution in both passes.
+  - ctl must equal lat-l3 (within); otherwise the override path itself moves the number and the
+    variant is not read.
+  - If r56 is cheaper than lat-l3 by about the 1 point S3 added (back to p0's level or below), the
+    occupancy step is the mechanism. If r56 equals lat-l3, it is not. Anything between is
+    reported as such.
+- **Prediction (for honesty):** r56 near or below p0 (18.2%), since S3's own saving stays; if
+  ptxas spills to stay at 56, possibly no gain.
+- **Static result (12-12, before any run of A2):** with `.maxnreg 56` ptxas compiles the kernel
+  with 48 registers, not 56, and no spills (`.minnctapersm 9` instead gives the same 48; not
+  used). So r56 tests 10 blocks per SM against L3's 8 (p0: 9). The reading is unchanged: if r56
+  is cheaper than lat-l3 by about the point S3 added or more, occupancy is the mechanism.
+
+## A2 result and amendment A3 (12-12; A3 written before its runs)
+
+- **A2 (v1/v2):** ctl - lat-l3 = +0.21 / -0.58 points, beyond twice the resolution in v2 only.
+  The rule asks for "within", so by the rule the variant is not read from v1/v2. Recorded as is:
+  r56 (48 registers, 10 blocks) 13.93 / 13.92%, lat-l3 19.12 / 19.75%, ctl 19.33 / 19.17%,
+  lat-p0 18.28 / 18.25%; lat-l3 itself moved 0.63 points between the passes.
+- **Found after A2:** the unpatched kernel in llama.cpp's binary uses 56 registers (cuobjdump
+  -res-usage), as p0's patched one. r56's 48 registers go beyond the original's occupancy (10
+  against 9 blocks), so r56 mixes S3's loss with a gain in the application's own kernel.
+  `.maxnreg 59-61` compiles the kernel with exactly 56 registers, no spills (`maxnreg-scan.txt`).
+- **A3:** variant `r60` = the L3 module with `.maxnreg 60` on that kernel (56 registers, 9 blocks:
+  S3's code at the original's occupancy). Passes w1 and w2 with `base`, `base-aa`, `lat-p0`,
+  `lat-l3`, `lat~ctl-l3`, `lat~r56-l3`, `lat~r60-l3`; same validity and reading as A2.
+  - If ctl is within lat-l3 in both passes: r60 against lat-l3 and lat-p0 answers the question:
+    occupancy is the mechanism if r60 is cheaper than lat-l3 and at or below lat-p0.
+  - If ctl again is not within, A3 is reported the same way and not read.
+  - A2's verdicts stand whatever A3 shows.

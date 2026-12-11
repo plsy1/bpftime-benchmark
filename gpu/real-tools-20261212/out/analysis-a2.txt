@@ -1,0 +1,13 @@
+passes ['v1', 'v2']; items 12; invalid 0
+
+== pp: tokens/s (median of 5) per pass, overhead against base
+== A2 (tg128): overhead per item and pass
+  resolution %: 0.319 / 0.248
+  lat-p0      t/s 55.61 / 55.59  overhead 18.28% / 18.25%
+  lat-l3      t/s 55.03 / 54.57  overhead 19.12% / 19.75%
+  lat~ctl-l3  t/s 54.89 / 54.97  overhead 19.33% / 19.17%
+  lat~r56-l3  t/s 58.57 / 58.53  overhead 13.93% / 13.92%
+  lat~ctl-l3 - lat-l3: +0.21 / -0.58 points -> mixed
+  lat~r56-l3 - lat-l3: -5.19 / -5.83 points -> cheaper in both passes
+  lat~r56-l3 - lat-p0: -4.35 / -4.33 points -> cheaper in both passes
+  lat-l3 - lat-p0: +0.84 / +1.50 points -> dearer in both passes

@@ -62,6 +62,8 @@ for item in $ORDER; do
           VENV="BPFTIME_CUDA_MODULE_CACHE_DIR=$M/cache-l3" ;;
     *) echo "unknown item $item"; continue ;;
   esac
+  # A2: tool~variant = the tool with its patched PTX replaced by ovr/<variant>/ (override)
+  case $tool in *~*) VENV="$VENV BPFTIME_CUDA_PTX_OVERRIDE_DIR=$M/ovr/${tool#*~}"; tool=${tool%~*}; OBJ=${tool}_llama4 ;; esac
   # A1: step builds S1-S7 froze no pass libraries; only S2 changed the pass code between p0 and
   # S10, so they take S10's
   PB=$BUILD; [ -d $BUILD/attach/nv_attach_impl/pass ] || PB=$W/builds/s10-92d68ce8c
@@ -76,7 +78,7 @@ for item in $ORDER; do
   t0=$(date +%s)
   GPU_BUILD=$BUILD NO_AGENT=$NOAG VIC_ENV="$VENV" SRV_ENV="BPFTIME_MAP_GPU_THREAD_COUNT=$THREADS" SPDLOG_LEVEL=info \
     timeout -k 10 1500 bash $W/run.sh $N $T "./pt_loader bpf/$OBJ.bpf.o $W/runs/$N" "$LB -m $MODEL -r 5 -o json $ARGS" 1400 1300 4 > $OUT/$wl-$var.run.txt 2>&1
-  echo "===== ITEM $item rc=$? wall=$(( $(date +%s) - t0 ))s $(grep -h client_rc $W/runs/$N/meta.txt) passlines=$(grep -c "$PB/attach/nv_attach_impl/pass" $W/runs/$N/client.log)"
+  echo "===== ITEM $item rc=$? wall=$(( $(date +%s) - t0 ))s $(grep -h client_rc $W/runs/$N/meta.txt) passlines=$(grep -c "$PB/attach/nv_attach_impl/pass" $W/runs/$N/client.log) overrides=$(grep -c "PTX override" $W/runs/$N/client.log)"
   ln -sfn $W/runs/$N $OUT/run-$wl-$var
   grep -h '"samples_ts"' $W/runs/$N/client.log | sed 's/^/  /'
   state
