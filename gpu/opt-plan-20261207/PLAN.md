@@ -269,3 +269,9 @@ with only that line changed (CUTLASS: byte for byte acc's override) and the SASS
 no timing was needed. Suites as at S10 plus two new cases. Consequences (bpftime README 80f1fca7a): overrides made
 before L1 no longer match on L1 and later builds; a module newer than the agent's compiler (above 9.2) is now refused
 and loads unpatched.
+
+12-12 (`gpu/l2-skip-20261211`, bpftime 4651aa0b3): **L2 built.** The load hook loads the original image first and asks
+the driver (`cuLibraryGetKernel`) for each probed kernel; a fatbin without one stays as loaded (no cuobjdump, no
+passes). FAISS eager start: IVF 127.7 -> 5.8 s, k-selection 194.8 -> 74.0 s (68 s of it the patched module's compile,
+L3); cuobjdump calls 2,992 -> 1, pass runs 687 -> 1, lowest MemAvailable 1,082/861 -> 2,572/2,365 MiB. All 71 probe
+objects dump byte for byte as on L1; suites as at L1.
