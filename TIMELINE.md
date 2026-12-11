@@ -887,6 +887,13 @@ and fp16 convolution.
   across starts, on by default like the CUDA driver's own compile cache. FAISS k-selection
   starts in 3.3 s instead of 72 s once its module is cached. The cache only reads entries the
   user wrote and that pass a checksum; anything else is compiled as before.
+- GPU map model, 12-12: the two real tools rerun on llama.cpp, plan start against now (results
+  `gpu/real-tools-20261212`). threadhist on the per-thread array got much cheaper: generation
+  24.7% -> 12.6%, prompt 4.0-5.2% -> 1.4-2.4%. The latency histogram got about 1 point dearer
+  on generation (18.2 -> 19.2%). Step S3 (the thread-local value kept in registers) is where it
+  comes from: it gives the main matrix-vector kernel 64 registers instead of 56 under this tool,
+  one block fewer per SM, the likely mechanism (not timed on its own). The
+  official-map tools moved little; latmix on the prompt got dearer for a reason not yet found.
 - Open: Gum's per-function usage counter under many threads; the agent's own load time (about
   9 ms); the CUDA late path (`bpftime attach` to a running GPU process; 5–9 µs per launch slower
   than official's); fixes not yet offered upstream.
