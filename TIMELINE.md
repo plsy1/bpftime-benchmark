@@ -894,6 +894,12 @@ and fp16 convolution.
   comes from: it gives the main matrix-vector kernel 64 registers instead of 56 under this tool,
   one block fewer per SM, the likely mechanism (not timed on its own). The
   official-map tools moved little; latmix on the prompt got dearer for a reason not yet found.
+- GPU map model, 12-12: the latency histogram's extra point explained with register-limited
+  variants of the one kernel (results `gpu/real-tools-20261212`, A3). With S3's code but the
+  register count held at the unpatched kernel's 56 (9 blocks per SM), the tool costs 16.5-16.7%
+  on generation, against 19.2-20.1% as built and 18.3-18.4% at the plan's start: the occupancy
+  step is the cause, and S3 itself saves about 1.7 points. Not built: a rule that keeps a
+  patched kernel at no more registers than the original when more would cost a block per SM.
 - Open: Gum's per-function usage counter under many threads; the agent's own load time (about
   9 ms); the CUDA late path (`bpftime attach` to a running GPU process; 5–9 µs per launch slower
   than official's); fixes not yet offered upstream.
