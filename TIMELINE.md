@@ -882,6 +882,11 @@ and fp16 convolution.
   the one fatbin that holds one is extracted. FAISS IVF starts in 5.8 s instead of 127.7 s,
   k-selection in 74.0 s instead of 194.8 s (68 s of it is compiling the patched module, the
   next step), with much more memory left. The patched modules are byte for byte unchanged.
+- GPU map model, 12-12: plan step L3 built, the last step of the optimization plan (bpftime
+  284a6c96b, results `gpu/l3-cache-20261212`). Compiled patched modules are now cached on disk
+  across starts, on by default like the CUDA driver's own compile cache. FAISS k-selection
+  starts in 3.3 s instead of 72 s once its module is cached. The cache only reads entries the
+  user wrote and that pass a checksum; anything else is compiled as before.
 - Open: Gum's per-function usage counter under many threads; the agent's own load time (about
   9 ms); the CUDA late path (`bpftime attach` to a running GPU process; 5–9 µs per launch slower
   than official's); fixes not yet offered upstream.
