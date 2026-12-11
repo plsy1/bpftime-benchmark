@@ -322,6 +322,18 @@ compare and the early return. On Rodinia lud (`lud_internal`) the gain is
 form's patched PTX for that probe is byte for byte the measured override, on
 both kernels.
 
+PTX version of a patched module (12-11, PLAN step L1): a patched module is the
+trampoline (`.version 8.1`), the probe switch and the module's own PTX, and
+`filter_out_version_headers_ptx` keeps one header of each kind. It used to keep
+the first `.version`, the trampoline's 8.1, so a module that needs a newer ISA
+(CUTLASS built by CUDA 13.2: 9.2) was refused by ptxas and ran unprobed. The
+kept line now carries the highest version among the parts, compared as
+(major, minor) integers (8.10 above 8.9), at the first header's place.
+`rewrite_ptx_target` (sm_100 and newer) only raises the version to the
+architecture's minimum and never lowers it. Every module built by a 13.2
+toolkit now says 9.2 instead of 8.1; measurements and checks: results
+`gpu/l1-version-20261211`.
+
 ### CUDA Attach: Host Calls And GPU Ringbuf
 
 The trampoline (`attach/nv_attach_impl/trampoline/default_trampoline.cu`,

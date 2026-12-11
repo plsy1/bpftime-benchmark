@@ -226,6 +226,41 @@ TEST_CASE("filter_out_version_headers_ptx removes duplicate header lines",
 	REQUIRE(filtered.find("ret;") != std::string::npos);
 }
 
+TEST_CASE("filter_out_version_headers_ptx keeps the highest version",
+	  "[ptxpass_core]")
+{
+	auto count = [](const std::string &s, const std::string &what) {
+		size_t n = 0;
+		for (auto p = s.find(what); p != std::string::npos;
+		     p = s.find(what, p + 1))
+			n++;
+		return n;
+	};
+	// the trampoline's header first, the module's (newer) second: the
+	// combined module must declare the module's version, at the first
+	// header's place
+	std::string trampoline_then_module =
+		".version 8.1\n.target sm_87\n.address_size 64\n"
+		".visible .func tramp() { ret; }\n"
+		".version 9.2\n.target sm_87\n.address_size 64\n"
+		".visible .entry k() { ret; }\n";
+	auto out = filter_out_version_headers_ptx(trampoline_then_module);
+	REQUIRE(count(out, ".version") == 1);
+	REQUIRE(out.rfind(".version 9.2\n.target sm_87\n.address_size 64\n",
+			  0) == 0);
+	REQUIRE(out.find(".visible .entry k()") != std::string::npos);
+
+	// an older module keeps the trampoline's version, the text unchanged
+	std::string older = ".version 8.1\n.target sm_87\n"
+			    ".version 7.8\n.target sm_87\n";
+	REQUIRE(filter_out_version_headers_ptx(older) ==
+		".version 8.1\n.target sm_87\n");
+
+	// minor versions compare as integers: 8.10 is above 8.9
+	std::string minors = ".version 8.9\n.version 8.10\n.version 7.12\n";
+	REQUIRE(filter_out_version_headers_ptx(minors) == ".version 8.10\n");
+}
+
 TEST_CASE("find_kernel_body locates kernel boundaries", "[ptxpass_core]")
 {
 	auto [start, end] = find_kernel_body(KERNEL_WITH_BODY, "foo");

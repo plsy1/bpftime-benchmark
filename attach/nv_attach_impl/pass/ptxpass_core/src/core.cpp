@@ -162,11 +162,50 @@ bool validate_ptx_version(const std::string &input,
 
 namespace ptxpass
 {
+// ".version 9.2" -> (9, 2); nullopt if the line does not parse.
+static std::optional<std::pair<int, int>>
+parse_ptx_version_line(std::string_view line)
+{
+	line.remove_prefix(std::string_view(".version").size());
+	while (!line.empty() && (line.front() == ' ' || line.front() == '\t'))
+		line.remove_prefix(1);
+	int major = 0, minor = 0;
+	size_t i = 0;
+	auto digits = [&](int &out) {
+		size_t start = i;
+		while (i < line.size() && line[i] >= '0' && line[i] <= '9')
+			out = out * 10 + (line[i++] - '0');
+		return i > start;
+	};
+	if (!digits(major) || i >= line.size() || line[i] != '.')
+		return std::nullopt;
+	i++;
+	if (!digits(minor))
+		return std::nullopt;
+	return std::make_pair(major, minor);
+}
+
+// One header of each kind survives, at the first one's place. The combined
+// module needs the highest .version any part declares (the trampoline says
+// 8.1, a module built by a newer toolkit more), so the kept .version line
+// carries the highest one, compared as (major, minor) integers.
 std::string filter_out_version_headers_ptx(const std::string &input)
 {
 	static const std::string FILTERED_OUT_PREFIXES[] = {
 		".version", ".target", ".address_size", "//"
 	};
+
+	std::optional<std::pair<int, int>> highest;
+	std::string highest_line;
+	for_each_line(input, [&](std::string_view line) {
+		if (line.rfind(".version", 0) != 0)
+			return;
+		auto v = parse_ptx_version_line(line);
+		if (v && (!highest || *v > *highest)) {
+			highest = v;
+			highest_line = std::string(line);
+		}
+	});
 
 	std::set<std::string> seen;
 	std::string filtered;
@@ -179,6 +218,11 @@ std::string filter_out_version_headers_ptx(const std::string &input)
 					skip = true;
 				} else {
 					seen.insert(p);
+					if (p == ".version" && highest) {
+						filtered.append(highest_line)
+							.push_back('\n');
+						skip = true;
+					}
 				}
 				break;
 			}

@@ -35,7 +35,8 @@ std::string rewrite_ptx_target(std::string ptx,
 	if (sm_arch.empty())
 		return ptx;
 
-	// Rewrite .version based on SM arch (sm_120+ needs 8.7, sm_100+ needs 8.5)
+	// Raise .version to the SM arch's minimum (sm_120+ needs 8.7, sm_103
+	// 8.8, sm_100+ 8.5); never lower it: the module may need a newer one.
 	int sm_num = (sm_arch.size() > 3) ? std::atoi(sm_arch.c_str() + 3) : 0;
 	const char *ptx_ver = (sm_num >= 120) ? "8.7" : (sm_num >= 103) ? "8.8" : (sm_num >= 100) ? "8.5" : nullptr;
 	if (ptx_ver) {
@@ -45,7 +46,17 @@ std::string rewrite_ptx_target(std::string ptx,
 			while (vpos < ptx.size() && ptx[vpos] == ' ') vpos++;
 			auto vstart = vpos;
 			while (vpos < ptx.size() && ptx[vpos] != '\n' && ptx[vpos] != ' ') vpos++;
-			if (vpos > vstart)
+			auto as_pair = [](const std::string &v) {
+				auto dot = v.find('.');
+				return std::make_pair(
+					std::atoi(v.c_str()),
+					dot == std::string::npos ?
+						0 :
+						std::atoi(v.c_str() + dot + 1));
+			};
+			if (vpos > vstart &&
+			    as_pair(ptx.substr(vstart, vpos - vstart)) <
+				    as_pair(ptx_ver))
 				ptx.replace(vstart, vpos - vstart, ptx_ver);
 		}
 	}

@@ -71,6 +71,24 @@ static const char *ORIGINAL_TEXT = R"(//
 }
 )";
 
+TEST_CASE("rewrite_ptx_target raises the version and never lowers it")
+{
+	using bpftime::attach::rewrite_ptx_target;
+	const std::string body = ".address_size 64\n.visible .entry k() { ret; }\n";
+	// sm_100 needs 8.5: an 8.1 module is raised
+	REQUIRE(rewrite_ptx_target(".version 8.1\n.target sm_87\n" + body,
+				   "sm_100") ==
+		".version 8.5\n.target sm_100\n" + body);
+	// a module that needs 9.2 keeps it
+	REQUIRE(rewrite_ptx_target(".version 9.2\n.target sm_87\n" + body,
+				   "sm_100") ==
+		".version 9.2\n.target sm_100\n" + body);
+	// Orin (sm_87) has no minimum: only the target changes
+	REQUIRE(rewrite_ptx_target(".version 8.1\n.target sm_61\n" + body,
+				   "sm_87") ==
+		".version 8.1\n.target sm_87\n" + body);
+}
+
 TEST_CASE("Test string replace")
 {
 	auto replaced = bpftime::attach::filter_compiled_ptx_for_ebpf_program(

@@ -629,6 +629,8 @@ Details: `runtime/src/bpf_map/README.md`, "Kernel-User Proxy Maps".
   image. Never free a substituted image (the driver keeps pointing into it). Every pass gates
   its probe functions (`gate_probe_function`); the last detach switches them off through
   `__bpftime_probes_enabled`, a `.const` word (a global costs a load in every probe call).
+- A patched module's `.version` is the highest of its parts' (`filter_out_version_headers_ptx`),
+  never the trampoline's alone; `rewrite_ptx_target` only raises it.
 
 Details: `attach/nv_attach_impl/README.md`, "CUDA Attach: Load-Time Substitution".
 
