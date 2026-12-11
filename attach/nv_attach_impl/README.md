@@ -348,6 +348,13 @@ The driver reads every format, so nothing is guessed from the bytes: the
 2,992 fatbins FAISS and cuBLAS load are zstd-compressed, 2,332 hold no PTX.
 Before, each went through cuobjdump (about 126 s of a 130 s eager FAISS
 start) and each PTX through the passes. Results: `gpu/l2-skip-20261211`.
+Only the load-time path does this; the late-attach path
+(`bootstrap_existing_fatbins`) still sends every fatbin with PTX through
+cuobjdump and the passes. No suite drives `load_library_with_probes` (its
+test only recognizes fatbins); the evidence is end to end: the 71 probe
+objects patch byte for byte as before, the FAISS starts, and one start with a
+patch the compiler refuses (the original loaded again, the kernels unprobed,
+the application finishing normally).
 
 ### CUDA Attach: Host Calls And GPU Ringbuf
 
