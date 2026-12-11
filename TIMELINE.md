@@ -861,6 +861,14 @@ and fp16 convolution.
   array costs about 7 ms per run more than at the plan's start (0.7 -> 1.4%), in every look; the
   rule calls one pass "within" only because of one outlier; cause open. The record stream now
   delivers on all three CUTLASS kernels (5.0-5.9 million records per run instead of 32,768).
+- GPU map model, 12-11: the FAISS IVF slowdown explained (results `gpu/fivf-1532-20261211`).
+  The per-thread array's probe itself costs about 14 ms per run on both builds. At the plan's
+  start it looked half as dear because its helper call made the compiler give FAISS's kernel 57
+  instead of 64 registers and a different schedule, and that compile ran 6-8 ms faster than the
+  empty probe's (why was not tested). The inline lookup
+  of step S1 leaves the kernel exactly as the empty probe has it, so the full cost shows. The
+  empty probe is therefore not always a clean zero: a probe's code shape can change how the
+  whole host kernel is compiled.
 - Open: Gum's per-function usage counter under many threads; the agent's own load time (about
   9 ms); the CUDA late path (`bpftime attach` to a running GPU process; 5–9 µs per launch slower
   than official's); fixes not yet offered upstream.
