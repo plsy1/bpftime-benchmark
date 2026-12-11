@@ -852,6 +852,15 @@ and fp16 convolution.
   of the two passes, so not counted as a gain), 34.6 -> 29.9-30.0%, 16.5 -> 11.9-12.0%, 19.3-19.5
   -> 10.7%; a thread-local value that is never read costs nothing measurable on tg and 0-0.4% on
   lud. Found on the way: frozen builds must carry their own PTX pass libraries.
+- GPU map model, 12-11: the plan's acceptance on the other programs (results `gpu/acc-20261211`):
+  the plan-start build against the current build on llama.cpp pp, Rodinia hotspot and srad,
+  FAISS k-selection and IVF, and three CUTLASS kernels, every map in both passes (1,276 of 1,276
+  runs valid, every count equal to 12-03's). By the round's rule no map got dearer. The
+  per-thread array got cheaper on pp (10.4/9.6 -> 0.6/0.6%), FAISS k-selection (3.4/3.5 ->
+  0.09/0.06%) and hotspot (0.95/0.83 -> 0.30/0.19%). Not predicted: on FAISS IVF the per-thread
+  array costs about 7 ms per run more than at the plan's start (0.7 -> 1.4%), in every look; the
+  rule calls one pass "within" only because of one outlier; cause open. The record stream now
+  delivers on all three CUTLASS kernels (5.0-5.9 million records per run instead of 32,768).
 - Open: Gum's per-function usage counter under many threads; the agent's own load time (about
   9 ms); the CUDA late path (`bpftime attach` to a running GPU process; 5–9 µs per launch slower
   than official's); fixes not yet offered upstream.
