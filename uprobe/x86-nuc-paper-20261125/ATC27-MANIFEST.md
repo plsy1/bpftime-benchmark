@@ -373,3 +373,12 @@ Orin numbers rest on notes (orin-facts, orin-campaign-20261126, orin-e16-e18) an
 | checked bpftime-m leads the batched kernel 1.06x with the +4 probe | P4-20261211/plan/analysis-P4.txt (Q4, Dallpc/Kb4 1.0586) |
 | 11 images + host, 2.3 million function symbols; stepped 39-100%, CET bases 99-100%, +4 34-49%, endbr emulated 0-44% | census-endbr-20261211/detail.txt, out/*.json |
 | Debian 13 SSL_read: endbr64 then sub | census-endbr-20261211/detail.txt (functions probed by common tools) |
+
+## Added 12-11 (hook microbenchmark HM; replaces 1,392/479 and 913 ns rows above in background, intro, budget)
+| Paper number | Source |
+|---|---|
+| kernel uprobe on endbr64 1,390 ns per hit; on the push at +4 465 ns; old bpftime hook 152 ns | HM-20261211/analysis-HM.txt (K0, K4p, U0 medians) |
+| 9.14x (CI 9.06-9.21) -> 3.06x (CI 3.04-3.07); F1 rounds to 9.1x / 3.1x | HM-20261211/analysis-HM.txt (K0/U0, K4p/U0) |
+| step is 75% of the per-hit gap | derived: (1390.2-465.1)/(1390.2-152.1) = 0.747 |
+| 0.93 us by which the step exceeds an emulated push (budget, EB paragraph) | derived: 1390.2-465.1 = 925 ns |
+| bpftime's reported 10-13.5x | not our data: arXiv 2311.07923 Table 1 (10.25x), OSDI'25 Table 3 (2561.57/190.02 = 13.5x) |
