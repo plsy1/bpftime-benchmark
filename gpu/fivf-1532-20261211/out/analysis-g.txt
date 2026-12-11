@@ -1,0 +1,30 @@
+units valid 80, rejected 0 []
+
+median ms per run (n, min-max)
+  empty-p0       1041.522 (5, 1038.97-1042.04) |  1039.224 (5, 1038.92-1039.42)
+  empty-aa-p0    1039.584 (5, 1039.30-1039.59) |  1039.794 (5, 1039.15-1040.79)
+  mo1532-p0      1047.754 (5, 1047.37-1050.76) |  1047.387 (5, 1045.50-1047.81)
+  gateoff-p0     1033.168 (5, 1032.49-1037.00) |  1033.294 (5, 1033.22-1035.87)
+  empty-s10      1039.153 (5, 1038.92-1040.97) |  1039.175 (5, 1038.87-1039.84)
+  empty-aa-s10   1038.982 (5, 1038.77-1039.66) |  1039.266 (5, 1038.75-1042.06)
+  mo1532-s10     1053.875 (5, 1053.26-1053.93) |  1053.892 (5, 1052.85-1054.38)
+  gateoff-s10    1040.216 (5, 1039.67-1040.53) |  1040.070 (5, 1039.47-1040.47)
+
+resolution ms: g1 p0 3.068  g1 s10 2.046  g2 p0 0.570  g2 s10 0.977
+
+comparisons (A1), per pass:
+  gateoff-p0 - empty-p0 (main body, p0 form)     -8.35 ms / -5.93 ms   (resolution sums 6.14 / 1.14)  beyond in both passes
+  gateoff-s10 - empty-s10 (main body, s10 form)  +1.06 ms / +0.90 ms   (resolution sums 4.09 / 1.95)  within
+  mo1532-p0 - gateoff-p0 (probe itself, p0)      +14.59 ms / +14.09 ms   (resolution sums 6.14 / 1.14)  beyond in both passes
+  mo1532-s10 - gateoff-s10 (probe itself, s10)   +13.66 ms / +13.82 ms   (resolution sums 4.09 / 1.95)  beyond in both passes
+  mo1532-p0 - empty-p0 (cost as acc measured)    +6.23 ms / +8.16 ms   (resolution sums 6.14 / 1.14)  beyond in both passes
+  mo1532-s10 - empty-s10 (cost as acc measured)  +14.72 ms / +14.72 ms   (resolution sums 4.09 / 1.95)  beyond in both passes
+  mo1532-s10 - mo1532-p0 (acc finding)           +6.12 ms / +6.50 ms   (resolution sums 5.11 / 1.55)  beyond in both passes
+  empty-s10 - empty-p0                           -2.37 ms / -0.05 ms   (resolution sums 5.11 / 1.55)  within
+  probe itself, s10 minus p0: -0.93 / -0.27 ms
+
+1532 sums per unit (want: mo1532 54525952, gateoff 0)
+  gateoff-p0   units 10  sums [0]  OK
+  gateoff-s10  units 10  sums [0]  OK
+  mo1532-p0    units 10  sums [54525952]  OK
+  mo1532-s10   units 10  sums [54525952]  OK

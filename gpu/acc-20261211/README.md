@@ -16,7 +16,7 @@ untimed look at fivf).
   are listed there, not filled.
 - **Cost is measured against each build's own empty probe**, so it cannot see the empty probe
   itself moving between builds. That comparison is given separately below, outside the rule.
-- **fivf's 1532 change (below) has no measured cause.** Only static facts were collected.
+- **fivf's 1532 change (below) has no measured cause.** Only static facts were collected. (Explained afterwards: see the follow-up note in that section.)
 
 ## Outcome
 
@@ -55,6 +55,14 @@ hot 0.11/0.14 and 0.28/0.13; srad1 0.90/0.27 and 0.17/0.18; fivf 0.16/0.22 and 0
 and 0.07/0.19; pp 0.26/0.17 and 0.78/0.07 (p0, then s10).
 
 ## fivf, 1532: about +7 ms per run on s10 (not a regression by the rule; consistent in every look)
+
+**Follow-up (12-11, `gpu/fivf-1532-20261211`): explained.** S1 did not make the probe dearer: with
+the kernel's main body held fixed, the probe costs about 14 ms per run on both builds. p0's
+call-based probe made ptxas compile FAISS's kernel with 57 instead of the empty probe's 64
+registers and a different schedule, and that compile runs 6-8 ms per run faster than the empty
+probe's kernel (why was not tested), hiding about half of the probe's cost on p0. The inference below
+(S1 as the source) is therefore only half right: S1 is where the change came from, but what it
+removed was that side effect, not probe efficiency.
 
 | | p0 | s10 |
 |---|---:|---:|

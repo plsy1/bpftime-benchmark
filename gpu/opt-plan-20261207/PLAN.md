@@ -252,3 +252,11 @@ look**; the rule calls pass a2 within only because one empty-probe outlier widen
 memory ops, registers 57 -> 64 without an occupancy change; S1 (never timed on fivf) is the likely source; cause open.
 S10 makes all three CUTLASS cells deliver (5.0-5.9 million records), at about 46-52 µs per extra delivery on chc and
 about 113 µs on chg.
+
+12-11 (`gpu/fivf-1532-20261211`): **fivf's 1532 explained.** S1 did not make the probe dearer. With the main body
+held fixed (p0: a gate-off variant of its PTX, the probe compiled in and returning at run time; S10: its main body is
+the empty probe's), the probe costs 14.6/14.1 ms per run on p0 and 14.7/14.7 ms on S10. p0's call-based probe made
+ptxas compile FAISS's `ivfInterleavedScan` with 57 instead of the empty probe's 64 registers and a different
+schedule, and that compile runs 8.4/5.9 ms faster than the empty probe's kernel (why was not tested), hiding about
+half of the probe's cost; S1's inline lookup leaves the main body exactly as the empty probe has it. Occupancy is 16 blocks per SM in every version. Method note: the empty probe is not a clean zero when a probe's
+code shape changes the host kernel's register allocation.

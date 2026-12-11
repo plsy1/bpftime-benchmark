@@ -1,0 +1,14 @@
+probed kernel per offline cubin: registers, stack frame, SASS instructions, memory instructions, CALLs
+  empty-p0    regs 64  stack    0 B  instructions  5000  memory  272  CALL 414  STL  0
+  empty-s10   regs 64  stack    0 B  instructions  5000  memory  272  CALL 414  STL  0
+  mo1532-p0   regs 57  stack  632 B  instructions  5696  memory  393  CALL 421  STL 26
+  mo1532-s10  regs 64  stack  592 B  instructions  5048  memory  275  CALL 414  STL  1
+  gateoff-p0  regs 57  stack  632 B  instructions  5696  memory  393  CALL 421  STL 26
+  gateoff-s10 regs 64  stack  592 B  instructions  5056  memory  276  CALL 414  STL  1
+
+normalised SASS differences (changed blocks; of them inside the empty main body, i.e. before its exit)
+  empty-p0    -> empty-s10   (registers kept)       :   0 blocks,   0 before the exit
+  empty-s10   -> mo1532-s10  (registers renamed away):   6 blocks,   3 before the exit
+  empty-s10   -> mo1532-p0   (registers renamed away): 146 blocks, 145 before the exit
+  mo1532-p0   -> gateoff-p0  (registers kept)       :   0 blocks,   0 before the exit
+  mo1532-s10  -> gateoff-s10 (registers kept)       :   3 blocks,   0 before the exit
