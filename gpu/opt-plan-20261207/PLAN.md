@@ -260,3 +260,12 @@ ptxas compile FAISS's `ivfInterleavedScan` with 57 instead of the empty probe's 
 schedule, and that compile runs 8.4/5.9 ms faster than the empty probe's kernel (why was not tested), hiding about
 half of the probe's cost; S1's inline lookup leaves the main body exactly as the empty probe has it. Occupancy is 16 blocks per SM in every version. Method note: the empty probe is not a clean zero when a probe's
 code shape changes the host kernel's register allocation.
+
+12-11 (`gpu/l1-version-20261211`, bpftime b6e9ded98): **L1 built.** A patched module keeps the highest `.version` of
+its parts (`filter_out_version_headers_ptx`; `rewrite_ptx_target` only raises). CUTLASS's kernels are probed with no
+override: csg, chg, chc 27 of 27 untimed runs valid, counts as 12-03. All our workloads are CUDA 13.2 builds (9.2), so
+every patched module moves 8.1 -> 9.2; for all 71 probe objects of `cum-20261210` and `acc-20261211` L1's PTX is S10's
+with only that line changed (CUTLASS: byte for byte acc's override) and the SASS is identical in every function, so
+no timing was needed. Suites as at S10 plus two new cases. Consequences (bpftime README 80f1fca7a): overrides made
+before L1 no longer match on L1 and later builds; a module newer than the agent's compiler (above 9.2) is now refused
+and loads unpatched.
