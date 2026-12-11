@@ -1,0 +1,34 @@
+passes ['r1', 'r2']; items 44; invalid 0
+
+== pp: tokens/s (median of 5) per pass, overhead against base
+  base 2492.31 / 2521.05   base-aa 2515.85 / 2522.32   resolution %: 0.945 / 0.050
+  lat      p0  t/s 2457.37 / 2456.22      overhead 1.40% / 2.57%
+  lat      l3  t/s 2464.46 / 2488.50      overhead 1.12% / 1.29%
+  lat      l3 - p0: -0.28 / -1.28 points  -> mixed
+  latmix   p0  t/s 1546.80 / 1537.57      overhead 37.94% / 39.01%
+  latmix   l3  t/s 1494.12 / 1520.27      overhead 40.05% / 39.70%
+  latmix   l3 - p0: +2.11 / +0.69 points  -> dearer in both passes
+  latold   p0  t/s 31.82 / 31.77          overhead 98.72% / 98.74%
+  latold   l3  t/s 30.80 / 31.54          overhead 98.76% / 98.75%
+  latold   l3 - p0: +0.04 / +0.01 points  -> within
+  hist     p0  t/s 2391.58 / 2390.00      overhead 4.04% / 5.20%
+  hist     l3  t/s 2457.32 / 2461.54      overhead 1.40% / 2.36%
+  hist     l3 - p0: -2.64 / -2.84 points  -> cheaper in both passes
+  histold  p0  t/s 1827.25 / 1828.94      overhead 26.68% / 27.45%
+  histold  l3  t/s 1843.15 / 1820.83      overhead 26.05% / 27.77%
+  histold  l3 - p0: -0.64 / +0.32 points  -> mixed
+
+== tg: tokens/s (median of 5) per pass, overhead against base
+  base 67.91 / 68.08   base-aa 67.99 / 67.95   resolution %: 0.126 / 0.181
+  lat      p0  t/s 55.57 / 55.59          overhead 18.17% / 18.35%
+  lat      l3  t/s 54.91 / 54.97          overhead 19.15% / 19.25%
+  lat      l3 - p0: +0.98 / +0.90 points  -> dearer in both passes
+  latmix   p0  t/s 21.41 / 21.41          overhead 68.47% / 68.55%
+  latmix   l3  t/s 21.84 / 21.93          overhead 67.84% / 67.79%
+  latmix   l3 - p0: -0.62 / -0.77 points  -> cheaper in both passes
+  hist     p0  t/s 51.16 / 51.22          overhead 24.66% / 24.76%
+  hist     l3  t/s 59.31 / 59.49          overhead 12.65% / 12.61%
+  hist     l3 - p0: -12.01 / -12.15 points  -> cheaper in both passes
+  histold  p0  t/s 32.59 / 32.61          overhead 52.00% / 52.09%
+  histold  l3  t/s 32.96 / 32.92          overhead 51.46% / 51.65%
+  histold  l3 - p0: -0.54 / -0.45 points  -> cheaper in both passes
