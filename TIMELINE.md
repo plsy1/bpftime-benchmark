@@ -875,6 +875,13 @@ and fp16 convolution.
   rewrote the line by hand. The module now keeps the highest version of its parts. CUTLASS is
   probed without hand-made overrides, with every count as on 12-03. Every other measured
   module compiles to the same machine code as before, so no timing was needed.
+- GPU map model, 12-12: plan step L2 built (bpftime 4651aa0b3, results
+  `gpu/l2-skip-20261211`). With eager loading the agent used to hand each of the 2,992
+  fatbins FAISS and cuBLAS load to cuobjdump before it could tell whether a probed kernel was
+  in it. It now lets the driver load the original and asks it for the probed kernels; only
+  the one fatbin that holds one is extracted. FAISS IVF starts in 5.8 s instead of 127.7 s,
+  k-selection in 74.0 s instead of 194.8 s (68 s of it is compiling the patched module, the
+  next step), with much more memory left. The patched modules are byte for byte unchanged.
 - Open: Gum's per-function usage counter under many threads; the agent's own load time (about
   9 ms); the CUDA late path (`bpftime attach` to a running GPU process; 5–9 µs per launch slower
   than official's); fixes not yet offered upstream.
