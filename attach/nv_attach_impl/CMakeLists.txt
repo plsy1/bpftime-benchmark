@@ -29,6 +29,7 @@ add_library(
     nv_attach_utils.cpp
     nv_attach_fatbin_record.cpp
     nv_elf_introspect.cpp
+    nv_module_cache.cpp
     probed_launch_activity.cpp
     nv_thread_local_routing.cpp
 )

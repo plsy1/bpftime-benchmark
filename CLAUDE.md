@@ -635,6 +635,10 @@ Details: `runtime/src/bpf_map/README.md`, "Kernel-User Proxy Maps".
   original load (`cuLibraryGetKernel` in `load_library_with_probes`); keep that check before
   `patched_image_for_fatbin`. The late-attach path (`bootstrap_existing_fatbins`) still extracts
   every fatbin with PTX.
+- The CUDA module cache (`nv_module_cache.hpp`) reads only entries of the effective user (its
+  directory and file owned by the user, not group- or other-writable, no links) whose sha256
+  checks; its key holds everything that changes the code (PTX, SM, options, compiler version and
+  library); any cache error compiles as before; the PTX override bypasses it.
 
 Details: `attach/nv_attach_impl/README.md`, "CUDA Attach: Load-Time Substitution".
 
@@ -663,8 +667,9 @@ Details: `attach/nv_attach_impl/README.md`, "CUDA Attach: Host Calls And GPU Rin
 ## CUDA Attach: Effects On The Application
 
 - The agent's CUDA code must not change process state (no `setenv`, no `setlocale`, no files
-  left in `/tmp` unless `BPFTIME_CUDA_KEEP_PTX=1`). Without a usable GPU only CUDA attach is
-  disabled, never the agent.
+  left in `/tmp` unless `BPFTIME_CUDA_KEEP_PTX=1`). The one thing it keeps on disk by default is
+  the CUDA module cache (`~/.cache/bpftime/cuda-modules`, off with `BPFTIME_CUDA_MODULE_CACHE=0`).
+  Without a usable GPU only CUDA attach is disabled, never the agent.
 
 Details: `attach/nv_attach_impl/README.md`, "CUDA Attach: Effects On The Application".
 

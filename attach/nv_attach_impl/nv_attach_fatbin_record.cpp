@@ -2,6 +2,7 @@
 #include "cuda.h"
 #include "nvPTXCompiler.h"
 #include "nv_attach_utils.hpp"
+#include "nv_module_cache.hpp"
 #include "spdlog/spdlog.h"
 #include "nv_attach_impl.hpp"
 #include <boost/asio/post.hpp>
@@ -157,6 +158,14 @@ std::map<std::string, std::vector<uint8_t>> fatbin_record::compile_ptxs(
 
 	std::map<std::string, std::vector<uint8_t>> compiled_ptx;
 	const auto &handler = impl.ptx_compiler;
+	// Compile options, also part of the module cache's key.
+	const std::vector<std::string> options = { "--gpu-name=" + sm_arch,
+						   "--verbose", "-O3" };
+	// The disk cache of compiled modules (nv_module_cache.hpp), read after
+	// the in-process ptx_pool and before the compiler.
+	const auto cache_cfg = module_cache::config_from_env();
+	const std::string compiler_identity =
+		module_cache::file_identity(impl.ptx_compiler_library);
 	boost::asio::thread_pool pool(std::thread::hardware_concurrency());
 	std::mutex map_lock;
 	// An exception leaving a pool task ends the process (std::terminate):
@@ -169,7 +178,8 @@ std::map<std::string, std::vector<uint8_t>> fatbin_record::compile_ptxs(
 			boost::asio::post(
 				pool,
 				[&handler, ptx, name, &compiled_ptx, &map_lock, this,
-				 sm_arch, &first_error]() -> void {
+				 sm_arch, &first_error, &options, &cache_cfg,
+				 &compiler_identity, major, minor]() -> void {
 				try {
 					const auto ptx_fixed =
 						rewrite_ptx_target(ptx, sm_arch);
@@ -189,6 +199,34 @@ std::map<std::string, std::vector<uint8_t>> fatbin_record::compile_ptxs(
 					std::lock_guard<std::mutex> _guard(
 						map_lock);
 					compiled_ptx[name] = itr->second;
+				} else if (std::string disk_key =
+						   (!overridden && cache_cfg.enabled) ?
+							   module_cache::key(
+								   ptx_fixed, sm_arch,
+								   options, major,
+								   minor,
+								   compiler_identity) :
+							   std::string();
+					   !disk_key.empty() &&
+					   [&]() {
+						   auto hit = module_cache::lookup(
+							   cache_cfg, disk_key);
+						   if (!hit)
+							   return false;
+						   SPDLOG_INFO(
+							   "PTX {} loaded from the module cache ({}/{}.cubin)",
+							   name, cache_cfg.dir,
+							   disk_key);
+						   std::lock_guard<std::mutex> _guard(
+							   map_lock);
+						   compiled_ptx[name] = *hit;
+						   this->ptx_pool->insert(
+							   std::make_pair(
+								   sha256_string,
+								   std::move(*hit)));
+						   return true;
+					   }()) {
+					// read from the disk cache
 				} else {
 					SPDLOG_INFO(
 						"Start compiling {}, not found in cache",
@@ -198,12 +236,11 @@ std::map<std::string, std::vector<uint8_t>> fatbin_record::compile_ptxs(
 						throw std::runtime_error(
 							"Unable to create nv_attach_impl_ptx_compiler");
 					}
-						std::string gpu_name =
-							"--gpu-name=" + sm_arch;
-							const char *compile_options[] = {
-								gpu_name.c_str(), "--verbose",
-								"-O3"
-							};
+						const char *compile_options[] = {
+							options[0].c_str(),
+							options[1].c_str(),
+							options[2].c_str()
+						};
 						if (auto err = handler.compile(
 							    compiler,
 							    overridden ?
@@ -238,6 +275,13 @@ std::map<std::string, std::vector<uint8_t>> fatbin_record::compile_ptxs(
 							sha256_string,
 							compiled_program));
 					SPDLOG_INFO("Compile of {} done", name);
+					if (!disk_key.empty() &&
+					    module_cache::store(cache_cfg, disk_key,
+								compiled_program))
+						SPDLOG_INFO(
+							"PTX {} stored in the module cache ({}/{}.cubin)",
+							name, cache_cfg.dir,
+							disk_key);
 				}
 				} catch (const std::exception &e) {
 					std::lock_guard<std::mutex> _guard(map_lock);

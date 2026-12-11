@@ -283,6 +283,8 @@ class nv_attach_impl final : public base_attach_impl {
 		devhash_live_header;
 	void *ptx_compiler_dl_handle = nullptr;
 	nv_attach_impl_ptx_compiler_handler ptx_compiler;
+	// The compiler library's path (part of the module cache's key).
+	std::string ptx_compiler_library;
 	/// SHA256 of ELF -> PTX module
 	std::shared_ptr<std::map<std::string, std::shared_ptr<ptx_in_module>>>
 		module_pool;

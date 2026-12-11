@@ -189,6 +189,9 @@ These variables are read at process startup (no rebuild required).
 |----------|---------|-------------|
 | `BPFTIME_PTXPASS_LIBRARIES` | _(bundled default paths)_ | Colon-separated list of PTX-pass shared library (`.so`) paths. When set, overrides the default bundled pass executables. Example: `BPFTIME_PTXPASS_LIBRARIES=/path/to/libptxpass_kprobe.so:/path/to/libptxpass_kretprobe.so`. |
 | `BPFTIME_PTX_COMPILER_LIB` | _(bundled default path)_ | Path to the PTX compiler shared library (`libnv_attach_impl_ptx_compiler.so`). When set to a non-empty value, it fully overrides the default bundled path; unset or empty keeps the default. Use it together with `BPFTIME_PTXPASS_LIBRARIES` when the build-time absolute paths are not valid at runtime (for example, relocated or containerized deployments). |
+| `BPFTIME_CUDA_MODULE_CACHE` | _(on)_ | `0` turns off the disk cache of compiled patched modules (see "CUDA module cache" below). |
+| `BPFTIME_CUDA_MODULE_CACHE_DIR` | `$XDG_CACHE_HOME/bpftime/cuda-modules`, else `~/.cache/bpftime/cuda-modules` | Directory of the module cache. It must belong to the user and be closed to group and others, or the cache is not used. |
+| `BPFTIME_CUDA_MODULE_CACHE_MAX_MB` | `1024` | Cap on the cache's entries; a new entry that would pass it is not stored (no eviction). |
 
 #### Internal Variables (for reference only)
 
@@ -355,6 +358,27 @@ test only recognizes fatbins); the evidence is end to end: the 71 probe
 objects patch byte for byte as before, the FAISS starts, and one start with a
 patch the compiler refuses (the original loaded again, the kernels unprobed,
 the application finishing normally).
+
+CUDA module cache (12-12, PLAN step L3; `nv_module_cache.hpp`): compiling a
+patched module costs up to a minute at every start (FAISS k-selection: 68 s
+for 5.4 MB of PTX). `fatbin_record::compile_ptxs` now looks in the in-process
+`ptx_pool`, then in a disk cache, and only then compiles; what it compiles
+goes into both. On by default, like the CUDA driver's `~/.nv/ComputeCache`
+(user decision 12-12); `BPFTIME_CUDA_MODULE_CACHE=0` turns it off.
+- Key: sha256 over a format tag, the PTX as compiled (after the target
+  rewrite), the SM architecture, every compile option, the compiler's
+  version and the compiler library's path, size and modification time.
+  Anything that changes the generated code belongs in it.
+- Entry `<key>.cubin`: magic, payload size, the payload's sha256, payload.
+  Written as a new file (`O_EXCL`, 0600) and renamed onto the entry.
+- Read only what this user wrote: the directory a directory (not a link)
+  owned by the effective user and not group- or other-writable, else the
+  cache is off for the process with one warning; an entry a regular file
+  (`O_NOFOLLOW`) of the user, not group- or other-writable, with the right
+  size, magic and sha256, else ignored and the module compiled.
+- Nothing in the cache throws; any failure compiles as before. The PTX
+  override (`BPFTIME_CUDA_PTX_OVERRIDE_DIR`) bypasses it; the PTX dump is
+  written before the lookup. Results: `gpu/l3-cache-20261212`.
 
 ### CUDA Attach: Host Calls And GPU Ringbuf
 

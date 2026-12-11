@@ -13,6 +13,7 @@ set(TEST_SOURCES
     test_devhash_layout.cpp
     test_recstream_layout.cpp
     test_recstream_routing.cpp
+    test_module_cache.cpp
     # test_kernel_finder.cpp
 )
 add_executable(bpftime_nv_attach_tests ${TEST_SOURCES})

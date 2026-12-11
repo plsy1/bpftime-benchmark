@@ -655,6 +655,7 @@ nv_attach_impl::nv_attach_impl(bool substitute_at_load)
 		if (!compiler)
 			throw std::runtime_error("Unable to load PTX compiler");
 		this->ptx_compiler = *compiler;
+		this->ptx_compiler_library = compiler_lib;
 	}
 	nv_attach_set_active_impl(this);
 	} catch (...) {
