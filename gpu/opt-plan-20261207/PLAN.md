@@ -242,3 +242,13 @@ beyond resolution in p1), 1532 34.6 -> 29.9-30.0%, 1533 16.5 ->
 11.9-12.0%, 1534 19.3-19.5 -> 10.7%. Found on the way: frozen builds must carry their own PTX pass libraries (the
 agent dlopens them from build-cuda); earlier steps are not affected (only S2 changed the passes, and every earlier
 comparison had both builds at or after S2).
+
+12-11 (`gpu/acc-20261211`): **§5 acceptance on pp and the seven other application cells** (p0 against S10, two
+passes, 1,276 of 1,276 units valid, all 46 count checks equal 12-03's). By the rule no map is dearer; chc's 1534 with
+a consumer is dearer in both passes but falls under the exception (5.0 million records per run against 32,768).
+Gains in both passes: 1532 on pp 10.4/9.6 -> 0.6/0.6%, on fsel 3.4/3.5 -> 0.09/0.06%, on hot 0.95/0.83 ->
+0.30/0.19%. **Not predicted: fivf's 1532 costs about 7 ms per run more on S10 (0.73/0.65 -> 1.41/1.34%) in every
+look**; the rule calls pass a2 within only because one empty-probe outlier widened its resolution. Same slot, same
+memory ops, registers 57 -> 64 without an occupancy change; S1 (never timed on fivf) is the likely source; cause open.
+S10 makes all three CUTLASS cells deliver (5.0-5.9 million records), at about 46-52 µs per extra delivery on chc and
+about 113 µs on chg.
