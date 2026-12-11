@@ -332,7 +332,12 @@ kept line now carries the highest version among the parts, compared as
 `rewrite_ptx_target` (sm_100 and newer) only raises the version to the
 architecture's minimum and never lowers it. Every module built by a 13.2
 toolkit now says 9.2 instead of 8.1; measurements and checks: results
-`gpu/l1-version-20261211`.
+`gpu/l1-version-20261211`. Two consequences: a PTX override
+(`BPFTIME_CUDA_PTX_OVERRIDE_DIR`, keyed by the generated PTX's sha256) made
+before this change no longer matches; and a module that declares a version
+newer than the agent's compiler supports (9.3 against CUDA 13.2's 9.2) is now
+refused and loads unpatched, where under the old 8.1 header it compiled if it
+used nothing newer.
 
 ### CUDA Attach: Host Calls And GPU Ringbuf
 
