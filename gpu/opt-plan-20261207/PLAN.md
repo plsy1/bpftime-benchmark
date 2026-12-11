@@ -275,3 +275,9 @@ the driver (`cuLibraryGetKernel`) for each probed kernel; a fatbin without one s
 passes). FAISS eager start: IVF 127.7 -> 5.8 s, k-selection 194.8 -> 74.0 s (68 s of it the patched module's compile,
 L3); cuobjdump calls 2,992 -> 1, pass runs 687 -> 1, lowest MemAvailable 1,082/861 -> 2,572/2,365 MiB. All 71 probe
 objects dump byte for byte as on L1; suites as at L1.
+
+12-12 (`gpu/l3-cache-20261212`, bpftime 284a6c96b): **L3 built; all plan steps done.** Compiled patched modules are
+cached on disk (on by default, user decision; `~/.cache/bpftime/cuda-modules`, off with BPFTIME_CUDA_MODULE_CACHE=0;
+key over the PTX, SM, options and compiler; entries checked by owner, mode and sha256). FAISS k-selection starts in
+3.3 s warm against 72.0 s cold (eager 5.1 against 74.6 s); two cold starts write byte-identical entries, so warm runs
+the same machine code; all 71 probe objects dump as on L2; corrupted, open-directory and off cases compile as before.

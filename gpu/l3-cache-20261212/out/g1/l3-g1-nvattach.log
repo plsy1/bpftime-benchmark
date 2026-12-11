@@ -1,0 +1,182 @@
+Randomness seeded to: 2038978646
+
+.func __memcapture__15 
+	// .globl	bpf_main
+{
+	.local .align 8 .b8 	__local_depot0[16464];
+	.reg .b64 	%SP;
+	.reg .b64 	%SPL;
+	.reg .b16 	%rs<3>;
+	.reg .b64 	%rd<9>;
+	.local .align 8 .b8 	__ptx_register_save_area[96];
+	.reg .b64 %rd_ptx_instr_base;
+	.reg .b64 %rd_ptx_instr_addr;
+	// --- BEGIN REGISTER SAVING (PUSH to __ptx_register_save_area) ---
+	mov.u64 %rd_ptx_instr_base, __ptx_register_save_area;
+	add.u64 %rd_ptx_instr_addr, %rd_ptx_instr_base, 0;
+	st.local.u16 [%rd_ptx_instr_addr], %rs0;
+	add.u64 %rd_ptx_instr_addr, %rd_ptx_instr_base, 8;
+	st.local.u16 [%rd_ptx_instr_addr], %rs1;
+	add.u64 %rd_ptx_instr_addr, %rd_ptx_instr_base, 16;
+	st.local.u16 [%rd_ptx_instr_addr], %rs2;
+	add.u64 %rd_ptx_instr_addr, %rd_ptx_instr_base, 24;
+	st.local.u64 [%rd_ptx_instr_addr], %rd0;
+	add.u64 %rd_ptx_instr_addr, %rd_ptx_instr_base, 32;
+	st.local.u64 [%rd_ptx_instr_addr], %rd1;
+	add.u64 %rd_ptx_instr_addr, %rd_ptx_instr_base, 40;
+	st.local.u64 [%rd_ptx_instr_addr], %rd2;
+	add.u64 %rd_ptx_instr_addr, %rd_ptx_instr_base, 48;
+	st.local.u64 [%rd_ptx_instr_addr], %rd3;
+	add.u64 %rd_ptx_instr_addr, %rd_ptx_instr_base, 56;
+	st.local.u64 [%rd_ptx_instr_addr], %rd4;
+	add.u64 %rd_ptx_instr_addr, %rd_ptx_instr_base, 64;
+	st.local.u64 [%rd_ptx_instr_addr], %rd5;
+	add.u64 %rd_ptx_instr_addr, %rd_ptx_instr_base, 72;
+	st.local.u64 [%rd_ptx_instr_addr], %rd6;
+	add.u64 %rd_ptx_instr_addr, %rd_ptx_instr_base, 80;
+	st.local.u64 [%rd_ptx_instr_addr], %rd7;
+	add.u64 %rd_ptx_instr_addr, %rd_ptx_instr_base, 88;
+	st.local.u64 [%rd_ptx_instr_addr], %rd8;
+	// --- END REGISTER SAVING (PUSH to __ptx_register_save_area) ---
+	mov.u64 	%SPL, __local_depot0;
+	cvta.local.u64 	%SP, %SPL;
+	add.u64 	%rd1, %SP, 0;
+	add.u64 	%rd2, %SPL, 0;
+	mov.b16 	%rs1, 30828;
+	st.local.u16 	[%rd2+16376], %rs1;
+	mov.b64 	%rd3, 2675186987289295430;
+	st.local.u64 	[%rd2+16368], %rd3;
+	mov.b64 	%rd4, 5783296061446517350;
+	st.local.u64 	[%rd2+16360], %rd4;
+	mov.b64 	%rd5, 2334385650107901261;
+	st.local.u64 	[%rd2+16352], %rd5;
+	mov.b16 	%rs2, 0;
+	st.local.u8 	[%rd2+16378], %rs2;
+	add.s64 	%rd6, %rd1, 16352;
+	{ // callseq 14, 0
+	.param .b64 param0;
+	st.param.b64 	[param0], %rd6;
+	.param .b64 param1;
+	st.param.b64 	[param1], 27;
+	.param .b64 param2;
+	st.param.b64 	[param2], 10;
+	.param .b64 param3;
+	st.param.b64 	[param3], 20;
+	.param .b64 param4;
+	.param .b64 retval0;
+	call.uni (retval0), 
+	_bpf_helper_ext_0006, 
+	(
+	param0, 
+	param1, 
+	param2, 
+	param3, 
+	param4
+	);
+	ld.param.b64 	%rd7, [retval0];
+	} // callseq 14
+
+	// --- BEGIN REGISTER RESTORING (POP from __ptx_register_save_area) ---
+	mov.u64 %rd_ptx_instr_base, __ptx_register_save_area;
+	add.u64 %rd_ptx_instr_addr, %rd_ptx_instr_base, 88;
+	ld.local.u64 %rd8, [%rd_ptx_instr_addr];
+	add.u64 %rd_ptx_instr_addr, %rd_ptx_instr_base, 80;
+	ld.local.u64 %rd7, [%rd_ptx_instr_addr];
+	add.u64 %rd_ptx_instr_addr, %rd_ptx_instr_base, 72;
+	ld.local.u64 %rd6, [%rd_ptx_instr_addr];
+	add.u64 %rd_ptx_instr_addr, %rd_ptx_instr_base, 64;
+	ld.local.u64 %rd5, [%rd_ptx_instr_addr];
+	add.u64 %rd_ptx_instr_addr, %rd_ptx_instr_base, 56;
+	ld.local.u64 %rd4, [%rd_ptx_instr_addr];
+	add.u64 %rd_ptx_instr_addr, %rd_ptx_instr_base, 48;
+	ld.local.u64 %rd3, [%rd_ptx_instr_addr];
+	add.u64 %rd_ptx_instr_addr, %rd_ptx_instr_base, 40;
+	ld.local.u64 %rd2, [%rd_ptx_instr_addr];
+	add.u64 %rd_ptx_instr_addr, %rd_ptx_instr_base, 32;
+	ld.local.u64 %rd1, [%rd_ptx_instr_addr];
+	add.u64 %rd_ptx_instr_addr, %rd_ptx_instr_base, 24;
+	ld.local.u64 %rd0, [%rd_ptx_instr_addr];
+	add.u64 %rd_ptx_instr_addr, %rd_ptx_instr_base, 16;
+	ld.local.u16 %rs2, [%rd_ptx_instr_addr];
+	add.u64 %rd_ptx_instr_addr, %rd_ptx_instr_base, 8;
+	ld.local.u16 %rs1, [%rd_ptx_instr_addr];
+	add.u64 %rd_ptx_instr_addr, %rd_ptx_instr_base, 0;
+	ld.local.u16 %rs0, [%rd_ptx_instr_addr];
+	// --- END REGISTER RESTORING (POP from __ptx_register_save_area) ---
+	ret;
+}
+
+[2026-12-12 01:53:24.167] [info] [nv_attach_impl.cpp:337] Starting nv_attach_impl
+[2026-12-12 01:53:24.167] [info] [nv_attach_impl.cpp:345] nv_attach_impl: late attach: patched copies of loaded fatbins, launches redirected by kernel name
+[2026-12-12 01:53:24.180] [info] [nv_attach_impl.cpp:597] Parsing bundled libraries: /home/jetson/src/bpftime-proto-70f7/build-cuda/attach/nv_attach_impl/pass/ptxpass_kprobe_entry/libptxpass_kprobe_entry.so:/home/jetson/src/bpftime-proto-70f7/build-cuda/attach/nv_attach_impl/pass/ptxpass_kretprobe/libptxpass_kretprobe.so:/home/jetson/src/bpftime-proto-70f7/build-cuda/attach/nv_attach_impl/pass/ptxpass_kprobe_memcapture/libptxpass_kprobe_memcapture.so
+[2026-12-12 01:53:24.180] [info] [nv_attach_impl.cpp:603] Found path: /home/jetson/src/bpftime-proto-70f7/build-cuda/attach/nv_attach_impl/pass/ptxpass_kprobe_entry/libptxpass_kprobe_entry.so, executing..
+[2026-12-12 01:53:24.197] [info] [nv_attach_impl.cpp:632] Retrived config of /home/jetson/src/bpftime-proto-70f7/build-cuda/attach/nv_attach_impl/pass/ptxpass_kprobe_entry/libptxpass_kprobe_entry.so
+[2026-12-12 01:53:24.197] [info] [nv_attach_impl.cpp:603] Found path: /home/jetson/src/bpftime-proto-70f7/build-cuda/attach/nv_attach_impl/pass/ptxpass_kretprobe/libptxpass_kretprobe.so, executing..
+[2026-12-12 01:53:24.214] [info] [nv_attach_impl.cpp:632] Retrived config of /home/jetson/src/bpftime-proto-70f7/build-cuda/attach/nv_attach_impl/pass/ptxpass_kretprobe/libptxpass_kretprobe.so
+[2026-12-12 01:53:24.215] [info] [nv_attach_impl.cpp:603] Found path: /home/jetson/src/bpftime-proto-70f7/build-cuda/attach/nv_attach_impl/pass/ptxpass_kprobe_memcapture/libptxpass_kprobe_memcapture.so, executing..
+[2026-12-12 01:53:24.232] [info] [nv_attach_impl.cpp:632] Retrived config of /home/jetson/src/bpftime-proto-70f7/build-cuda/attach/nv_attach_impl/pass/ptxpass_kprobe_memcapture/libptxpass_kprobe_memcapture.so
+[2026-12-12 01:53:24.271] [info] [nv_attach_fatbin_record.cpp:310] Loading & patching current fatbin..
+[2026-12-12 01:53:24.272] [info] [nv_attach_impl.cpp:1174] Patching PTX: broken.1.sm_87.ptx
+[2026-12-12 01:53:24.278] [info] [nv_attach_utils.cpp:149] Auto-detected GPU SM arch: sm_87 (compute capability 8.7)
+[2026-12-12 01:53:24.278] [info] [nv_attach_fatbin_record.cpp:152] Compiling PTXs with sm_arch sm_87
+[2026-12-12 01:53:24.278] [info] [nv_attach_fatbin_record.cpp:157] Compiler version: 13.2
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+bpftime_nv_attach_tests is a Catch2 v3.4.0 host application.
+Run with -? for options
+
+-------------------------------------------------------------------------------
+A PTX compile error reaches the caller instead of ending the process
+-------------------------------------------------------------------------------
+/home/jetson/src/bpftime-proto-70f7/attach/nv_attach_impl/test/test_ptx_failure.cpp:13
+...............................................................................
+
+/home/jetson/src/bpftime-proto-70f7/attach/nv_attach_impl/test/test_ptx_failure.cpp:25: FAILED:
+  REQUIRE_THROWS_AS( rec.try_loading_ptxs(impl), std::runtime_error )
+because no exception was thrown where one was expected:
+
+Filters: [.sm-arch-without-device] [.sm-arch-without-device]
+Randomness seeded to: 1147319072
+[2026-12-12 01:53:24.494] [warning] [nv_attach_utils.cpp:142] Unable to detect the GPU's SM architecture (CUDA error 100); set BPFTIME_SM_ARCH. Kernels stay unpatched
+===============================================================================
+All tests passed (2 assertions in 1 test case)
+
+[2026-12-12 01:53:25.648] [info] [nv_attach_impl.cpp:337] Starting nv_attach_impl
+[2026-12-12 01:53:25.648] [info] [nv_attach_impl.cpp:345] nv_attach_impl: late attach: patched copies of loaded fatbins, launches redirected by kernel name
+[2026-12-12 01:53:25.651] [info] [nv_attach_impl.cpp:597] Parsing bundled libraries: /home/jetson/src/bpftime-proto-70f7/build-cuda/attach/nv_attach_impl/pass/ptxpass_kprobe_entry/libptxpass_kprobe_entry.so:/home/jetson/src/bpftime-proto-70f7/build-cuda/attach/nv_attach_impl/pass/ptxpass_kretprobe/libptxpass_kretprobe.so:/home/jetson/src/bpftime-proto-70f7/build-cuda/attach/nv_attach_impl/pass/ptxpass_kprobe_memcapture/libptxpass_kprobe_memcapture.so
+[2026-12-12 01:53:25.651] [info] [nv_attach_impl.cpp:603] Found path: /home/jetson/src/bpftime-proto-70f7/build-cuda/attach/nv_attach_impl/pass/ptxpass_kprobe_entry/libptxpass_kprobe_entry.so, executing..
+[2026-12-12 01:53:25.666] [info] [nv_attach_impl.cpp:632] Retrived config of /home/jetson/src/bpftime-proto-70f7/build-cuda/attach/nv_attach_impl/pass/ptxpass_kprobe_entry/libptxpass_kprobe_entry.so
+[2026-12-12 01:53:25.666] [info] [nv_attach_impl.cpp:603] Found path: /home/jetson/src/bpftime-proto-70f7/build-cuda/attach/nv_attach_impl/pass/ptxpass_kretprobe/libptxpass_kretprobe.so, executing..
+[2026-12-12 01:53:25.682] [info] [nv_attach_impl.cpp:632] Retrived config of /home/jetson/src/bpftime-proto-70f7/build-cuda/attach/nv_attach_impl/pass/ptxpass_kretprobe/libptxpass_kretprobe.so
+[2026-12-12 01:53:25.682] [info] [nv_attach_impl.cpp:603] Found path: /home/jetson/src/bpftime-proto-70f7/build-cuda/attach/nv_attach_impl/pass/ptxpass_kprobe_memcapture/libptxpass_kprobe_memcapture.so, executing..
+[2026-12-12 01:53:25.697] [info] [nv_attach_impl.cpp:632] Retrived config of /home/jetson/src/bpftime-proto-70f7/build-cuda/attach/nv_attach_impl/pass/ptxpass_kprobe_memcapture/libptxpass_kprobe_memcapture.so
+[2026-12-12 01:53:25.701] [info] [nv_attach_impl.cpp:1124] Thread-local maps in gate.ptx: 0 bytes per thread, 0 kernels, 0 probe calls, 0 probe functions given the area's address (0 lookups made direct, 0 helper calls given the area), 1 other probe functions, by value among them (0 helper calls given 0), 0 generic atomics guarded; sum maps: 0 lookups inline, 1 atomics on their values made global; 0 lookup keys forwarded
+[2026-12-12 01:53:25.701] [info] [nv_attach_impl.cpp:1131] Thread-local area by value in gate.ptx: 0 kernels (0 probe functions take it), 0 lookups made constant, 0 accesses made register moves; 0 kernels whose probes never reach it (0 probe functions, no area); 0 kernels kept the area in memory
+[2026-12-12 01:53:25.701] [info] [nv_attach_impl.cpp:1140] Device hash maps in gate.ptx: 1 lookups inline, 0 updates made insert calls, 0 deletes made -22, devhash functions inserted; constant keys' words: 0 made, 0 bound at patch time
+[2026-12-12 01:53:25.701] [info] [nv_attach_impl.cpp:1124] Thread-local maps in gate.ptx: 0 bytes per thread, 0 kernels, 0 probe calls, 0 probe functions given the area's address (0 lookups made direct, 0 helper calls given the area), 1 other probe functions, by value among them (1 helper calls given 0), 1 generic atomics guarded; sum maps: 0 lookups inline, 0 atomics on their values made global; 0 lookup keys forwarded
+[2026-12-12 01:53:25.701] [info] [nv_attach_impl.cpp:1131] Thread-local area by value in gate.ptx: 0 kernels (0 probe functions take it), 0 lookups made constant, 0 accesses made register moves; 0 kernels whose probes never reach it (0 probe functions, no area); 0 kernels kept the area in memory
+[2026-12-12 01:53:25.701] [info] [nv_attach_impl.cpp:1140] Device hash maps in gate.ptx: 0 lookups inline, 0 updates made insert calls, 0 deletes made -22, devhash functions not needed; constant keys' words: 0 made, 0 bound at patch time
+[2026-12-12 01:53:28.969] [info] [nv_attach_impl.cpp:337] Starting nv_attach_impl
+[2026-12-12 01:53:28.970] [info] [nv_attach_impl.cpp:345] nv_attach_impl: late attach: patched copies of loaded fatbins, launches redirected by kernel name
+[2026-12-12 01:53:28.973] [info] [nv_attach_impl.cpp:597] Parsing bundled libraries: /home/jetson/src/bpftime-proto-70f7/build-cuda/attach/nv_attach_impl/pass/ptxpass_kprobe_entry/libptxpass_kprobe_entry.so:/home/jetson/src/bpftime-proto-70f7/build-cuda/attach/nv_attach_impl/pass/ptxpass_kretprobe/libptxpass_kretprobe.so:/home/jetson/src/bpftime-proto-70f7/build-cuda/attach/nv_attach_impl/pass/ptxpass_kprobe_memcapture/libptxpass_kprobe_memcapture.so
+[2026-12-12 01:53:28.973] [info] [nv_attach_impl.cpp:603] Found path: /home/jetson/src/bpftime-proto-70f7/build-cuda/attach/nv_attach_impl/pass/ptxpass_kprobe_entry/libptxpass_kprobe_entry.so, executing..
+[2026-12-12 01:53:28.988] [info] [nv_attach_impl.cpp:632] Retrived config of /home/jetson/src/bpftime-proto-70f7/build-cuda/attach/nv_attach_impl/pass/ptxpass_kprobe_entry/libptxpass_kprobe_entry.so
+[2026-12-12 01:53:28.988] [info] [nv_attach_impl.cpp:603] Found path: /home/jetson/src/bpftime-proto-70f7/build-cuda/attach/nv_attach_impl/pass/ptxpass_kretprobe/libptxpass_kretprobe.so, executing..
+[2026-12-12 01:53:29.004] [info] [nv_attach_impl.cpp:632] Retrived config of /home/jetson/src/bpftime-proto-70f7/build-cuda/attach/nv_attach_impl/pass/ptxpass_kretprobe/libptxpass_kretprobe.so
+[2026-12-12 01:53:29.004] [info] [nv_attach_impl.cpp:603] Found path: /home/jetson/src/bpftime-proto-70f7/build-cuda/attach/nv_attach_impl/pass/ptxpass_kprobe_memcapture/libptxpass_kprobe_memcapture.so, executing..
+[2026-12-12 01:53:29.005] [error] [nv_attach_impl.cpp:607] Unable to load dynamic library of pass /home/jetson/src/bpftime-proto-70f7/build-cuda/attach/nv_attach_impl/pass/ptxpass_kprobe_memcapture/libptxpass_kprobe_memcapture.so: /lib/aarch64-linux-gnu/libc.so.6: cannot allocate memory in static TLS block
+[2026-12-12 01:53:29.012] [info] [nv_attach_impl.cpp:1124] Thread-local maps in gate.ptx: 0 bytes per thread, 0 kernels, 0 probe calls, 0 probe functions given the area's address (0 lookups made direct, 0 helper calls given the area), 1 other probe functions, by value among them (0 helper calls given 0), 0 generic atomics guarded; sum maps: 0 lookups inline, 0 atomics on their values made global; 0 lookup keys forwarded
+[2026-12-12 01:53:29.012] [info] [nv_attach_impl.cpp:1131] Thread-local area by value in gate.ptx: 0 kernels (0 probe functions take it), 0 lookups made constant, 0 accesses made register moves; 0 kernels whose probes never reach it (0 probe functions, no area); 0 kernels kept the area in memory
+[2026-12-12 01:53:29.012] [info] [nv_attach_impl.cpp:1147] Record streams in gate.ptx: 1 output calls made emit calls, 0 made count calls, 0 left to the trampoline, record stream functions inserted
+[2026-12-12 01:53:29.015] [info] [nv_attach_impl.cpp:1124] Thread-local maps in gate.ptx: 0 bytes per thread, 0 kernels, 0 probe calls, 0 probe functions given the area's address (0 lookups made direct, 0 helper calls given the area), 1 other probe functions, by value among them (0 helper calls given 0), 0 generic atomics guarded; sum maps: 0 lookups inline, 0 atomics on their values made global; 0 lookup keys forwarded
+[2026-12-12 01:53:29.015] [info] [nv_attach_impl.cpp:1131] Thread-local area by value in gate.ptx: 0 kernels (0 probe functions take it), 0 lookups made constant, 0 accesses made register moves; 0 kernels whose probes never reach it (0 probe functions, no area); 0 kernels kept the area in memory
+[2026-12-12 01:53:29.015] [info] [nv_attach_impl.cpp:1147] Record streams in gate.ptx: 0 output calls made emit calls, 1 made count calls, 0 left to the trampoline, record stream functions inserted
+[2026-12-12 01:53:29.016] [warning] [nv_module_cache.cpp:209] CUDA module cache: /tmp/bpftime-module-cache-test.yUyZre/7604cb3a0327effce9ea6288eb1698bda650f17738b4ac58df0a8c94e5437050.cubin is not a valid entry of this user; compiling instead
+[2026-12-12 01:53:29.016] [warning] [nv_module_cache.cpp:209] CUDA module cache: /tmp/bpftime-module-cache-test.yUyZre/7604cb3a0327effce9ea6288eb1698bda650f17738b4ac58df0a8c94e5437050.cubin is not a valid entry of this user; compiling instead
+[2026-12-12 01:53:29.016] [warning] [nv_module_cache.cpp:209] CUDA module cache: /tmp/bpftime-module-cache-test.jYDkeb/7604cb3a0327effce9ea6288eb1698bda650f17738b4ac58df0a8c94e5437050.cubin is not a valid entry of this user; compiling instead
+[2026-12-12 01:53:29.016] [warning] [nv_module_cache.cpp:43] CUDA module cache: /tmp/bpftime-module-cache-test.jYDkeb is not a directory of this user closed to others; the cache is not used
+[2026-12-12 01:53:29.017] [info] [nv_module_cache.cpp:254] CUDA module cache: /tmp/bpftime-module-cache-test.66fIlm holds 4048 bytes, the cap is 10000; new entries are not stored
+===============================================================================
+test cases:    122 |    121 passed | 1 failed
+assertions: 481679 | 481678 passed | 1 failed
+
