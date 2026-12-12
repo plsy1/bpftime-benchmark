@@ -285,6 +285,10 @@ class nv_attach_impl final : public base_attach_impl {
 	nv_attach_impl_ptx_compiler_handler ptx_compiler;
 	// The compiler library's path (part of the module cache's key).
 	std::string ptx_compiler_library;
+	// Register count of each probed kernel in the application's own
+	// image, recorded at the load-time check (nv_reg_cap.hpp). Written and
+	// read under load_substitution_mutex.
+	std::map<std::string, int> original_registers;
 	/// SHA256 of ELF -> PTX module
 	std::shared_ptr<std::map<std::string, std::shared_ptr<ptx_in_module>>>
 		module_pool;

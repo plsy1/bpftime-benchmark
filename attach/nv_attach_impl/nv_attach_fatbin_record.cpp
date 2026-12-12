@@ -3,6 +3,7 @@
 #include "nvPTXCompiler.h"
 #include "nv_attach_utils.hpp"
 #include "nv_module_cache.hpp"
+#include "nv_reg_cap.hpp"
 #include "spdlog/spdlog.h"
 #include "nv_attach_impl.hpp"
 #include <boost/asio/post.hpp>
@@ -166,6 +167,11 @@ std::map<std::string, std::vector<uint8_t>> fatbin_record::compile_ptxs(
 	const auto cache_cfg = module_cache::config_from_env();
 	const std::string compiler_identity =
 		module_cache::file_identity(impl.ptx_compiler_library);
+	// R1 (nv_reg_cap.hpp): probed kernels keep the original's register
+	// groups; BPFTIME_CUDA_REG_CAP=0 turns it off.
+	const char *cap_env = getenv("BPFTIME_CUDA_REG_CAP");
+	const bool reg_caps_on = !(cap_env && strcmp(cap_env, "0") == 0);
+	const std::map<std::string, int> originals = impl.original_registers;
 	boost::asio::thread_pool pool(std::thread::hardware_concurrency());
 	std::mutex map_lock;
 	// An exception leaving a pool task ends the process (std::terminate):
@@ -179,12 +185,30 @@ std::map<std::string, std::vector<uint8_t>> fatbin_record::compile_ptxs(
 				pool,
 				[&handler, ptx, name, &compiled_ptx, &map_lock, this,
 				 sm_arch, &first_error, &options, &cache_cfg,
-				 &compiler_identity, major, minor]() -> void {
+				 &compiler_identity, major, minor, reg_caps_on,
+				 &originals]() -> void {
 				try {
 					const auto ptx_fixed =
 						rewrite_ptx_target(ptx, sm_arch);
 					auto sha256_string =
 						sha256(ptx_fixed.data(), ptx_fixed.size());
+					// R1: the recorded originals of this module's
+					// kernels, also part of the disk cache key
+					std::map<std::string, int> module_originals;
+					if (reg_caps_on)
+						for (const auto &[k, regs] : originals)
+							if (ptx_fixed.find(".entry " + k) !=
+							    std::string::npos)
+								module_originals[k] = regs;
+					std::vector<std::string> key_options = options;
+					if (reg_caps_on) {
+						key_options.push_back("regcap 1");
+						for (const auto &[k, regs] :
+						     module_originals)
+							key_options.push_back(
+								"original " + k + " " +
+								std::to_string(regs));
+					}
 					dump_patched_ptx(sha256_string, ptx_fixed);
 					std::string ptx_override;
 					const bool overridden = override_patched_ptx(
@@ -203,7 +227,7 @@ std::map<std::string, std::vector<uint8_t>> fatbin_record::compile_ptxs(
 						   (!overridden && cache_cfg.enabled) ?
 							   module_cache::key(
 								   ptx_fixed, sm_arch,
-								   options, major,
+								   key_options, major,
 								   minor,
 								   compiler_identity) :
 							   std::string();
@@ -231,42 +255,123 @@ std::map<std::string, std::vector<uint8_t>> fatbin_record::compile_ptxs(
 					SPDLOG_INFO(
 						"Start compiling {}, not found in cache",
 						name);
-					auto compiler = handler.create();
-					if (!compiler) {
-						throw std::runtime_error(
-							"Unable to create nv_attach_impl_ptx_compiler");
-					}
+					// compile a text: the program and the
+					// compiler's info log; throws on failure
+					const auto compile_text =
+						[&](const std::string &text) {
+						auto compiler = handler.create();
+						if (!compiler)
+							throw std::runtime_error(
+								"Unable to create nv_attach_impl_ptx_compiler");
 						const char *compile_options[] = {
 							options[0].c_str(),
 							options[1].c_str(),
 							options[2].c_str()
 						};
 						if (auto err = handler.compile(
-							    compiler,
-							    overridden ?
-								    ptx_override.c_str() :
-								    ptx_fixed.c_str(),
+							    compiler, text.c_str(),
 							    compile_options,
 							    std::size(compile_options));
 						    err != 0) {
 							SPDLOG_ERROR(
 								"Unable to compile: {}, error = {}",
-							err,
-							handler.get_error_log(
-								compiler));
-						throw std::runtime_error(
-							"Unable to compile");
+								err,
+								handler.get_error_log(
+									compiler));
+							handler.destroy(compiler);
+							throw std::runtime_error(
+								"Unable to compile");
+						}
+						const char *il =
+							handler.get_info_log(compiler);
+						std::string info = il ? il : "";
+						SPDLOG_DEBUG("Info: {}", info);
+						uint8_t *data;
+						size_t size;
+						handler.get_compiled_program(
+							compiler, &data, &size);
+						std::vector<uint8_t> program(
+							data, data + size);
+						handler.destroy(compiler);
+						return std::make_pair(
+							std::move(program),
+							std::move(info));
+					};
+					auto [compiled_program, info_log] = compile_text(
+						overridden ? ptx_override : ptx_fixed);
+					// R1: a probed kernel that needs more
+					// register groups than the original gets
+					// .maxnreg (original + 4, then original);
+					// kept only without extra spills
+					if (!overridden && !module_originals.empty()) {
+						const auto usage0 =
+							reg_cap::parse_info_log(info_log);
+						std::map<std::string, int> cap;
+						for (const auto &[k, o] : module_originals)
+							if (auto u = usage0.find(k);
+							    u != usage0.end() &&
+							    reg_cap::needs_cap(
+								    u->second.registers, o))
+								cap[k] = o + 4;
+						for (int attempt = 0;
+						     attempt < 2 && !cap.empty();
+						     attempt++) {
+							std::string text = ptx_fixed;
+							for (const auto &[k, n] : cap)
+								text = reg_cap::with_maxnreg(
+									text, k, n);
+							std::vector<uint8_t> prog;
+							std::string info;
+							try {
+								std::tie(prog, info) =
+									compile_text(text);
+							} catch (const std::exception &e) {
+								SPDLOG_WARN(
+									"register cap: {}: capped compile failed ({}); keeping the previous program",
+									name, e.what());
+								break;
+							}
+							const auto usage =
+								reg_cap::parse_info_log(info);
+							bool extra_spill = false,
+							     all_fit = true;
+							for (const auto &[k, n] : cap) {
+								auto u = usage.find(k);
+								auto u0 = usage0.find(k);
+								if (u == usage.end()) {
+									extra_spill = true;
+									continue;
+								}
+								if (u->second.spill_stores >
+								    u0->second.spill_stores)
+									extra_spill = true;
+								if (reg_cap::needs_cap(
+									    u->second.registers,
+									    module_originals.at(k)))
+									all_fit = false;
+							}
+							if (extra_spill) {
+								SPDLOG_WARN(
+									"register cap: {}: a capped kernel spills more; keeping the previous program",
+									name);
+								break;
+							}
+							compiled_program = std::move(prog);
+							for (const auto &[k, n] : cap)
+								SPDLOG_INFO(
+									"register cap: {}: original {} registers, uncapped {}, capped {} (.maxnreg {})",
+									k, module_originals.at(k),
+									usage0.at(k).registers,
+									usage.at(k).registers, n);
+							if (all_fit)
+								break;
+							for (auto &[k, n] : cap)
+								if (reg_cap::needs_cap(
+									    usage.at(k).registers,
+									    module_originals.at(k)))
+									n = module_originals.at(k);
+						}
 					}
-					SPDLOG_DEBUG(
-						"Info: {}",
-						handler.get_info_log(compiler));
-					uint8_t *data;
-					size_t size;
-					handler.get_compiled_program(
-						compiler, &data, &size);
-					std::vector<uint8_t> compiled_program(
-						data, data + size);
-					handler.destroy(compiler);
 					std::lock_guard<std::mutex> _guard(
 						map_lock);
 					compiled_ptx[name] = compiled_program;

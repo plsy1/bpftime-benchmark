@@ -639,6 +639,9 @@ Details: `runtime/src/bpf_map/README.md`, "Kernel-User Proxy Maps".
   directory and file owned by the user, not group- or other-writable, no links) whose sha256
   checks; its key holds everything that changes the code (PTX, SM, options, compiler version and
   library); any cache error compiles as before; the PTX override bypasses it.
+- A probed kernel gets no more register groups (8 per thread) than the original kernel when the
+  load-time check recorded its count (`nv_reg_cap.hpp`): capped by `.maxnreg`, kept only without
+  extra spills; the cap's inputs are in the module cache key.
 
 Details: `attach/nv_attach_impl/README.md`, "CUDA Attach: Load-Time Substitution".
 

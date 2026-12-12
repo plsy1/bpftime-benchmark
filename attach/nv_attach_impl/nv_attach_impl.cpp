@@ -2677,18 +2677,28 @@ CUresult nv_attach_impl::load_library_with_probes(
 		if (auto err = load(code); err != CUDA_SUCCESS)
 			return err;
 		bool holds_probed_kernel = false;
+		CUdevice device = 0;
+		const bool have_device =
+			cuDeviceGet(&device, nv_cuda_device_ordinal()) ==
+			CUDA_SUCCESS;
 		for (const auto &[_, entry] : hook_entries) {
 			for (const auto &kernel : entry.kernels) {
 				CUkernel handle = nullptr;
 				if (cuLibraryGetKernel(&handle, *library,
-						       kernel.c_str()) ==
-				    CUDA_SUCCESS) {
-					holds_probed_kernel = true;
-					break;
-				}
+						       kernel.c_str()) !=
+				    CUDA_SUCCESS)
+					continue;
+				holds_probed_kernel = true;
+				// the original's register budget (R1,
+				// nv_reg_cap.hpp)
+				int regs = 0;
+				if (have_device &&
+				    cuKernelGetAttribute(
+					    &regs, CU_FUNC_ATTRIBUTE_NUM_REGS,
+					    handle, device) == CUDA_SUCCESS &&
+				    regs > 0)
+					original_registers[kernel] = regs;
 			}
-			if (holds_probed_kernel)
-				break;
 		}
 		if (!holds_probed_kernel) {
 			image_by_fatbin[fatbin] = nullptr;

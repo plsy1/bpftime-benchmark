@@ -192,6 +192,7 @@ These variables are read at process startup (no rebuild required).
 | `BPFTIME_CUDA_MODULE_CACHE` | _(on)_ | `0` turns off the disk cache of compiled patched modules (see "CUDA module cache" below). |
 | `BPFTIME_CUDA_MODULE_CACHE_DIR` | `$XDG_CACHE_HOME/bpftime/cuda-modules`, else `~/.cache/bpftime/cuda-modules` | Directory of the module cache. It must belong to the user and be closed to group and others, or the cache is not used. |
 | `BPFTIME_CUDA_MODULE_CACHE_MAX_MB` | `1024` | Cap on the cache's entries; a new entry that would pass it is not stored (no eviction). |
+| `BPFTIME_CUDA_REG_CAP` | _(on)_ | `0` turns off the register budget of probed kernels (see "Register budget of probed kernels" below). |
 
 #### Internal Variables (for reference only)
 
@@ -379,6 +380,27 @@ goes into both. On by default, like the CUDA driver's `~/.nv/ComputeCache`
 - Nothing in the cache throws; any failure compiles as before. The PTX
   override (`BPFTIME_CUDA_PTX_OVERRIDE_DIR`) bypasses it; the PTX dump is
   written before the lookup. Results: `gpu/l3-cache-20261212`.
+
+Register budget of probed kernels (12-12, step R1; `nv_reg_cap.hpp`): a
+probe can make ptxas give a kernel more registers than the application's own
+compile did. Registers are allocated in groups of 8 per thread here, so one
+group more can cost a block per SM: under the latency histogram, llama.cpp's
+Q4_K `mul_mat_vec_q` went from the original's 56 to 64 registers (9 -> 8
+blocks of 128), about 3 points of overhead on tg128 (results
+`gpu/real-tools-20261212`, A3). At the load-time check
+(`load_library_with_probes`) the agent records each probed kernel's original
+register count (`cuKernelGetAttribute(CU_FUNC_ATTRIBUTE_NUM_REGS)`).
+`compile_ptxs` reads each entry's registers and spill stores from the
+compiler's verbose log; a probed kernel that needs more groups than the
+original gets `.maxnreg` and the module is compiled again: first original + 4,
+then, for kernels still above the original's groups, the original count
+(ptxas may then go lower). A capped program is kept only if no capped kernel
+spills more than before; otherwise the previous program stays. At most two
+extra compiles, only for modules with such a kernel. The cache key holds the
+policy and the module's original counts. Paths without the load-time check
+(late attach, registration) record nothing and are not capped; the PTX
+override is compiled as given. `BPFTIME_CUDA_REG_CAP=0` turns it off. Every
+cap is logged ("register cap: ..."). Results: `gpu/r1-regcap-20261212`.
 
 ### CUDA Attach: Host Calls And GPU Ringbuf
 
