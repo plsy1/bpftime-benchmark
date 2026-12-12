@@ -406,7 +406,7 @@ extra compiles, only for modules with such a kernel. The cache key holds the
 policy and the module's original counts. Paths without the load-time check
 (late attach, registration) record nothing and are not capped; the PTX
 override is compiled as given. `BPFTIME_CUDA_REG_CAP=0` turns it off. Every
-cap is logged ("register cap: ..."). Results: `gpu/r1-regcap-20261212`.
+cap is logged ("register cap: ...", with blocks per SM). Results: `gpu/r1b-regcap-20261213`.
 
 ### CUDA Attach: Host Calls And GPU Ringbuf
 
