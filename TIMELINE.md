@@ -900,6 +900,12 @@ and fp16 convolution.
   on generation, against 19.2-20.1% as built and 18.3-18.4% at the plan's start: the occupancy
   step is the cause, and S3 itself saves about 1.7 points. Not built: a rule that keeps a
   patched kernel at no more registers than the original when more would cost a block per SM.
+- GPU map model, 12-12: step R1's first form built and not kept (bpftime e13d3a775, results
+  `gpu/r1-regcap-20261212`): it recompiled a probed kernel with a register limit whenever it
+  needed more register groups than the application's own kernel, leaving out the approved
+  condition that this costs a block per SM. The latency histogram got 2-3 points cheaper on
+  generation (19.3-19.8% -> 16.6-17.2%), but latmix on the prompt 1.2-2.1 points dearer, where
+  the capped kernels had never lost a block per SM.
 - Open: Gum's per-function usage counter under many threads; the agent's own load time (about
   9 ms); the CUDA late path (`bpftime attach` to a running GPU process; 5–9 µs per launch slower
   than official's); fixes not yet offered upstream.
