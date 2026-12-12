@@ -1,0 +1,31 @@
+passes ['t1', 't2']; items 38; invalid 0
+
+== pp: tokens/s (median of 5) per pass, overhead against base
+  base 2504.91 / 2501.99   base-aa 2503.44 / 2509.44   resolution %: 0.059 / 0.298
+  lat      l3  t/s 2460.74 / 2489.41      overhead 1.76% / 0.50%
+  lat      r1  t/s 2462.43 / 2487.85      overhead 1.70% / 0.57%
+  lat      r1 - l3: -0.07 / +0.06 points  -> within
+  latmix   l3  t/s 1530.54 / 1526.39      overhead 38.90% / 38.99%
+  latmix   r1  t/s 1500.38 / 1473.67      overhead 40.10% / 41.10%
+  latmix   r1 - l3: +1.20 / +2.11 points  -> dearer in both passes
+  latold   l3  t/s 31.75 / 31.57          overhead 98.73% / 98.74%
+  latold   r1  t/s 31.93 / 31.42          overhead 98.73% / 98.74%
+  latold   r1 - l3: -0.01 / +0.01 points  -> within
+  histold  l3  t/s 1824.10 / 1823.85      overhead 27.18% / 27.10%
+  histold  r1  t/s 1832.98 / 1831.94      overhead 26.82% / 26.78%
+  histold  r1 - l3: -0.35 / -0.32 points  -> mixed
+
+== tg: tokens/s (median of 5) per pass, overhead against base
+  base 68.04 / 68.01   base-aa 67.62 / 67.74   resolution %: 0.628 / 0.399
+  lat      p0  t/s 55.58 / 55.59          overhead 18.32% / 18.27%
+  lat      l3  t/s 54.93 / 54.53          overhead 19.27% / 19.83%
+  lat      r1  t/s 56.34 / 56.76          overhead 17.21% / 16.55%
+  lat      l3 - p0: +0.95 / +1.56 points  -> mixed
+  lat      r1 - l3: -2.06 / -3.28 points  -> cheaper in both passes
+  lat      r1 - p0: -1.11 / -1.72 points  -> mixed
+  latmix   l3  t/s 21.95 / 21.94          overhead 67.74% / 67.74%
+  latmix   r1  t/s 21.93 / 21.92          overhead 67.78% / 67.77%
+  latmix   r1 - l3: +0.03 / +0.03 points  -> within
+  histold  l3  t/s 32.97 / 32.95          overhead 51.55% / 51.56%
+  histold  r1  t/s 32.96 / 32.99          overhead 51.56% / 51.49%
+  histold  r1 - l3: +0.02 / -0.07 points  -> within
