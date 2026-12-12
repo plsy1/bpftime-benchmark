@@ -912,6 +912,12 @@ and fp16 convolution.
   the device. In the whole test matrix that is one kernel, the latency histogram's matrix-vector
   kernel: generation 19.3% -> 16.6% (plan start 18.2-18.3%); every other compiled module is
   byte for byte as before.
+- GPU map model, 12-13: gpu_ext's llama.cpp tools ported to our maps (results
+  `gpu/gpuext-port-20261213`): threadhist and kernelretsnoop, from gpu_ext's final runs, with
+  only the map type changed. threadhist on the prompt: 24.9% -> 0.8%; kernelretsnoop on the
+  prompt 18.6% -> 5.7% (most records dropped and counted) or 7.4-7.7% with every record
+  delivered; on generation 2.1% -> 0.9%. A stream sized for the whole prompt costs 6.8% on
+  generation, more than gpu_ext's rings; why was not looked into.
 - Open: Gum's per-function usage counter under many threads; the agent's own load time (about
   9 ms); the CUDA late path (`bpftime attach` to a running GPU process; 5–9 µs per launch slower
   than official's); fixes not yet offered upstream.
