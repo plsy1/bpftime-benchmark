@@ -1,6 +1,7 @@
 #include "nv_reg_cap.hpp"
 
 #include <cctype>
+#include <cstring>
 #include <cstdlib>
 #include <sstream>
 
@@ -63,10 +64,87 @@ std::map<std::string, entry_usage> parse_info_log(const std::string &log)
 					      line.find(" registers", p) !=
 						      std::string::npos) {
 			out[current].registers = atoi(line.c_str() + p + USED.size());
+			if (int v = number_before(line, "bytes smem"); v >= 0)
+				out[current].shared = v;
 			open = false;
 		}
 	}
 	return out;
+}
+
+int blocks_per_sm(const sm_limits &lim, int registers, int threads, int shared)
+{
+	if (threads <= 0)
+		return 0;
+	const int warps = (threads + 31) / 32;
+	int blocks = lim.blocks;
+	if (int w = lim.threads / 32 / warps; w < blocks)
+		blocks = w;
+	if (registers > 0) {
+		const long per_block = (long)register_groups(registers) * 8 * 32 * warps;
+		if (long r = lim.registers / per_block; r < blocks)
+			blocks = (int)r;
+	}
+	if (long per_block = (long)shared + lim.shared_reserved; per_block > 0)
+		if (long r = lim.shared / per_block; r < blocks)
+			blocks = (int)r;
+	return blocks < 0 ? 0 : blocks;
+}
+
+namespace
+{
+// [close, brace): the text between an entry's parameter list and its body.
+bool entry_header(const std::string &ptx, const std::string &kernel,
+		  size_t &close, size_t &brace)
+{
+	const std::string head = ".entry " + kernel;
+	size_t pos = 0;
+	while ((pos = ptx.find(head, pos)) != std::string::npos) {
+		size_t after = pos + head.size();
+		if (after < ptx.size() && is_name_char(ptx[after])) {
+			pos = after;
+			continue;
+		}
+		size_t open = ptx.find('(', after);
+		brace = ptx.find('{', after);
+		if (open == std::string::npos || brace == std::string::npos ||
+		    open > brace)
+			return false;
+		close = ptx.find(')', open);
+		return close != std::string::npos && close < brace;
+	}
+	return false;
+}
+} // namespace
+
+int declared_threads(const std::string &ptx, const std::string &kernel)
+{
+	size_t close, brace;
+	if (!entry_header(ptx, kernel, close, brace))
+		return 0;
+	const std::string header = ptx.substr(close + 1, brace - close - 1);
+	for (const char *d : { ".reqntid", ".maxntid" }) {
+		auto p = header.find(d);
+		if (p == std::string::npos)
+			continue;
+		p += strlen(d);
+		long product = 1;
+		int dims = 0;
+		while (dims < 3) {
+			while (p < header.size() &&
+			       (isspace((unsigned char)header[p]) || header[p] == ','))
+				p++;
+			if (p >= header.size() || !isdigit((unsigned char)header[p]))
+				break;
+			product *= atol(header.c_str() + p);
+			dims++;
+			while (p < header.size() && isdigit((unsigned char)header[p]))
+				p++;
+		}
+		if (dims > 0 && product > 0 && product <= 1 << 20)
+			return (int)product;
+	}
+	return 0;
 }
 
 std::string with_maxnreg(const std::string &ptx, const std::string &kernel,

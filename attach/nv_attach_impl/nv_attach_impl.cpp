@@ -2681,6 +2681,26 @@ CUresult nv_attach_impl::load_library_with_probes(
 		const bool have_device =
 			cuDeviceGet(&device, nv_cuda_device_ordinal()) ==
 			CUDA_SUCCESS;
+		if (have_device) {
+			const auto attr = [&](CUdevice_attribute a, int &v) {
+				int x = 0;
+				if (cuDeviceGetAttribute(&x, a, device) ==
+					    CUDA_SUCCESS &&
+				    x > 0)
+					v = x;
+			};
+			auto &lim = device_sm_limits;
+			attr(CU_DEVICE_ATTRIBUTE_MAX_REGISTERS_PER_MULTIPROCESSOR,
+			     lim.registers);
+			attr(CU_DEVICE_ATTRIBUTE_MAX_THREADS_PER_MULTIPROCESSOR,
+			     lim.threads);
+			attr(CU_DEVICE_ATTRIBUTE_MAX_BLOCKS_PER_MULTIPROCESSOR,
+			     lim.blocks);
+			attr(CU_DEVICE_ATTRIBUTE_MAX_SHARED_MEMORY_PER_MULTIPROCESSOR,
+			     lim.shared);
+			attr(CU_DEVICE_ATTRIBUTE_RESERVED_SHARED_MEMORY_PER_BLOCK,
+			     lim.shared_reserved);
+		}
 		for (const auto &[_, entry] : hook_entries) {
 			for (const auto &kernel : entry.kernels) {
 				CUkernel handle = nullptr;

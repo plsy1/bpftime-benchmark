@@ -2,6 +2,7 @@
 #define _BPFTIME_NV_ATTACH_IMPL_HPP
 #include "ebpf_inst.h"
 #include "nv_attach_utils.hpp"
+#include "nv_reg_cap.hpp"
 #include "ptx_compiler/ptx_compiler.hpp"
 #include "ptxpass/core.hpp"
 #include <base_attach_impl.hpp>
@@ -289,6 +290,9 @@ class nv_attach_impl final : public base_attach_impl {
 	// image, recorded at the load-time check (nv_reg_cap.hpp). Written and
 	// read under load_substitution_mutex.
 	std::map<std::string, int> original_registers;
+	// The device's per-SM limits for the R1b occupancy test, read at the
+	// same check.
+	reg_cap::sm_limits device_sm_limits;
 	/// SHA256 of ELF -> PTX module
 	std::shared_ptr<std::map<std::string, std::shared_ptr<ptx_in_module>>>
 		module_pool;

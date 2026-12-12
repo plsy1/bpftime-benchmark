@@ -72,3 +72,60 @@ TEST_CASE("Register cap puts .maxnreg on the one kernel", "[reg-cap]")
 	REQUIRE_FALSE(found);
 	REQUIRE(none == ptx);
 }
+
+// R1b: the occupancy formula against the driver's occupancy calculator, as
+// recorded in earlier rounds on Orin (results gpu/real-tools-20261212,
+// gpu/fivf-1532-20261211, gpu/opt-checks4-20261209 K11).
+TEST_CASE("Register cap counts blocks per SM as the driver does", "[reg-cap]")
+{
+	const reg_cap::sm_limits orin; // Orin's per-SM limits
+	// llama.cpp mul_mat_vec_q<Q4_K>, 128 threads, 768 B shared
+	REQUIRE(reg_cap::blocks_per_sm(orin, 56, 128, 768) == 9);
+	REQUIRE(reg_cap::blocks_per_sm(orin, 64, 128, 768) == 8);
+	REQUIRE(reg_cap::blocks_per_sm(orin, 48, 128, 768) == 10);
+	// FAISS ivfInterleavedScan, 64 threads, 768 B shared
+	REQUIRE(reg_cap::blocks_per_sm(orin, 57, 64, 768) == 16);
+	REQUIRE(reg_cap::blocks_per_sm(orin, 64, 64, 768) == 16);
+	// FAISS l2SelectMinK, 128 threads, 1 KiB shared
+	REQUIRE(reg_cap::blocks_per_sm(orin, 48, 128, 1024) == 10);
+	REQUIRE(reg_cap::blocks_per_sm(orin, 49, 128, 1024) == 9);
+	REQUIRE(reg_cap::blocks_per_sm(orin, 56, 0, 0) == 0);
+}
+
+TEST_CASE("Register cap caps only where blocks per SM are lost", "[reg-cap]")
+{
+	const reg_cap::sm_limits orin;
+	// mul_mat_vec_q: 64 against 56 at 128 threads loses a block: capped
+	REQUIRE(reg_cap::cap_helps(orin, 64, 56, 128, 768));
+	// IVF: 64 against 57 at 64 threads loses none: not capped
+	REQUIRE_FALSE(reg_cap::cap_helps(orin, 64, 57, 64, 768));
+	// no declared block size: not capped
+	REQUIRE_FALSE(reg_cap::cap_helps(orin, 34, 17, 0, 0));
+	// at 40 registers or fewer registers never bind (48 x 32 x 40 =
+	// 61,440 <= 65,536): rms_norm 33/38 against 32, rope_norm 34 against
+	// 17 (more than 40, yet at no block size below the warp limit), at
+	// every block size
+	for (int t = 32; t <= 1024; t += 32) {
+		REQUIRE_FALSE(reg_cap::cap_helps(orin, 33, 32, t, 0));
+		REQUIRE_FALSE(reg_cap::cap_helps(orin, 38, 32, t, 0));
+		REQUIRE_FALSE(reg_cap::cap_helps(orin, 40, 17, t, 0));
+	}
+}
+
+TEST_CASE("Register cap reads the declared block size", "[reg-cap]")
+{
+	const std::string ptx =
+		".visible .entry _Z1ai(\n.param .u32 p\n)\n.maxntid 128, 1, 1\n"
+		".minnctapersm 1\n{\nret;\n}\n"
+		".visible .entry _Z1bi(\n.param .u32 p\n)\n.reqntid 32, 4\n{\nret;\n}\n"
+		".visible .entry _Z1ci(\n.param .u32 p\n)\n{\nret;\n}\n";
+	REQUIRE(reg_cap::declared_threads(ptx, "_Z1ai") == 128);
+	REQUIRE(reg_cap::declared_threads(ptx, "_Z1bi") == 128);
+	REQUIRE(reg_cap::declared_threads(ptx, "_Z1ci") == 0);
+	REQUIRE(reg_cap::declared_threads(ptx, "_Z9missingv") == 0);
+	// the info log's shared memory
+	auto u = reg_cap::parse_info_log(
+		"ptxas info    : Compiling entry function '_Z1ai' for 'sm_87'\n"
+		"ptxas info    : Used 64 registers, used 1 barriers, 768 bytes smem, 650 bytes cmem[0]\n");
+	REQUIRE(u.at("_Z1ai").shared == 768);
+}

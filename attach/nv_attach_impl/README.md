@@ -390,12 +390,18 @@ blocks of 128), about 3 points of overhead on tg128 (results
 `gpu/real-tools-20261212`, A3). At the load-time check
 (`load_library_with_probes`) the agent records each probed kernel's original
 register count (`cuKernelGetAttribute(CU_FUNC_ATTRIBUTE_NUM_REGS)`).
-`compile_ptxs` reads each entry's registers and spill stores from the
-compiler's verbose log; a probed kernel that needs more groups than the
-original gets `.maxnreg` and the module is compiled again: first original + 4,
-then, for kernels still above the original's groups, the original count
-(ptxas may then go lower). A capped program is kept only if no capped kernel
-spills more than before; otherwise the previous program stays. At most two
+`compile_ptxs` reads each entry's registers, spill stores and shared memory
+from the compiler's verbose log. A probed kernel is capped only if, at the
+block size it declares (`.maxntid`/`.reqntid`), its patched registers give
+fewer blocks per SM than the original's (the least of registers in groups of
+8 per thread, warps, blocks and shared memory, with the per-SM limits read
+from the device at the same check); a kernel that declares no block size is
+not capped. The first form capped on more register groups alone and made
+`latmix` on pp512 1-2 points dearer where no block was lost
+(`gpu/r1-regcap-20261212`, not kept). The module is compiled again with
+`.maxnreg`: first original + 4, then, for kernels that still lose blocks, the
+original count (ptxas may then go lower). A capped program is kept only if no
+capped kernel spills more than before; otherwise the previous program stays. At most two
 extra compiles, only for modules with such a kernel. The cache key holds the
 policy and the module's original counts. Paths without the load-time check
 (late attach, registration) record nothing and are not capped; the PTX

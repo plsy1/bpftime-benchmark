@@ -172,6 +172,7 @@ std::map<std::string, std::vector<uint8_t>> fatbin_record::compile_ptxs(
 	const char *cap_env = getenv("BPFTIME_CUDA_REG_CAP");
 	const bool reg_caps_on = !(cap_env && strcmp(cap_env, "0") == 0);
 	const std::map<std::string, int> originals = impl.original_registers;
+	const reg_cap::sm_limits sm_lim = impl.device_sm_limits;
 	boost::asio::thread_pool pool(std::thread::hardware_concurrency());
 	std::mutex map_lock;
 	// An exception leaving a pool task ends the process (std::terminate):
@@ -186,7 +187,7 @@ std::map<std::string, std::vector<uint8_t>> fatbin_record::compile_ptxs(
 				[&handler, ptx, name, &compiled_ptx, &map_lock, this,
 				 sm_arch, &first_error, &options, &cache_cfg,
 				 &compiler_identity, major, minor, reg_caps_on,
-				 &originals]() -> void {
+				 &originals, &sm_lim]() -> void {
 				try {
 					const auto ptx_fixed =
 						rewrite_ptx_target(ptx, sm_arch);
@@ -202,7 +203,13 @@ std::map<std::string, std::vector<uint8_t>> fatbin_record::compile_ptxs(
 								module_originals[k] = regs;
 					std::vector<std::string> key_options = options;
 					if (reg_caps_on) {
-						key_options.push_back("regcap 1");
+						key_options.push_back(
+							"regcap 2 limits " +
+							std::to_string(sm_lim.registers) + " " +
+							std::to_string(sm_lim.threads) + " " +
+							std::to_string(sm_lim.blocks) + " " +
+							std::to_string(sm_lim.shared) + " " +
+							std::to_string(sm_lim.shared_reserved));
 						for (const auto &[k, regs] :
 						     module_originals)
 							key_options.push_back(
@@ -306,13 +313,36 @@ std::map<std::string, std::vector<uint8_t>> fatbin_record::compile_ptxs(
 					if (!overridden && !module_originals.empty()) {
 						const auto usage0 =
 							reg_cap::parse_info_log(info_log);
+						// R1b: only where the extra registers
+						// cost blocks per SM at the declared
+						// block size
 						std::map<std::string, int> cap;
+						std::map<std::string, int> threads;
 						for (const auto &[k, o] : module_originals)
 							if (auto u = usage0.find(k);
-							    u != usage0.end() &&
-							    reg_cap::needs_cap(
-								    u->second.registers, o))
-								cap[k] = o + 4;
+							    u != usage0.end()) {
+								threads[k] = reg_cap::declared_threads(
+									ptx_fixed, k);
+								if (reg_cap::cap_helps(
+									    sm_lim,
+									    u->second.registers,
+									    o, threads[k],
+									    u->second.shared))
+									cap[k] = o + 4;
+							}
+						// a capped kernel fits when it gets
+						// the original's blocks per SM back
+						const auto fits = [&](const std::string &k,
+								      int regs) {
+							const int sh = usage0.at(k).shared;
+							return reg_cap::blocks_per_sm(
+								       sm_lim, regs,
+								       threads.at(k), sh) >=
+							       reg_cap::blocks_per_sm(
+								       sm_lim,
+								       module_originals.at(k),
+								       threads.at(k), sh);
+						};
 						for (int attempt = 0;
 						     attempt < 2 && !cap.empty();
 						     attempt++) {
@@ -345,9 +375,7 @@ std::map<std::string, std::vector<uint8_t>> fatbin_record::compile_ptxs(
 								if (u->second.spill_stores >
 								    u0->second.spill_stores)
 									extra_spill = true;
-								if (reg_cap::needs_cap(
-									    u->second.registers,
-									    module_originals.at(k)))
+								if (!fits(k, u->second.registers))
 									all_fit = false;
 							}
 							if (extra_spill) {
@@ -359,16 +387,30 @@ std::map<std::string, std::vector<uint8_t>> fatbin_record::compile_ptxs(
 							compiled_program = std::move(prog);
 							for (const auto &[k, n] : cap)
 								SPDLOG_INFO(
-									"register cap: {}: original {} registers, uncapped {}, capped {} (.maxnreg {})",
+									"register cap: {}: original {} registers, uncapped {}, capped {} (.maxnreg {}); blocks per SM at {} threads: original {}, uncapped {}, capped {}",
 									k, module_originals.at(k),
 									usage0.at(k).registers,
-									usage.at(k).registers, n);
+									usage.at(k).registers, n,
+									threads.at(k),
+									reg_cap::blocks_per_sm(
+										sm_lim,
+										module_originals.at(k),
+										threads.at(k),
+										usage0.at(k).shared),
+									reg_cap::blocks_per_sm(
+										sm_lim,
+										usage0.at(k).registers,
+										threads.at(k),
+										usage0.at(k).shared),
+									reg_cap::blocks_per_sm(
+										sm_lim,
+										usage.at(k).registers,
+										threads.at(k),
+										usage0.at(k).shared));
 							if (all_fit)
 								break;
 							for (auto &[k, n] : cap)
-								if (reg_cap::needs_cap(
-									    usage.at(k).registers,
-									    module_originals.at(k)))
+								if (!fits(k, usage.at(k).registers))
 									n = module_originals.at(k);
 						}
 					}
