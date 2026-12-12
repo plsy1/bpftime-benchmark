@@ -906,6 +906,12 @@ and fp16 convolution.
   condition that this costs a block per SM. The latency histogram got 2-3 points cheaper on
   generation (19.3-19.8% -> 16.6-17.2%), but latmix on the prompt 1.2-2.1 points dearer, where
   the capped kernels had never lost a block per SM.
+- GPU map model, 12-13: step R1b built and kept (bpftime c508f10d0, results
+  `gpu/r1b-regcap-20261213`): a probed kernel is recompiled with a register limit only where its
+  extra registers cost blocks per SM at the block size it declares, with the limits read from
+  the device. In the whole test matrix that is one kernel, the latency histogram's matrix-vector
+  kernel: generation 19.3% -> 16.6% (plan start 18.2-18.3%); every other compiled module is
+  byte for byte as before.
 - Open: Gum's per-function usage counter under many threads; the agent's own load time (about
   9 ms); the CUDA late path (`bpftime attach` to a running GPU process; 5–9 µs per launch slower
   than official's); fixes not yet offered upstream.
