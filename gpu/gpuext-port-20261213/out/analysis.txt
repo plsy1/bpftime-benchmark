@@ -1,0 +1,23 @@
+passes ['x1', 'x2']; items 32; invalid 0
+
+== pp: base 2509.87 / 2503.55, resolution %: 0.341 / 0.109
+  empty     t/s 2510.54 / 2503.60  overhead -0.03% / -0.00%  
+  th-orig   t/s 1886.47 / 1878.14  overhead 24.84% / 24.98%  sum 69206016 (want 69206016) | sum 69206016 (want 69206016)
+  th-port   t/s 2491.20 / 2482.46  overhead 0.74% / 0.84%    sum 69206016 (want 69206016) | sum 69206016 (want 69206016)
+  krs-orig  t/s 2043.71 / 2035.89  overhead 18.57% / 18.68%  delivered 2162688 (warps from step0 2162688) | delivered 2162688 (warps from step0 2162688)
+  krs-port  t/s 2363.77 / 2364.40  overhead 5.82% / 5.56%    attempts 2162688 delivered 802816 drop_full 1359872 (warps from step0 2162688) | attempts 2162688 delivered 1064960 drop_full 1097728 (warps from step0 2162688)
+  krs-port-full t/s 2316.48 / 2318.96  overhead 7.71% / 7.37%    attempts 2162688 delivered 2162688 drop_full 0 (warps from step0 2162688) | attempts 2162688 delivered 2162688 drop_full 0 (warps from step0 2162688)
+  th-port - th-orig: -24.09 / -24.14 points -> cheaper in both passes
+  krs-port - krs-orig: -12.75 / -13.12 points -> cheaper in both passes
+  krs-port-full - krs-orig: -10.87 / -11.31 points -> cheaper in both passes
+
+== tg: base 67.99 / 67.96, resolution %: 0.102 / 0.046
+  empty     t/s 68.04 / 67.73      overhead -0.07% / 0.34%   
+  th-orig   t/s 67.54 / 67.49      overhead 0.65% / 0.70%    sum 14440448 (want 14417920-14462976) | sum 14440448 (want 14417920-14462976)
+  th-port   t/s 67.80 / 67.60      overhead 0.27% / 0.54%    sum 14440448 (want 14417920-14462976) | sum 14440448 (want 14417920-14462976)
+  krs-orig  t/s 66.42 / 66.65      overhead 2.31% / 1.93%    delivered 451264 (warps from step0 450560) | delivered 451264 (warps from step0 450560)
+  krs-port  t/s 67.39 / 67.36      overhead 0.88% / 0.89%    attempts 451264 delivered 451264 drop_full 0 (warps from step0 450560) | attempts 451264 delivered 451264 drop_full 0 (warps from step0 450560)
+  krs-port-full t/s 63.29 / 63.38      overhead 6.91% / 6.74%    attempts 451264 delivered 451264 drop_full 0 (warps from step0 450560) | attempts 451264 delivered 451264 drop_full 0 (warps from step0 450560)
+  th-port - th-orig: -0.39 / -0.16 points -> cheaper in both passes
+  krs-port - krs-orig: -1.43 / -1.04 points -> cheaper in both passes
+  krs-port-full - krs-orig: +4.60 / +4.81 points -> dearer in both passes
