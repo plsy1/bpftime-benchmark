@@ -59,6 +59,8 @@ for item in $ORDER; do
     th-orig|th-port) OBJ=$M/bpf/threadhist-${var#th-}.bpf.o ;;
     krs-orig|krs-port) OBJ=$M/bpf/kernelretsnoop-${var#krs-}.bpf.o; EXD=$W/proto/srec; LDR=./pt_loader_srec
       SEXTRA="$SEXTRA PT_DRAIN_US=10000 PT_REC_SZ=32" ;;
+    krs-port-e*) OBJ=$M/bpf/kernelretsnoop-port.bpf.o; EXD=$W/proto/srec; LDR=./pt_loader_srec  # rsx N2: E from the name
+      SEXTRA="$SEXTRA PT_DRAIN_US=10000 PT_REC_SZ=32 BPFTIME_GPU_REC_MIN_ENTRIES=${var#krs-port-e} BPFTIME_GPU_REC_MAX_MB=1024" ;;
     krs-port-full) OBJ=$M/bpf/kernelretsnoop-port.bpf.o; EXD=$W/proto/srec; LDR=./pt_loader_srec  # addendum 2
       SEXTRA="$SEXTRA PT_DRAIN_US=10000 PT_REC_SZ=32 BPFTIME_GPU_REC_MIN_ENTRIES=2162688 BPFTIME_GPU_REC_MAX_MB=1024" ;;
     *) echo "unknown item $item"; continue ;;
