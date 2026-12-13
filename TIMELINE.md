@@ -918,6 +918,11 @@ and fp16 convolution.
   prompt 18.6% -> 5.7% (most records dropped and counted) or 7.4-7.7% with every record
   delivered; on generation 2.1% -> 0.9%. A stream sized for the whole prompt costs 6.8% on
   generation, more than gpu_ext's rings; why was not looked into.
+- GPU map model, 12-13: why a large record stream costs more on generation (results
+  `gpu/rsx-20261213`): every delivery launches a scan kernel whose grid grows with the stream's
+  capacity, though it only works on the records written. At the size for a whole prompt it ran
+  402 us per delivery instead of 13 us; the overhead on generation rises with the capacity
+  (0.6% -> 1.2-1.8% -> 3.6-3.8% -> 6.9-7.0%). Not fixed yet: capping the scan's grid would remove it.
 - Open: Gum's per-function usage counter under many threads; the agent's own load time (about
   9 ms); the CUDA late path (`bpftime attach` to a running GPU process; 5–9 µs per launch slower
   than official's); fixes not yet offered upstream.
