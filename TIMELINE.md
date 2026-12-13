@@ -923,6 +923,10 @@ and fp16 convolution.
   capacity, though it only works on the records written. At the size for a whole prompt it ran
   402 us per delivery instead of 13 us; the overhead on generation rises with the capacity
   (0.6% -> 1.2-1.8% -> 3.6-3.8% -> 6.9-7.0%). Not fixed yet: capping the scan's grid would remove it.
+- GPU map model, 12-14: step R2 built and kept (bpftime 4cdabd4c6, results
+  `gpu/r2-scangrid-20261213`): the record stream's scan kernel now launches at most the default
+  size's 128 blocks. A stream sized to keep every record now costs 0.4% on generation (was 6.5%)
+  and 5.7-6.5% on the prompt (was 8.7-8.9%; gpu_ext's rings 18.6%), every record delivered.
 - Open: Gum's per-function usage counter under many threads; the agent's own load time (about
   9 ms); the CUDA late path (`bpftime attach` to a running GPU process; 5–9 µs per launch slower
   than official's); fixes not yet offered upstream.
