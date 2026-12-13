@@ -49,6 +49,18 @@ namespace bpftime::recstream_agent
 // The room rule (STAGE1 section 5): a seal is granted only if the queue
 // keeps room for a whole buffer beside the entries in it (used) and the
 // records the device still holds (reserve).
+// Blocks of 256 threads for a scan of a buffer of e records (R2): the scan
+// strides over the records written by its grid's size, so the grid is capped
+// at the default size's (128 blocks); a larger grid only launched blocks
+// that exit at once (E = 2,162,688: 402 us per delivery against 13 us).
+inline uint32_t scan_blocks(uint64_t e)
+{
+	constexpr uint64_t cap =
+		(bpftime_recstream::DEFAULT_MIN_ENTRIES + 255) / 256;
+	const uint64_t want = (e + 255) / 256;
+	return (uint32_t)(want == 0 ? 1 : (want < cap ? want : cap));
+}
+
 inline bool grants(uint64_t qe, uint64_t used, uint64_t reserve, uint64_t e)
 {
 	return used <= qe && reserve <= qe - used && qe - used - reserve >= e;

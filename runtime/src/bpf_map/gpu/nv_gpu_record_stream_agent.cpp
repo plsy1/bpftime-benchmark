@@ -234,7 +234,7 @@ bool launch(state_t &s, reg &r, uint32_t flags)
 	if (rc == CUDA_SUCCESS && r.scanned) {
 		void *ca[] = { &bp, &sp, &pa, &cp, &ss };
 		rc = attach::probed_launch_activity::agent_launch(
-			s.f_scan, (uint32_t)((r.e + 255) / 256), 1, 1, 256, 1,
+			s.f_scan, scan_blocks(r.e), 1, 1, 256, 1,
 			1, 0, r.stream, ca, nullptr);
 	}
 	if (rc != CUDA_SUCCESS) {

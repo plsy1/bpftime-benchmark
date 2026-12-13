@@ -829,6 +829,18 @@ TEST_CASE("Record stream records reach a consuming child process",
 }
 #endif
 
+TEST_CASE("Record stream scans with at most the default size's grid", "[gpu-recstream-cpu]")
+{
+	using bpftime::recstream_agent::scan_blocks;
+	CHECK(scan_blocks(1) == 1);
+	CHECK(scan_blocks(256) == 1);
+	CHECK(scan_blocks(257) == 2);
+	CHECK(scan_blocks(32768) == 128); // the default size: unchanged
+	CHECK(scan_blocks(32769) == 128); // larger streams: capped
+	CHECK(scan_blocks(2162688) == 128);
+	CHECK(scan_blocks(0) == 1);
+}
+
 TEST_CASE("Record stream room rule", "[gpu-recstream-cpu]")
 {
 	using bpftime::recstream_agent::grants;

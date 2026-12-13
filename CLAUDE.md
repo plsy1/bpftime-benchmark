@@ -659,6 +659,8 @@ Details: `attach/nv_attach_impl/README.md`, "CUDA Attach: Load-Time Substitution
 - The agent launches its own kernels only through `probed_launch_activity::agent_launch`; the
   `cuLaunchKernel` hook passes such a launch to the original before any other step (its
   probed-code check waits for `load_substitution_mutex`).
+- The record stream's scan kernel strides over the records written; launch it with
+  `scan_blocks(E)` (at most the default size's 128 blocks), never a grid that grows with E.
 - GPU ringbuf: write the record, `membar.sys`, then publish the tail; drop oversize records;
   the drain reads the tail (acquire) and stores each head (release) after reading; one poller
   per map.

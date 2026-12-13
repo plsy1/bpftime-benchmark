@@ -239,3 +239,14 @@ changes:
   SYNCS_COVERED reaches the application's sync count, then one more DELIVERIES
   increment (the companion is written after the count). Catch test names
   must not contain commas (a filter splits at them).
+
+### Record stream scan grid (12-13, step R2)
+
+Every scanned delivery launches `bpftime_rec_switch` and then `bpftime_rec_scan`, which strides
+over the records written by its grid's size. Its grid used to be (E + 255) / 256 blocks, so a
+stream sized for a whole llama.cpp prompt (E = 2,162,688) launched 8,448 blocks per delivery,
+nearly all exiting at once: 402 us per delivery against 13 us at the default size, and on tg128,
+which delivers at every token, 6.9-7.0% overhead against 0.6% (results `gpu/rsx-20261213`). The
+grid is now `scan_blocks(E)` = min((E + 255) / 256, 128), the default size's grid; streams at or
+below the default size launch exactly the grid they did. Results: `gpu/r2-scangrid-20261213`.
+
