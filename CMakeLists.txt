@@ -197,6 +197,7 @@ add_subdirectory(third_party/argparse)
 # main library
 add_subdirectory(vm)
 
+add_subdirectory(gpu_maps)
 add_subdirectory(attach)
 
 add_subdirectory(runtime)

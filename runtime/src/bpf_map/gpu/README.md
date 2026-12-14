@@ -177,9 +177,9 @@ decisions D1-D16 there). This file is for tool authors and for whoever changes t
 
 | file | contents |
 |---|---|
-| `attach/nv_attach_impl/trampoline/gpu_devhash_layout.h` | the block's and the staging's layout, states, hash, constants: the only definition (host, device, routing pass) |
+| `gpu_maps/layout/gpu_devhash_layout.h` | the block's and the staging's layout, states, hash, constants: the only definition (host, device, routing pass) |
 | `nv_gpu_device_hash_map.{hpp,cpp}` | the CPU object: phases, CPU table, writer slots and claim on OFD locks, seal, images, mirror, takeover |
-| `attach/nv_attach_impl/devhash/devhash.cu` | the device functions, shipped as `devhash_ptx.h`; `devhash_harness.cu`, the test kernels (`devhash_test_ptx.h`) |
+| `gpu_maps/layout/devhash/devhash.cu` | the device functions, shipped as `devhash_ptx.h`; `devhash_harness.cu`, the test kernels (`devhash_test_ptx.h`) |
 | `nv_gpu_model_maps.cpp` | the copy (`make_device_hash_copy`), the hash snapshot module, the delivery |
 | `attach/nv_attach_impl/nv_thread_local_routing.cpp` | the routing of 1533 calls and the devhash text's insertion |
 | `runtime/src/attach/bpf_attach_ctx_cuda.cpp` | the pre-pass and the companion's binding |
@@ -188,7 +188,7 @@ decisions D1-D16 there). This file is for tool authors and for whoever changes t
 Regenerate the PTX headers after a change to their sources or to the layout header:
 
 ```bash
-make -C attach/nv_attach_impl/devhash
+make -C gpu_maps/layout/devhash
 make -C attach/nv_attach_impl/trampoline CLANG=clang++-16 ../trampoline_ptx.h
 ```
 
@@ -206,10 +206,10 @@ the rules they explain.
 
 Tool-facing contract and file map: `runtime/src/bpf_map/gpu/README.md`. For
 changes:
-- `attach/nv_attach_impl/trampoline/gpu_devhash_layout.h` is the only
+- `gpu_maps/layout/gpu_devhash_layout.h` is the only
   definition of the block, the staging, the states and the hash, for the
   host, the device functions and the routing pass. Regenerate the PTX after
-  changing it or `devhash/devhash.cu`: `make -C attach/nv_attach_impl/devhash`
+  changing it or `devhash/devhash.cu`: `make -C gpu_maps/layout/devhash`
   (`devhash_ptx.h`, `devhash_test_ptx.h`), and for the trampoline's 1533
   branches `make -C attach/nv_attach_impl/trampoline CLANG=clang++-16
   ../trampoline_ptx.h`.

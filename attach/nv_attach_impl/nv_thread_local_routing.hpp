@@ -15,6 +15,7 @@
 // run (PTX ISA 5.1.5; CUDA programming guide: local memory, scope thread,
 // lifetime kernel), a kernel-scope .local lives in the kernel's frame, and
 // call arguments may be registers (PTX ISA 7.1). Measured: step0b C1.
+#include "gpu_maps_emit.hpp"
 #include <cstdint>
 #include <functional>
 #include <map>
@@ -95,13 +96,7 @@ struct thread_local_map_desc {
 // old value is unused, where the generic atom became an ATOM.E whose
 // returned predicate the thread waited for (results
 // gpu/probe-cost-20261117, section 7).
-struct sum_map_desc {
-	int fd;
-	uint64_t base; // device copy, 0 if none
-	uint64_t value_size;
-	uint64_t max_entries;
-	uint64_t shards; // (SM slots, a power of two) x 32 lanes
-};
+using sum_map_desc = bpftime_gpu_maps::sum_map_desc; // gpu_maps/emit
 
 // Device per-thread arrays (1532; plan gpu/opt-plan-20261207, step S1):
 // with a device copy, a lookup with a constant map fd becomes the calling
@@ -115,13 +110,7 @@ struct sum_map_desc {
 // with a non-constant fd, the trampoline keeps the call. The inline path
 // prints nothing for a thread outside the map: the agent warns on the CPU
 // when a launch of a patched kernel has more threads than the map.
-struct device_array_desc {
-	int fd;
-	uint64_t base; // device copy, 0 if none
-	uint64_t value_size;
-	uint64_t max_entries;
-	uint64_t threads;
-};
+using device_array_desc = bpftime_gpu_maps::device_array_desc; // gpu_maps/emit
 
 // Device hash maps (1533; plan results gpu/hash-build-plan-20261127, D1,
 // S6): with a device copy (base, the block from the agent's pre-pass), a
@@ -148,14 +137,7 @@ struct device_array_desc {
 // Every other key keeps the path above unchanged: a word read on every
 // lookup of a missing key cost lud and tg measurably (results
 // gpu/s5-build-20261210), so words are not bound later.
-struct hash_map_desc {
-	int fd;
-	uint64_t base; // device block, 0 if none
-	uint64_t max_entries;
-	uint64_t shards; // as 1531's
-	// K's live header at patch time, 0 when not live (or unknown)
-	std::function<uint64_t(uint32_t key)> live_header;
-};
+using hash_map_desc = bpftime_gpu_maps::hash_map_desc; // gpu_maps/emit
 
 // Record streams (1534; results gpu/rec-design-20261129, STAGE1 section 3):
 // a bpf_perf_event_output call (helper 25) whose map (param1) is the
@@ -171,12 +153,7 @@ struct hash_map_desc {
 // (no block) makes the pass throw for a module that calls helper 25 on it,
 // or on a map fd it cannot read as a constant. The functions are put once
 // at the start of the module body when a call was made.
-struct rec_stream_desc {
-	int fd;
-	uint64_t base; // this process's block (0: refused)
-	// pack_map_info(E, S, has_buffers) of gpu_recstream_layout.h
-	uint64_t packed;
-};
+using rec_stream_desc = bpftime_gpu_maps::rec_stream_desc; // gpu_maps/emit
 
 struct thread_local_routing_stats {
 	int kernels = 0;

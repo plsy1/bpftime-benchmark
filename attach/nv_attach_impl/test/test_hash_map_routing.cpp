@@ -3,7 +3,7 @@
 #include "nv_thread_local_routing.hpp"
 #include "nv_attach_utils.hpp"
 #include "ptxpass/core.hpp"
-#include "trampoline/gpu_devhash_layout.h"
+#include "gpu_devhash_layout.h"
 #include <cstdio>
 #include <functional>
 #include <cstdlib>

@@ -681,11 +681,23 @@ Details: `attach/nv_attach_impl/README.md`, "CUDA Attach: Host Calls And GPU Rin
 
 Details: `attach/nv_attach_impl/README.md`, "CUDA Attach: Effects On The Application".
 
+## GPU Map Model Layer (gpu_maps)
+
+- `gpu_maps/layout` and `gpu_maps/emit` include no bpftime header: their CMake targets see only
+  `gpu_maps/`. Recognizing map operations in llvmbpf's PTX stays in
+  `attach/nv_attach_impl/nv_thread_local_routing.cpp`; the emitters take values and register
+  names, never llvmbpf text.
+- A change to an emitter or a device source must keep the patched PTX of the reference probe
+  objects as intended (byte-identical for a move); regenerate the checked-in PTX headers after
+  changing a device source or a layout header.
+
+Details: `gpu_maps/README.md`.
+
 ## GPU Device Hash Map (1533)
 
-- `attach/nv_attach_impl/trampoline/gpu_devhash_layout.h` is the only definition of the
+- `gpu_maps/layout/gpu_devhash_layout.h` is the only definition of the
   layout; regenerate the PTX after changing it or `devhash/devhash.cu`
-  (`make -C attach/nv_attach_impl/devhash`, and the trampoline as above).
+  (`make -C gpu_maps/layout/devhash`, and the trampoline as above).
 - The trampoline stays sm_61-legal; the device functions (sm_70) go only into modules compiled
   for the device's architecture. The devhash text goes before the module's first function.
 - Copies are made in the pre-pass (`prepare_device_hash_copies`), never under

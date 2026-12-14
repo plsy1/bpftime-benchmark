@@ -1,7 +1,7 @@
 // GPU tests of the device hash map's functions (1533; plan results
 // gpu/hash-build-plan-20261127, step S3): round two's stress runs and
 // controls (results gpu/hash-round2-20261127, c5) on the shipped functions
-// (attach/nv_attach_impl/devhash/devhash.cu, as devhash_ptx.h and the test
+// (gpu_maps/layout/devhash/devhash.cu, as devhash_ptx.h and the test
 // modules of devhash_test_ptx.h), and the trampoline's 1533 branches.
 //
 // Every stress configuration runs in its own process (this binary, exec'd
@@ -19,7 +19,7 @@
 #include "nv_attach_impl.hpp"
 #include "nv_attach_private_data.hpp"
 #include <stdexcept>
-#include "trampoline/gpu_devhash_layout.h"
+#include "gpu_devhash_layout.h"
 #include "bpf_attach_ctx.hpp"
 #include "bpf_map/array_map_binding.hpp"
 #include "bpftime_config.hpp"

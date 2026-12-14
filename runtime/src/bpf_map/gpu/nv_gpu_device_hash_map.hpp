@@ -4,7 +4,7 @@
 // plan results gpu/hash-build-plan-20261127). GPU probes look keys up, add
 // to their values and insert them with BPF_NOEXIST without host calls; the
 // device copy is a key directory (open addressing) and sharded rows of u64
-// values (trampoline/gpu_devhash_layout.h). This object is the CPU's side,
+// values (gpu_maps/layout/gpu_devhash_layout.h). This object is the CPU's side,
 // in the shared segment:
 //
 // Phases (PHASE, plan D7):
@@ -46,7 +46,7 @@
 // or no delivery; plan D15).
 #include "bpf_map/map_common_def.hpp"
 #include "bpf_map/userspace/fix_hash_map.hpp"
-#include "trampoline/gpu_devhash_layout.h"
+#include "gpu_devhash_layout.h"
 #include <array>
 #include <cstdint>
 #include <utility>

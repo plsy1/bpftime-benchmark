@@ -5,7 +5,7 @@
 #include "bpftime_shm_internal.hpp"
 #include "spdlog/spdlog.h"
 #include "probed_launch_activity.hpp"
-#include "trampoline/gpu_devhash_layout.h"
+#include "gpu_devhash_layout.h"
 #include <algorithm>
 #include <signal.h>
 #include <time.h>

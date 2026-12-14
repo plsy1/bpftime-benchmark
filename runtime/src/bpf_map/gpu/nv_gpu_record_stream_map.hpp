@@ -3,7 +3,7 @@
 // The record stream (1534, BPF_MAP_TYPE_GPU_RECORD_STREAM_MAP; stage one,
 // results gpu/rec-design-20261129, STAGE1.md sections 2, 5, 7, 8). GPU
 // probes write records with bpf_perf_event_output into device buffers
-// (trampoline/gpu_recstream_layout.h); the agent of the one process that
+// (gpu_maps/layout/gpu_recstream_layout.h); the agent of the one process that
 // owns the map moves them into this object's queue; one consumer takes them
 // with the batch poll or the old per-record symbol. This object is the
 // shared side, made by the syscall server at creation from the declaration
@@ -34,7 +34,7 @@
 // pid; a holder kill(pid, 0) reports gone is taken over).
 #include "bpf_map/map_common_def.hpp"
 #include "bpftime_shm.hpp"
-#include "trampoline/gpu_recstream_layout.h"
+#include "gpu_recstream_layout.h"
 #include <cstdint>
 
 namespace bpftime

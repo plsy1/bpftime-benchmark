@@ -1,6 +1,6 @@
 // The record stream's reader kernels (1534, stage one; results
 // gpu/rec-design-20261129, STAGE1.md section 4, designs/DESIGN-v2.md
-// 4.3-4.5), on the block layout of ../trampoline/gpu_recstream_layout.h.
+// 4.3-4.5), on the block layout of ../gpu_recstream_layout.h.
 //
 // Shipped as a whole module in ../recstream_ptx.h (RECSTREAM_READER_PTX),
 // loaded by the agent with cuModuleLoadData beside the application's modules.
@@ -43,7 +43,7 @@
 #define __global__ __attribute__((global))
 #define __forceinline__ __inline__ __attribute__((always_inline))
 #define __launch_bounds__(n) __attribute__((launch_bounds(n)))
-#include "../trampoline/gpu_recstream_layout.h"
+#include "../gpu_recstream_layout.h"
 
 #ifndef BPFTIME_RECSTREAM_READER_FAULT
 #define BPFTIME_RECSTREAM_READER_FAULT 0

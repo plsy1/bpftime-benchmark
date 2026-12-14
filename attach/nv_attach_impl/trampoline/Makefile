@@ -7,8 +7,9 @@ CLANG_FLAGS ?= -U__FLOAT128__ -U__SIZEOF_FLOAT128__
 # it on any host: clang 16 cannot parse CUDA 13's headers, nor glibc's aarch64
 # vector math declarations in a device pass. The header keeps .version 8.1
 # (clang 16 emits 7.8 for the same code).
+# gpu_recstream_layout.h lives with the map model's device code (gpu_maps/layout).
 DEVICE_ONLY_FLAGS ?= -x cuda --cuda-device-only -nocudainc -nocudalib \
-	-DBPFTIME_TRAMPOLINE_DEVICE_ONLY
+	-DBPFTIME_TRAMPOLINE_DEVICE_ONLY -I../../../gpu_maps/layout
 PTX_VERSION ?= 8.1
 
 .PHONY: all clean
@@ -27,7 +28,7 @@ default_trampoline-device-$(PTX_TARGET_ARCH).ptx: default_trampoline.cu
 
 # compile it to exec for test
 test: default_trampoline.cu
-	$(CLANG) -o test --cuda-gpu-arch=$(PTX_TARGET_ARCH) default_trampoline.cu $(CLANG_FLAGS) $(CUDA_LIBS)
+	$(CLANG) -o test --cuda-gpu-arch=$(PTX_TARGET_ARCH) -I../../../gpu_maps/layout default_trampoline.cu $(CLANG_FLAGS) $(CUDA_LIBS)
 
 clean:
 	rm -f default_trampoline-device-$(PTX_TARGET_ARCH).ptx

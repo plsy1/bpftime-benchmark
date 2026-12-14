@@ -1,5 +1,5 @@
 #include "catch2/catch_test_macros.hpp"
-#include "trampoline/gpu_devhash_layout.h"
+#include "gpu_devhash_layout.h"
 #include "devhash_ptx.h"
 #include "trampoline_ptx.h"
 #include <cstdint>

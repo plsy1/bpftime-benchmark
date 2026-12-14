@@ -4,7 +4,7 @@
 // and the snapshot's staging. Users:
 // - the device functions (devhash/devhash.cu, shipped as ../devhash_ptx.h,
 //   which has every constant and offset below compiled in: after changing
-//   this file, regenerate it with make -C attach/nv_attach_impl/devhash);
+//   this file, regenerate it with make -C gpu_maps/layout/devhash);
 // - the routing pass's inline hit path (constants taken from here at patch
 //   time);
 // - the runtime map object (seal image, delivered mirror, takeover image);

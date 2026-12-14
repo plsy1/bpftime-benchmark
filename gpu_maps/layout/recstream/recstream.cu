@@ -1,9 +1,9 @@
 // The record stream's GPU functions (BPF_MAP_TYPE_GPU_RECORD_STREAM_MAP,
 // 1534, stage one; results gpu/rec-design-20261129, STAGE1.md section 3 and
 // designs/DESIGN-v2.md 3.2-3.3), on the block layout of
-// ../trampoline/gpu_recstream_layout.h.
+// ../gpu_recstream_layout.h.
 //
-// Shipped as ../recstream_ptx.h (make -C attach/nv_attach_impl/recstream):
+// Shipped as ../recstream_ptx.h (make -C gpu_maps/layout/recstream):
 // the routing pass puts this text at the start of a patched module that
 // calls these functions; it is never part of the shared trampoline, which
 // stays sm_61-legal. Three functions, u64 parameters and results:
@@ -50,7 +50,7 @@
 #define __global__ __attribute__((global))
 #define __forceinline__ __inline__ __attribute__((always_inline))
 #define __noinline__ __attribute__((noinline))
-#include "../trampoline/gpu_recstream_layout.h"
+#include "../gpu_recstream_layout.h"
 
 #ifndef BPFTIME_RECSTREAM_FAULT
 #define BPFTIME_RECSTREAM_FAULT 0

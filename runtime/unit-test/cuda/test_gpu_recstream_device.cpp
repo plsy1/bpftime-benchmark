@@ -1,6 +1,6 @@
 // GPU tests of the record stream's functions (1534, stage one; results
 // gpu/rec-design-20261129, STAGE1.md). Build step B2: the writer
-// (attach/nv_attach_impl/recstream/recstream.cu, the test modules of
+// (gpu_maps/layout/recstream/recstream.cu, the test modules of
 // recstream_test_ptx.h) against a zeroed block in a standalone kernel, with
 // no reader: every attempt counted once, every reservation below CAP one
 // committed, whole, unique record, nothing written anywhere else. Build step
@@ -17,7 +17,7 @@
 #include "cuda.h"
 #include "recstream_ptx.h"
 #include "recstream_test_ptx.h"
-#include "trampoline/gpu_recstream_layout.h"
+#include "gpu_recstream_layout.h"
 #include "bpf_map/gpu/nv_gpu_record_stream_agent.hpp"
 #include "probed_launch_activity.hpp"
 #include "cuda_test_support.hpp"

@@ -2,9 +2,9 @@
 // plan results gpu/hash-build-plan-20261127, step S3). A port of round two's
 // tested protocol (results gpu/hash-round2-20261127, c5/src/c5.cu, protocol
 // v2: claim the slot, then reserve a row), on the block layout of
-// ../trampoline/gpu_devhash_layout.h.
+// ../gpu_devhash_layout.h.
 //
-// Shipped as ../devhash_ptx.h (make -C attach/nv_attach_impl/devhash): the
+// Shipped as ../devhash_ptx.h (make -C gpu_maps/layout/devhash): the
 // routing pass puts this text at the start of a patched module that calls
 // these functions; it is never part of the shared trampoline, which stays
 // sm_61-legal. Three functions, u64 parameters and results:
@@ -46,7 +46,7 @@
 #define __global__ __attribute__((global))
 #define __forceinline__ __inline__ __attribute__((always_inline))
 #define __noinline__ __attribute__((noinline))
-#include "../trampoline/gpu_devhash_layout.h"
+#include "../gpu_devhash_layout.h"
 
 #ifndef BPFTIME_DEVHASH_WAIT_BOUND
 #define BPFTIME_DEVHASH_WAIT_BOUND 100000u

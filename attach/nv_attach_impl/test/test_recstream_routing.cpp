@@ -1,7 +1,7 @@
 #include "catch2/catch_test_macros.hpp"
 #include "nv_attach_impl.hpp"
 #include "nv_thread_local_routing.hpp"
-#include "trampoline/gpu_recstream_layout.h"
+#include "gpu_recstream_layout.h"
 #include <cstdio>
 #include <cstdlib>
 #include <stdexcept>
