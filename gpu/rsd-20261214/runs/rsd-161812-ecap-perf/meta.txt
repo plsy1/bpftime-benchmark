@@ -1,0 +1,8 @@
+name=rsd-161812-ecap-perf exdir=/home/jetson/src/bpftime-gpu-work/proto/srec
+server: SRV_ENV='BPFTIME_SHM_MEMORY_MB=1024 PT_DRAIN_US=10000 PT_REC_SZ=16 BPFTIME_GPU_REC_MIN_ENTRIES=67108864 BPFTIME_GPU_REC_MAX_MB=1024' ./pt_loader_srec /home/jetson/src/bpftime-gpu-work/proto/nb/bpf/bs-mmvq.bpf.o /home/jetson/src/bpftime-gpu-work/runs/rsd-161812-ecap-perf
+victim: VIC_ENV='BPFTIME_PTXPASS_LIBRARIES=/home/jetson/src/bpftime-gpu-work/builds/r2-4cdabd4c6/attach/nv_attach_impl/pass/ptxpass_kprobe_entry/libptxpass_kprobe_entry.so:/home/jetson/src/bpftime-gpu-work/builds/r2-4cdabd4c6/attach/nv_attach_impl/pass/ptxpass_kretprobe/libptxpass_kretprobe.so:/home/jetson/src/bpftime-gpu-work/builds/r2-4cdabd4c6/attach/nv_attach_impl/pass/ptxpass_kprobe_memcapture/libptxpass_kprobe_memcapture.so BPFTIME_CUDA_MODULE_CACHE_DIR=/home/jetson/src/bpftime-gpu-work/proto/nb/cache BPFTIME_SHM_MEMORY_MB=1024 GGML_CUDA_DISABLE_GRAPHS=1' NO_AGENT='' /home/jetson/src/workloads/llama.cpp/build-ptx87/bin/llama-bench -m /home/jetson/src/workloads/models/tinyllama-1.1b-chat-v1.0.Q4_K_M.gguf -r 2 -o json -p 0 -n 128
+start 2026-12-14 16:18:12.854170996
+server ready 16:18:15.068566578
+client_rc=0 client_ms=15507
+server_rc=0
+end 2026-12-14 16:18:36.768844333
