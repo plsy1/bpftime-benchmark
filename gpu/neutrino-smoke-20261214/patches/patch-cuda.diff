@@ -1,0 +1,84 @@
+--- /home/jetson/src/refs-untrusted/neutrino/neutrino/src/cuda.c	2026-12-14 15:08:34.595171608 +0900
++++ /home/jetson/src/bpftime-gpu-work/proto/neut/src/neutrino/src/cuda.c	2026-12-14 15:29:42.210799023 +0900
+@@ -582,7 +582,7 @@
+     }
+     CUDA_CHECK(real_cuEventRecord(end_event, hStream)); // use the stream specified in param
+     CUDA_CHECK(real_cuEventSynchronize(end_event));
+-    CUDA_CHECK(real_cuEventElapsedTime(&prologue_time, start_event, end_event));
++    CUDA_CHECK(real_cuEventElapsedTime_v2(&prologue_time, start_event, end_event));
+     CUDA_CHECK(real_cuEventRecord(start_event, hStream)); // use the stream specified in param
+     // launch kernel by call real_cuLaunchKernel function
+     result = real_cuLaunchKernel(probed, gridDimX, gridDimY, gridDimZ, blockDimX, blockDimY, 
+@@ -590,7 +590,7 @@
+     CUDA_CHECK(real_cuEventRecord(end_event, hStream)); // use the stream specified in param
+     CUDA_CHECK(real_cuEventSynchronize(end_event));     // kernel ends at this line
+     // calculate the real kernel time
+-    CUDA_CHECK(real_cuEventElapsedTime(&kernel_time, start_event, end_event));
++    CUDA_CHECK(real_cuEventElapsedTime_v2(&kernel_time, start_event, end_event));
+     CUDA_CHECK(real_cuEventRecord(start_event, hStream)); // use the stream specified in param
+     if (result != CUDA_SUCCESS) {
+         for (int idx = 0; idx < n_probe; idx++) {
+@@ -660,7 +660,7 @@
+     }
+     CUDA_CHECK(real_cuEventRecord(end_event, hStream)); // use the stream specified in param
+     CUDA_CHECK(real_cuEventSynchronize(end_event));
+-    CUDA_CHECK(real_cuEventElapsedTime(&epilogue_time, start_event, end_event));
++    CUDA_CHECK(real_cuEventElapsedTime_v2(&epilogue_time, start_event, end_event));
+ 
+     if (NEUTRINO_BENCHMARK)  { 
+         // On benchmark mode, we 
+@@ -675,7 +675,7 @@
+         CUDA_CHECK(real_cuEventRecord(end_event, hStream)); // use the stream specified in param
+         CUDA_CHECK(real_cuEventSynchronize(end_event));
+         // calculate the real kernel time
+-        CUDA_CHECK(real_cuEventElapsedTime(&original_time, start_event, end_event));
++        CUDA_CHECK(real_cuEventElapsedTime_v2(&original_time, start_event, end_event));
+         fprintf(event_log, "[benchmark] prologue %f kernel %f epilogue %f original %f impact %f %d\n", prologue_time, kernel_time, epilogue_time, original_time, kernel_time / original_time, result);
+     } else {
+         // In normal mode, report the prologue, kernel, epilogue and impact ratio
+@@ -785,4 +785,43 @@
+    
+     return ret;
+ }
+-*/
+\ No newline at end of file
++*/
++/*
++ * Smoke-test patch (CUDA 13 cudart on Orin): cudart resolves every driver entry
++ * point through cuGetProcAddress, which this shim did not export, so cudart's
++ * initialization failed. Forward the query to the real driver, but hand back the
++ * shim's own hooks for the functions Neutrino intercepts.
++ */
++typedef CUresult (*neut_gpa_fn)(const char *, void **, int, cuuint64_t, CUdriverProcAddressQueryResult *);
++CUresult neut_gpa(const char *symbol, void **pfn, int cudaVersion, cuuint64_t flags,
++                  CUdriverProcAddressQueryResult *symbolStatus) {
++    static neut_gpa_fn real_gpa = NULL;
++    if (shared_lib == NULL) init();
++    if (real_gpa == NULL) real_gpa = (neut_gpa_fn)dlsym(shared_lib, "cuGetProcAddress_v2");
++    if (real_gpa == NULL) return CUDA_ERROR_NOT_FOUND;
++    CUresult ret = real_gpa(symbol, pfn, cudaVersion, flags, symbolStatus);
++    if (ret != CUDA_SUCCESS || pfn == NULL || *pfn == NULL) return ret;
++    static const struct { const char *name; void *own; } hooks[] = {
++        {"cuGetProcAddress", (void *)neut_gpa},
++        {"cuModuleLoadData", (void *)cuModuleLoadData},
++        {"cuModuleLoadDataEx", (void *)cuModuleLoadDataEx},
++        {"cuModuleLoadFatBinary", (void *)cuModuleLoadFatBinary},
++        {"cuLibraryLoadData", (void *)cuLibraryLoadData},
++        {"cuModuleGetFunction", (void *)cuModuleGetFunction},
++        {"cuLibraryGetKernel", (void *)cuLibraryGetKernel},
++        {"cuKernelGetFunction", (void *)cuKernelGetFunction},
++        {"cuLibraryGetModule", (void *)cuLibraryGetModule},
++        {"cuLaunchKernel", (void *)cuLaunchKernel},
++        {"cuMemAlloc", (void *)cuMemAlloc_v2},
++        {"cuMemFree", (void *)cuMemFree_v2},
++    };
++    for (size_t i = 0; i < sizeof(hooks) / sizeof(hooks[0]); i++)
++        if (strcmp(symbol, hooks[i].name) == 0) {
++            *pfn = hooks[i].own;
++            fprintf(event_log, "[gpa] %s -> hook (flags %llu)\n", symbol, (unsigned long long)flags);
++            break;
++        }
++    return ret;
++}
++__asm__(".globl cuGetProcAddress\n.set cuGetProcAddress, neut_gpa\n"
++        ".globl cuGetProcAddress_v2\n.set cuGetProcAddress_v2, neut_gpa\n");

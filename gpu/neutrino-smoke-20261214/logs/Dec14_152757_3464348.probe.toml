@@ -1,0 +1,27 @@
+regs = 3
+CALLBACK = "gmem_bytes_analysis.py"
+
+[probe.init_save]
+level = "thread"
+pos = "kernel"
+after = "SAVE [ GMEMBytes ] { %NR0, %NR1 }"
+
+[probe.record_sync]
+level = "thread"
+pos = "ld.global:st.global"
+after = "add.u64 %NR0, %NR0, BYTES;"
+
+[probe.record_async]
+level = "thread"
+pos = "cp.async.ca:cp.async.cg"
+after = "add.u64 %NR1, %NR1, BYTES;"
+
+[map.GMEMBytes]
+level = "thread"
+type = "array"
+size = 8
+cap = 1
+
+[map.GMEMBytes.regs]
+sync_bytes = [ "u32", "None",]
+async_bytes = [ "u32", "None",]
