@@ -267,3 +267,11 @@ copies in free entries past those handed over, never past the room. Drops on tha
 from 52% to 5.5-8.2%; its cost follows one line for both forms, about 4.3 ms per token plus
 about 9 ns per record delivered. The delivery thread is still guard-bound at about 20% of a core.
 Results: `gpu/b1-bulk-20261214`.
+
+### Record stream consume chunks (12-14, step B2)
+
+B1's chunk was as large as the room (up to about 214 MB at the largest stream), so the header walk
+read every entry back from DRAM after the copy had streamed it there. Chunks are now cut at 64 KiB
+(`ENQUEUE_CHUNK_BYTES`) and the walk finds the entries in cache. The `mul_mat_vec_q` probe above
+now delivers every record (0 dropped at the largest stream, 0.3% at E 262,144); its cost, 41.0-41.3%
+on tg128, is on B1's fitted line. Results: `gpu/b2-chunk-20261214`.
