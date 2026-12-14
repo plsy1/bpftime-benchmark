@@ -661,6 +661,8 @@ Details: `attach/nv_attach_impl/README.md`, "CUDA Attach: Load-Time Substitution
   probed-code check waits for `load_substitution_mutex`).
 - The record stream's scan kernel strides over the records written; launch it with
   `scan_blocks(E)` (at most the default size's 128 blocks), never a grid that grows with E.
+- The consume step copies staging in bulk (`enqueue_slots`): a staging slot and a queue entry
+  keep the same layout (8-B word + S payload); never write past the room computed for the pass.
 - GPU ringbuf: write the record, `membar.sys`, then publish the tail; drop oversize records;
   the drain reads the tail (acquire) and stores each head (release) after reading; one poller
   per map.

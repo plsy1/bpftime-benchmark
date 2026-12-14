@@ -250,3 +250,20 @@ which delivers at every token, 6.9-7.0% overhead against 0.6% (results `gpu/rsx-
 grid is now `scan_blocks(E)` = min((E + 255) / 256, 128), the default size's grid; streams at or
 below the default size launch exactly the grid they did. Results: `gpu/r2-scangrid-20261213`.
 
+
+### Record stream bulk consume (12-14, step B1)
+
+The consume step used to copy every record by itself into the CPU queue (`write_entry`, about
+11 ns each). Under the pass guard (no pass sooner than 4 x the last pass's CPU work) that held the
+delivery thread to about a fifth of a core and delivery to about 17M records per second, so a
+probe on llama.cpp's hot `mul_mat_vec_q` (about 33M records per second) lost about half its
+records as stream-full whatever E was (results `gpu/rsd-20261214`). A staging slot (tag word + S
+payload) and a queue entry (header word + S payload) have the same layout, so `enqueue_slots`
+now copies each chunk of slots (bounded by the room and the queue's wrap) with one `memcpy` and
+then walks the copied entries in the queue: the header replaces the tag, a short record's tail
+is zeroed, unwritten slots are closed up by moving the next run down. Entries handed over and the
+counts are those of the per-record form (a unit test compares both); the bulk copy may leave
+copies in free entries past those handed over, never past the room. Drops on that probe fell
+from 52% to 5.5-8.2%; its cost follows one line for both forms, about 4.3 ms per token plus
+about 9 ns per record delivered. The delivery thread is still guard-bound at about 20% of a core.
+Results: `gpu/b1-bulk-20261214`.
