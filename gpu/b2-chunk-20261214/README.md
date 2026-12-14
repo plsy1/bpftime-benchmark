@@ -67,3 +67,8 @@ B2's extra time per token is 11.15 / 11.03 ms.
 | per record about half of B1's | not measured directly; passes per run 10x, the guard's wait shrinks with the work |
 | port-ropek no change beyond resolution | held by the rule (each direction once) |
 | port-mmvq on the fitted line, about 41% | held: 41.0-41.3% |
+
+## Decision
+
+Kept (user 12-14: "保留 B2"). bpftime ab730e285 + 53d845356; build-cuda and builds/b2-ab730e285
+are B2.
