@@ -949,6 +949,14 @@ and fp16 convolution.
   clock) around an 11 us kernel (tg16 62.2 -> 35.7 t/s). Its built-in gmem_bytes tool compiled
   without its counter init here (cause not traced). The second-host plan is not blocked by the
   platform.
+- GPU map model, 12-14: Neutrino as a baseline (results gpu/neutrino-baseline-20261214): the
+  same tool (per warp and launch one record {start, elapsed, smid}) as Neutrino's block_sched and
+  on our thread-local map + record stream, llama.cpp, graphs off. rope_norm: tg 26.1% Neutrino vs
+  0.55-0.62% ours, pp 4.1-4.5% vs 2.0-2.1%, equal records. mul_mat_vec_q tg: Neutrino 62.7-62.9%
+  with all 491M records; ours 31.6-31.9% but 52% dropped as stream-full (12 MB per token; cause
+  not separated), so not an equal-output comparison. Reading: Neutrino about 250 us fixed per
+  launch, ours almost none; per record about the same. Neutrino needed a fourth patch (launches by CUkernel
+  lost their binary after cuKernelGetFunction).
 - Open: Gum's per-function usage counter under many threads; the agent's own load time (about
   9 ms); the CUDA late path (`bpftime attach` to a running GPU process; 5–9 µs per launch slower
   than official's); fixes not yet offered upstream.
