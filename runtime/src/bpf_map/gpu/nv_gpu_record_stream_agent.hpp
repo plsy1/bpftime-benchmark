@@ -81,13 +81,19 @@ inline bool grants(uint64_t qe, uint64_t used, uint64_t reserve, uint64_t e)
 struct enqueue_counts {
 	uint64_t took = 0, enq = 0, no_room = 0;
 };
+// Chunks are cut at chunk_bytes (B2): a chunk as large as the room (up to
+// hundreds of MB) was streamed from DRAM twice, once by the copy and once by
+// the header walk; at 64 KiB the walk finds the entries in cache.
+constexpr uint64_t ENQUEUE_CHUNK_BYTES = 64 * 1024;
 inline enqueue_counts enqueue_slots(const uint8_t *slots, uint64_t n,
 				    uint64_t s, uint64_t epoch, bool late,
 				    uint8_t *queue, uint64_t qe, uint64_t prod,
-				    uint64_t room)
+				    uint64_t room,
+				    uint64_t chunk_bytes = ENQUEUE_CHUNK_BYTES)
 {
 	using namespace bpftime_recstream;
 	const uint64_t sb = slot_bytes(s);
+	const uint64_t max_chunk = chunk_bytes / sb > 0 ? chunk_bytes / sb : 1;
 	enqueue_counts c;
 	uint64_t i = 0;
 	while (i < n && c.enq < room) {
@@ -96,6 +102,8 @@ inline enqueue_counts enqueue_slots(const uint8_t *slots, uint64_t n,
 		uint64_t chunk = room - c.enq < to_wrap ? room - c.enq : to_wrap;
 		if (chunk > n - i)
 			chunk = n - i;
+		if (chunk > max_chunk)
+			chunk = max_chunk;
 		uint8_t *dst = queue + (pos % qe) * sb;
 		std::memcpy(dst, slots + i * sb, chunk * sb);
 		uint64_t kept = 0, k = 0;

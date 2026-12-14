@@ -903,8 +903,11 @@ TEST_CASE("Record stream consume copies slots in bulk as the per-record form",
 		const bool late = rnd() & 1;
 		const auto a = reference(slots.data(), n, s, 7, late, qa.data(),
 					 qe, prod, room);
+		// chunks cut small (B2) on every other round: the walk crosses
+		// chunk ends inside runs and gaps
+		const uint64_t cb = round % 2 ? 1024 : 1 + rnd() % 200;
 		const auto b = enqueue_slots(slots.data(), n, s, 7, late,
-					     qb.data(), qe, prod, room);
+					     qb.data(), qe, prod, room, cb);
 		INFO("round " << round << " s " << s << " n " << n << " qe "
 			      << qe << " room " << room);
 		CHECK(a.took == b.took);
