@@ -979,6 +979,14 @@ and fp16 convolution.
   Equal-output comparison on llama.cpp tg: ours 41.0-41.3%, Neutrino 62.9-63.5%, both delivering
   all 491M records; ours is on B1's fitted line. Against B1 the cell is 0.11-0.16 ms per token over
   the rule's written allowance in both passes (B1's reference ran below the line); user kept B2.
+- 12-14/15 storage-layer extraction, plan and first steps (results gpu/extract-plan-20261214,
+  gpu/x0-golden-20261214, gpu/x1-move-20261214; bpftime 88edf5788): plan accepted with D1-D4 as
+  recommended (layer in bpftime's tree as gpu_maps/, record stream first on Neutrino, in-app
+  reader, the 4x guard as its own step). X0: B2's patched PTX of the 71 probe objects (dumped twice,
+  identical) and block_sched records as the reference. X1: the layouts, device code and emitters
+  moved into gpu_maps/ (record output split from its llvmbpf recognizer); the 71 objects' PTX is
+  byte-identical to B2's and the suites as B2. Next: X2, the record stream's CPU side and delivery
+  behind the host interface, timed against B2.
 - Open: Gum's per-function usage counter under many threads; the agent's own load time (about
   9 ms); the CUDA late path (`bpftime attach` to a running GPU process; 5–9 µs per launch slower
   than official's); fixes not yet offered upstream.
