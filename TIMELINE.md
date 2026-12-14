@@ -964,6 +964,15 @@ and fp16 convolution.
   ceiling near 17-18M records per second, about half dropped whatever the stream size (E 262K to
   8.9M: 54 -> 49%). Queue room never held a seal (consumer not the limit). Fix candidates: bulk
   delivery, a different guard; not done.
+- GPU map model, 12-14: B1, bulk delivery in the record stream's consume step (bpftime dcebfb4fc +
+  83daa3cf2, results gpu/b1-bulk-20261214): staging slots copied in chunks and compacted in the
+  queue instead of one write_entry per record. mmvq tg drops 52% -> 5.5-8.2% (704k records per
+  token delivered instead of 366k), but the cell costs 39.5-40.7% against R2's 31.7%. One line fits
+  all 15 runs of both builds: 4.27 ms per token plus 8.95 ns per record delivered, so the cost per
+  record is the same; by the keep rule as written B1 still fails on that item (user to decide).
+  Full delivery estimated at about 41% (Neutrino 63%).
+  Neutrino in the same passes 62.9-63.2% with every record. rope_norm unchanged on pp, 0.2 points
+  above R2 on tg. Delivery is still held to a fifth of a core by the 4x guard.
 - Open: Gum's per-function usage counter under many threads; the agent's own load time (about
   9 ms); the CUDA late path (`bpftime attach` to a running GPU process; 5–9 µs per launch slower
   than official's); fixes not yet offered upstream.
