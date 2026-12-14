@@ -933,6 +933,14 @@ and fp16 convolution.
   paired and the histograms fall in the same bins as gpu_ext's form; tg overhead 0.6-0.8% against 1.4-2.0% for
   gpu_ext's host-shared queue, pp within resolution. Running gpu_ext's form here took four fixes
   (attach at cudaLaunchKernel, CUDA 13 kernel handles, globaltimer = MONOTONIC_RAW, graphs off).
+- GPU map model, 12-14: coupling inventory, code reading only (results gpu/coupling-20261214).
+  The device half (PTX emitters, device functions, layouts; ~2,240 lines) has no bpftime
+  dependency. The delivery logic reaches the hooks through a small header, but the CPU-side map
+  objects that hold each map's read contract live in bpftime's segment and are the bulk of an
+  extraction; the probe front end is llvmbpf-specific. Neutrino (open-neutrino 4a82cd2) can carry
+  our PTX and already keeps entry-to-exit state in registers, but every probed launch syncs,
+  allocates, copies back and writes a file; always-on use needs its launch wrapper rewritten.
+  Untested: whether stock Neutrino runs on Orin.
 - Open: Gum's per-function usage counter under many threads; the agent's own load time (about
   9 ms); the CUDA late path (`bpftime attach` to a running GPU process; 5–9 µs per launch slower
   than official's); fixes not yet offered upstream.
