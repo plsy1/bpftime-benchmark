@@ -969,7 +969,7 @@ and fp16 convolution.
   queue instead of one write_entry per record. mmvq tg drops 52% -> 5.5-8.2% (704k records per
   token delivered instead of 366k), but the cell costs 39.5-40.7% against R2's 31.7%. One line fits
   all 15 runs of both builds: 4.27 ms per token plus 8.95 ns per record delivered, so the cost per
-  record is the same; by the keep rule as written B1 still fails on that item (user to decide).
+  record is the same; by the keep rule as written B1 still fails on that item; the user kept it.
   Full delivery estimated at about 41% (Neutrino 63%).
   Neutrino in the same passes 62.9-63.2% with every record. rope_norm unchanged on pp, 0.2 points
   above R2 on tg. Delivery is still held to a fifth of a core by the 4x guard.
