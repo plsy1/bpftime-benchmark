@@ -841,7 +841,7 @@ TEST_CASE("Record stream scans with at most the default size's grid", "[gpu-recs
 	CHECK(scan_blocks(0) == 1);
 }
 
-TEST_CASE("Record stream consume copies runs of slots as the per-record form",
+TEST_CASE("Record stream consume copies slots in bulk as the per-record form",
 	  "[gpu-recstream-cpu]")
 {
 	using namespace bpftime_recstream;
@@ -886,7 +886,9 @@ TEST_CASE("Record stream consume copies runs of slots as the per-record form",
 		const uint64_t sb = slot_bytes(s);
 		const uint64_t n = 1 + rnd() % 300, qe = 2 + rnd() % 400;
 		const uint64_t prod = rnd() % 10000;
-		const uint64_t room = round % 5 == 0 ? rnd() % (n + 2) : qe;
+		// room never exceeds QE in consume (QE - used - exit_keep)
+		const uint64_t room =
+			round % 5 == 0 ? rnd() % (std::min(n + 2, qe) + 1) : qe;
 		const int gap = 1 + (int)(rnd() % 8); // 1 in gap slots empty
 		std::vector<uint8_t> slots(n * sb);
 		for (auto &x : slots)
@@ -908,7 +910,19 @@ TEST_CASE("Record stream consume copies runs of slots as the per-record form",
 		CHECK(a.took == b.took);
 		CHECK(a.enq == b.enq);
 		CHECK(a.no_room == b.no_room);
-		CHECK(qa == qb);
+		// the entries handed over are byte-identical; outside the room
+		// nothing is written (the bulk form may leave copies in free
+		// entries past the ones it hands over, never past the room)
+		const uint64_t lim = std::min<uint64_t>(room, qe);
+		for (uint64_t k = 0; k < qe; k++) {
+			const uint64_t pos = (prod + k) % qe;
+			const bool handed = k < a.enq, in_room = k < lim;
+			if (!handed && in_room)
+				continue;
+			INFO("entry " << k);
+			CHECK(std::memcmp(qa.data() + pos * sb,
+					  qb.data() + pos * sb, sb) == 0);
+		}
 	}
 }
 

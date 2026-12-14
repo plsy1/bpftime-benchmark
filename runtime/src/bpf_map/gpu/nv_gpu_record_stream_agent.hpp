@@ -69,13 +69,15 @@ inline bool grants(uint64_t qe, uint64_t used, uint64_t reserve, uint64_t e)
 
 // The consume step's copy (B1, results gpu/rsd-20261214): a staging slot
 // (tag word, S payload) and a queue entry (header word, S payload) have the
-// same size, so runs of written slots (tag non-zero) are copied with one
-// memcpy each, cut by the queue's wrap and by the room; then each entry's
-// header replaces the tag, and the payload past a short record is zeroed.
-// One copy per record (write_entry) held delivery to about 17M records per
-// second under the pass guard. The queue bytes and the counts are those of
-// the per-record form: room = entries that may still be written this pass;
-// every written slot counts in took, those past the room in no_room.
+// same size, so the slots are copied in chunks (one memcpy each, cut by the
+// queue's wrap and by the room) and then walked in the queue: written slots
+// (tag non-zero) get their header in place of the tag and zeros past a short
+// record; unwritten ones are closed up by moving the next run of entries
+// down. Staging (pinned) is read only by the copies. One copy per record
+// (write_entry) held delivery to about 17M records per second under the pass
+// guard. The queue bytes and the counts are those of the per-record form:
+// room = entries that may still be written this pass; every written slot
+// counts in took, those past the room in no_room.
 struct enqueue_counts {
 	uint64_t took = 0, enq = 0, no_room = 0;
 };
@@ -86,48 +88,64 @@ inline enqueue_counts enqueue_slots(const uint8_t *slots, uint64_t n,
 {
 	using namespace bpftime_recstream;
 	const uint64_t sb = slot_bytes(s);
-	auto tag_at = [&](uint64_t k) {
-		return __atomic_load_n((const uint64_t *)(slots + k * sb),
-				       __ATOMIC_RELAXED);
-	};
 	enqueue_counts c;
 	uint64_t i = 0;
-	while (i < n) {
-		if (tag_at(i) == 0) {
-			i++;
-			continue;
-		}
-		if (c.enq >= room) {
-			c.took++;
-			c.no_room++;
-			i++;
-			continue;
-		}
+	while (i < n && c.enq < room) {
 		const uint64_t pos = prod + c.enq;
 		const uint64_t to_wrap = qe - pos % qe;
-		const uint64_t lim =
-			room - c.enq < to_wrap ? room - c.enq : to_wrap;
-		uint64_t j = i + 1;
-		while (j < n && j - i < lim && tag_at(j) != 0)
-			j++;
-		const uint64_t run = j - i;
+		uint64_t chunk = room - c.enq < to_wrap ? room - c.enq : to_wrap;
+		if (chunk > n - i)
+			chunk = n - i;
 		uint8_t *dst = queue + (pos % qe) * sb;
-		std::memcpy(dst, slots + i * sb, run * sb);
-		for (uint64_t k = 0; k < run; k++) {
-			uint8_t *ent = dst + k * sb;
+		std::memcpy(dst, slots + i * sb, chunk * sb);
+		uint64_t kept = 0, k = 0;
+		while (k < chunk) {
 			uint64_t tag;
-			std::memcpy(&tag, ent, 8);
-			const uint64_t w = commit_words(tag);
-			const uint64_t h = make_entry_header(epoch, late, w, i + k);
-			std::memcpy(ent, &h, 8);
-			const uint64_t bytes = w * 8 <= s ? w * 8 : s;
-			if (bytes < s)
-				std::memset(ent + 8 + bytes, 0, s - bytes);
+			std::memcpy(&tag, dst + k * sb, 8);
+			if (tag == 0) {
+				k++;
+				continue;
+			}
+			// the run of written slots from k, moved down over the gaps
+			uint64_t r = k + 1;
+			for (;;) {
+				if (r >= chunk)
+					break;
+				uint64_t t2;
+				std::memcpy(&t2, dst + r * sb, 8);
+				if (t2 == 0)
+					break;
+				r++;
+			}
+			if (kept != k)
+				std::memmove(dst + kept * sb, dst + k * sb,
+					     (r - k) * sb);
+			for (uint64_t q = 0; q < r - k; q++) {
+				uint8_t *ent = dst + (kept + q) * sb;
+				std::memcpy(&tag, ent, 8);
+				const uint64_t w = commit_words(tag);
+				const uint64_t h = make_entry_header(
+					epoch, late, w, i + k + q);
+				std::memcpy(ent, &h, 8);
+				const uint64_t bytes = w * 8 <= s ? w * 8 : s;
+				if (bytes < s)
+					std::memset(ent + 8 + bytes, 0,
+						    s - bytes);
+			}
+			kept += r - k;
+			k = r;
 		}
-		c.took += run;
-		c.enq += run;
-		i = j;
+		c.took += kept;
+		c.enq += kept;
+		i += chunk;
 	}
+	// past the room: the written slots left are counted, not copied
+	for (; i < n; i++)
+		if (__atomic_load_n((const uint64_t *)(slots + i * sb),
+				    __ATOMIC_RELAXED) != 0) {
+			c.took++;
+			c.no_room++;
+		}
 	return c;
 }
 // This process's block of map (0: none, or refused); *packed (may be
