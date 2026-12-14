@@ -941,6 +941,14 @@ and fp16 convolution.
   our PTX and already keeps entry-to-exit state in registers, but every probed launch syncs,
   allocates, copies back and writes a file; always-on use needs its launch wrapper rewritten.
   Untested: whether stock Neutrino runs on Orin.
+- GPU map model, 12-14: Neutrino smoke test on Orin (results gpu/neutrino-smoke-20261214). Stock
+  Neutrino does not run here: CUDA 13's header renames break its shim generator, and cudart
+  fails at its first call because the shim does not export cuGetProcAddress. Three small
+  patches (115 diff lines) plus a driver-path workaround fix it; then it probed all 748 rope_norm
+  launches of a short llama.cpp run correctly (graphs off), at about 0.27 ms per launch (wall
+  clock) around an 11 us kernel (tg16 62.2 -> 35.7 t/s). Its built-in gmem_bytes tool compiled
+  without its counter init here (cause not traced). The second-host plan is not blocked by the
+  platform.
 - Open: Gum's per-function usage counter under many threads; the agent's own load time (about
   9 ms); the CUDA late path (`bpftime attach` to a running GPU process; 5–9 µs per launch slower
   than official's); fixes not yet offered upstream.
