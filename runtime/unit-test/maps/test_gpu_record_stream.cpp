@@ -841,6 +841,77 @@ TEST_CASE("Record stream scans with at most the default size's grid", "[gpu-recs
 	CHECK(scan_blocks(0) == 1);
 }
 
+TEST_CASE("Record stream consume copies runs of slots as the per-record form",
+	  "[gpu-recstream-cpu]")
+{
+	using namespace bpftime_recstream;
+	using bpftime::recstream_agent::enqueue_slots;
+	// the per-record form (R2's consume loop with write_entry), kept as the
+	// reference: queue bytes and counts must match byte for byte
+	auto reference = [](const uint8_t *slots, uint64_t n, uint64_t s,
+			    uint64_t ep, bool late, uint8_t *queue, uint64_t qe,
+			    uint64_t prod, uint64_t room) {
+		const uint64_t sb = slot_bytes(s);
+		bpftime::recstream_agent::enqueue_counts c;
+		for (uint64_t i = 0; i < n; i++) {
+			uint64_t tag;
+			std::memcpy(&tag, slots + i * sb, 8);
+			if (tag == 0)
+				continue;
+			c.took++;
+			if (c.enq >= room) {
+				c.no_room++;
+				continue;
+			}
+			uint8_t *p = queue + ((prod + c.enq) % qe) * sb;
+			const uint64_t w = commit_words(tag);
+			const uint64_t h = make_entry_header(ep, late, w, i);
+			const uint64_t bytes = w * 8 <= s ? w * 8 : s;
+			std::memcpy(p, &h, 8);
+			std::memcpy(p + 8, slots + i * sb + 8, bytes);
+			std::memset(p + 8 + bytes, 0, s - bytes);
+			c.enq++;
+		}
+		return c;
+	};
+	uint64_t seed = 0x9e3779b97f4a7c15ull;
+	auto rnd = [&]() {
+		seed ^= seed << 13;
+		seed ^= seed >> 7;
+		seed ^= seed << 17;
+		return seed;
+	};
+	for (int round = 0; round < 400; round++) {
+		const uint64_t s = 8 * (1 + rnd() % 4); // S 8..32
+		const uint64_t sb = slot_bytes(s);
+		const uint64_t n = 1 + rnd() % 300, qe = 2 + rnd() % 400;
+		const uint64_t prod = rnd() % 10000;
+		const uint64_t room = round % 5 == 0 ? rnd() % (n + 2) : qe;
+		const int gap = 1 + (int)(rnd() % 8); // 1 in gap slots empty
+		std::vector<uint8_t> slots(n * sb);
+		for (auto &x : slots)
+			x = (uint8_t)rnd(); // stale bytes everywhere
+		for (uint64_t i = 0; i < n; i++) {
+			const uint64_t w = 1 + rnd() % (s / 8); // short or full
+			const uint64_t tag =
+				rnd() % gap == 0 ? 0 : make_commit(rnd() % 16, w, 1);
+			std::memcpy(slots.data() + i * sb, &tag, 8);
+		}
+		std::vector<uint8_t> qa(qe * sb, 0xab), qb(qe * sb, 0xab);
+		const bool late = rnd() & 1;
+		const auto a = reference(slots.data(), n, s, 7, late, qa.data(),
+					 qe, prod, room);
+		const auto b = enqueue_slots(slots.data(), n, s, 7, late,
+					     qb.data(), qe, prod, room);
+		INFO("round " << round << " s " << s << " n " << n << " qe "
+			      << qe << " room " << room);
+		CHECK(a.took == b.took);
+		CHECK(a.enq == b.enq);
+		CHECK(a.no_room == b.no_room);
+		CHECK(qa == qb);
+	}
+}
+
 TEST_CASE("Record stream room rule", "[gpu-recstream-cpu]")
 {
 	using bpftime::recstream_agent::grants;

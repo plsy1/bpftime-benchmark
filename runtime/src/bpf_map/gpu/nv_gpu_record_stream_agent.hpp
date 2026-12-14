@@ -43,6 +43,7 @@
 #include "nv_gpu_record_stream_map.hpp"
 #include "cuda.h"
 #include <cstdint>
+#include <cstring>
 
 namespace bpftime::recstream_agent
 {
@@ -64,6 +65,70 @@ inline uint32_t scan_blocks(uint64_t e)
 inline bool grants(uint64_t qe, uint64_t used, uint64_t reserve, uint64_t e)
 {
 	return used <= qe && reserve <= qe - used && qe - used - reserve >= e;
+}
+
+// The consume step's copy (B1, results gpu/rsd-20261214): a staging slot
+// (tag word, S payload) and a queue entry (header word, S payload) have the
+// same size, so runs of written slots (tag non-zero) are copied with one
+// memcpy each, cut by the queue's wrap and by the room; then each entry's
+// header replaces the tag, and the payload past a short record is zeroed.
+// One copy per record (write_entry) held delivery to about 17M records per
+// second under the pass guard. The queue bytes and the counts are those of
+// the per-record form: room = entries that may still be written this pass;
+// every written slot counts in took, those past the room in no_room.
+struct enqueue_counts {
+	uint64_t took = 0, enq = 0, no_room = 0;
+};
+inline enqueue_counts enqueue_slots(const uint8_t *slots, uint64_t n,
+				    uint64_t s, uint64_t epoch, bool late,
+				    uint8_t *queue, uint64_t qe, uint64_t prod,
+				    uint64_t room)
+{
+	using namespace bpftime_recstream;
+	const uint64_t sb = slot_bytes(s);
+	auto tag_at = [&](uint64_t k) {
+		return __atomic_load_n((const uint64_t *)(slots + k * sb),
+				       __ATOMIC_RELAXED);
+	};
+	enqueue_counts c;
+	uint64_t i = 0;
+	while (i < n) {
+		if (tag_at(i) == 0) {
+			i++;
+			continue;
+		}
+		if (c.enq >= room) {
+			c.took++;
+			c.no_room++;
+			i++;
+			continue;
+		}
+		const uint64_t pos = prod + c.enq;
+		const uint64_t to_wrap = qe - pos % qe;
+		const uint64_t lim =
+			room - c.enq < to_wrap ? room - c.enq : to_wrap;
+		uint64_t j = i + 1;
+		while (j < n && j - i < lim && tag_at(j) != 0)
+			j++;
+		const uint64_t run = j - i;
+		uint8_t *dst = queue + (pos % qe) * sb;
+		std::memcpy(dst, slots + i * sb, run * sb);
+		for (uint64_t k = 0; k < run; k++) {
+			uint8_t *ent = dst + k * sb;
+			uint64_t tag;
+			std::memcpy(&tag, ent, 8);
+			const uint64_t w = commit_words(tag);
+			const uint64_t h = make_entry_header(epoch, late, w, i + k);
+			std::memcpy(ent, &h, 8);
+			const uint64_t bytes = w * 8 <= s ? w * 8 : s;
+			if (bytes < s)
+				std::memset(ent + 8 + bytes, 0, s - bytes);
+		}
+		c.took += run;
+		c.enq += run;
+		i = j;
+	}
+	return c;
 }
 // This process's block of map (0: none, or refused); *packed (may be
 // null) = pack_map_info(E, S, has_buffers), 0 without a block.

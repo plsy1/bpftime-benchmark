@@ -272,7 +272,25 @@ uint64_t consume(reg &r, bool exiting, uint64_t exit_keep)
 						  taken_dev - r.copied :
 						  r.copied - taken_dev);
 	uint64_t took = 0, enq = 0, no_room = 0, exit_drops = 0;
-	if (r.scanned && kind != JOB_NONE) {
+	if (r.scanned && kind != JOB_NONE &&
+	    (uint64_t)(m->entry_at(1) - m->entry_at(0)) == slot_bytes(r.s) &&
+	    r.qe > 1) {
+		// B1: runs of slots, one copy each (enqueue_slots)
+		const uint64_t nj = H(r, jb ? SH_N1 : SH_N0);
+		const uint64_t ep = H(r, SH_JOB_EP);
+		const uint64_t cons = m->consumer_position();
+		const uint64_t u = r.prod - cons;
+		const uint64_t room =
+			r.qe > u + exit_keep ? r.qe - u - exit_keep : 0;
+		const enqueue_counts c = enqueue_slots(
+			(const uint8_t *)(r.staging + staging_tag_offset(r.s, 0)),
+			nj < r.e ? nj : r.e, r.s, ep, kind == JOB_RESCAN,
+			m->entry_at(0), r.qe, r.prod, room);
+		took = c.took;
+		enq = c.enq;
+		(exiting ? exit_drops : no_room) += c.no_room;
+		r.prod += c.enq;
+	} else if (r.scanned && kind != JOB_NONE) {
 		const uint64_t nj = H(r, jb ? SH_N1 : SH_N0);
 		const uint64_t ep = H(r, SH_JOB_EP);
 		const uint64_t cons = m->consumer_position();
