@@ -957,6 +957,13 @@ and fp16 convolution.
   not separated), so not an equal-output comparison. Reading: Neutrino about 250 us fixed per
   launch, ours almost none; per record about the same. Neutrino needed a fourth patch (launches by CUkernel
   lost their binary after cuKernelGetFunction).
+- GPU map model, 12-14: why the record stream drops at high volume (results gpu/rsd-20261214,
+  diagnosis only). On mmvq tg (about 33M records per second produced) the delivery thread copies
+  every record into the CPU queue one by one (write_entry, about 11 ns each) and the scheduler
+  waits 4x a pass's CPU work before the next, so delivery runs at about a fifth of a core: a
+  ceiling near 17-18M records per second, about half dropped whatever the stream size (E 262K to
+  8.9M: 54 -> 49%). Queue room never held a seal (consumer not the limit). Fix candidates: bulk
+  delivery, a different guard; not done.
 - Open: Gum's per-function usage counter under many threads; the agent's own load time (about
   9 ms); the CUDA late path (`bpftime attach` to a running GPU process; 5–9 µs per launch slower
   than official's); fixes not yet offered upstream.
