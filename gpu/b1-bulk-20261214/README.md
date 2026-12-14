@@ -92,3 +92,9 @@ are the price of the extra records at the same cost per record, not a slower pat
 | delivery thread under 10% of a core | missed: about 20% (the guard sets the duty, not the work) |
 | port-ropek unchanged | pp unchanged; tg 0.2-0.25 points above R2 in both passes |
 | port-mmvq overhead not predicted | 39.5-40.7% |
+
+## Decision
+
+Kept (user 12-14, after the fit: "保留 B1"). bpftime 8dac5b074 adds the implementation note
+(`runtime/src/bpf_map/gpu/README.md`, "Record stream bulk consume") and a CLAUDE.md rule.
+`build-cuda` is B1; frozen `builds/b1b-83daa3cf2`.
