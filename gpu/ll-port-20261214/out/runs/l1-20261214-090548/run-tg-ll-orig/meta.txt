@@ -1,0 +1,8 @@
+name=ll-l1-20261214-090548-tg-ll-orig exdir=/home/jetson/src/bpftime-gpu-work/proto/ll
+server: SRV_ENV='BPFTIME_MAP_GPU_THREAD_COUNT=524288 PT_UPROBE_PATH=/usr/local/cuda-13.2/targets/sbsa-linux/lib/libcudart.so.13.2.86 PT_UPROBE_OFF=0x77ff8 PT_VICTIM_COMM=llama-bench PT_KERNEL_LIB=/home/jetson/src/workloads/llama.cpp/build-ptx87/bin/libggml-cuda.so.1.0.0 PT_KERNEL_VADDR=0x3b80330 PT_LAUNCH_LIB=/usr/local/cuda-13.2/targets/sbsa-linux/lib/libcudart.so.13.2.86 PT_LAUNCH_VADDR=0x77ff8 PT_GT_RAW_OFFSET_NS=45617652704 PT_DRAIN_US=10000' ./pt_loader_ll /home/jetson/src/bpftime-gpu-work/proto/ll/bpf/launchlate.orig.bpf.o /home/jetson/src/bpftime-gpu-work/runs/ll-l1-20261214-090548-tg-ll-orig
+victim: VIC_ENV='BPFTIME_PTXPASS_LIBRARIES=/home/jetson/src/bpftime-gpu-work/builds/r2-4cdabd4c6/attach/nv_attach_impl/pass/ptxpass_kprobe_entry/libptxpass_kprobe_entry.so:/home/jetson/src/bpftime-gpu-work/builds/r2-4cdabd4c6/attach/nv_attach_impl/pass/ptxpass_kretprobe/libptxpass_kretprobe.so:/home/jetson/src/bpftime-gpu-work/builds/r2-4cdabd4c6/attach/nv_attach_impl/pass/ptxpass_kprobe_memcapture/libptxpass_kprobe_memcapture.so BPFTIME_CUDA_MODULE_CACHE_DIR=/home/jetson/src/bpftime-gpu-work/proto/ll/cache GGML_CUDA_DISABLE_GRAPHS=1' NO_AGENT='' /home/jetson/src/workloads/llama.cpp/build-ptx87/bin/llama-bench -m /home/jetson/src/workloads/models/tinyllama-1.1b-chat-v1.0.Q4_K_M.gguf -r 5 -o json -p 0 -n 128
+start 2026-12-14 09:06:27.784777610
+server ready 09:06:28.994384594
+client_rc=0 client_ms=11294
+server_rc=0
+end 2026-12-14 09:06:46.330045291

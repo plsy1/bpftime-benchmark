@@ -1,0 +1,29 @@
+passes ['l1', 'l2']; items 20; invalid 0
+
+== pp: base 2483.00 / 2497.96 t/s, resolution %: 0.048 / 0.698
+  up-only  t/s 2481.00 / 2485.10  overhead 0.08% / 0.51%      (beyond, within)
+           host 132
+           host 132
+  ll-orig  t/s 2462.08 / 2463.61  overhead 0.84% / 1.38%      (beyond, beyond)
+           queue [132, 132, 0, 0] hist [0, 0, 0, 0, 1, 6, 59, 66, 0, 0]
+           queue [132, 132, 0, 0] hist [0, 0, 0, 0, 1, 6, 59, 66, 0, 0]
+  ll-port  t/s 2461.18 / 2479.02  overhead 0.88% / 0.76%      (beyond, beyond)
+           host 132 device 132 paired 132 neg 0 hist [0, 0, 0, 0, 1, 6, 59, 66, 0, 0] p50 100.508 ms
+           host 132 device 132 paired 132 neg 0 hist [0, 0, 0, 0, 1, 6, 59, 66, 0, 0] p50 100.745 ms
+  ll-port - ll-orig: +0.04 / -0.62 points -> within
+  ll-port - up-only: +0.80 / +0.24 points -> mixed
+  ll-orig - up-only: +0.76 / +0.86 points -> mixed
+
+== tg: base 62.54 / 62.97 t/s, resolution %: 0.199 / 0.388
+  up-only  t/s 62.81 / 63.03      overhead -0.42% / -0.09%    (beyond, within)
+           host 14102
+           host 14102
+  ll-orig  t/s 61.67 / 61.74      overhead 1.40% / 1.96%      (beyond, beyond)
+           queue [14102, 14102, 0, 0] hist [0, 0, 0, 640, 644, 11539, 1279, 0, 0, 0]
+           queue [14102, 14102, 0, 0] hist [0, 0, 0, 641, 647, 11536, 1278, 0, 0, 0]
+  ll-port  t/s 62.17 / 62.44      overhead 0.60% / 0.84%      (beyond, beyond)
+           host 14102 device 14102 paired 14102 neg 0 hist [0, 0, 0, 640, 679, 12101, 682, 0, 0, 0] p50 5.109 ms
+           host 14102 device 14102 paired 14102 neg 0 hist [0, 0, 0, 640, 697, 12107, 658, 0, 0, 0] p50 5.067 ms
+  ll-port - ll-orig: -0.80 / -1.12 points -> cheaper in both passes
+  ll-port - up-only: +1.01 / +0.93 points -> dearer in both passes
+  ll-orig - up-only: +1.81 / +2.05 points -> dearer in both passes

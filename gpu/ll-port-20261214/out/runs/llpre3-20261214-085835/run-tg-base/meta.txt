@@ -1,0 +1,8 @@
+name=ll-llpre3-20261214-085835-tg-base exdir=/home/jetson/src/bpftime-gpu-work/proto/tools
+server: SRV_ENV='BPFTIME_MAP_GPU_THREAD_COUNT=524288 PT_UPROBE_PATH=/usr/local/cuda-13.2/targets/sbsa-linux/lib/libcudart.so.13.2.86 PT_UPROBE_OFF=0x77ff8 PT_VICTIM_COMM=llama-bench PT_KERNEL_LIB=/home/jetson/src/workloads/llama.cpp/build-ptx87/bin/libggml-cuda.so.1.0.0 PT_KERNEL_VADDR=0x3b80330 PT_LAUNCH_LIB=/usr/local/cuda-13.2/targets/sbsa-linux/lib/libcudart.so.13.2.86 PT_LAUNCH_VADDR=0x77ff8 PT_GT_RAW_OFFSET_NS= PT_DRAIN_US=10000' ./pt_loader /home/jetson/src/bpftime-gpu-work/proto/tools/bpf/noop_test.bpf.o /home/jetson/src/bpftime-gpu-work/runs/ll-llpre3-20261214-085835-tg-base
+victim: VIC_ENV='' NO_AGENT='1' /home/jetson/src/workloads/llama.cpp/build-ptx87/bin/llama-bench -m /home/jetson/src/workloads/models/tinyllama-1.1b-chat-v1.0.Q4_K_M.gguf -r 5 -o json -p 0 -n 128
+start 2026-12-14 09:01:04.538565055
+server ready 09:01:05.747922066
+client_rc=0 client_ms=10033
+server_rc=0
+end 2026-12-14 09:01:21.822932477

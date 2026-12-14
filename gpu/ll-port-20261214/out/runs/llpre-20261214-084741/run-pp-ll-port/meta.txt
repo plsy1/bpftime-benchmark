@@ -1,0 +1,8 @@
+name=ll-llpre-20261214-084741-pp-ll-port exdir=/home/jetson/src/bpftime-gpu-work/proto/ll
+server: SRV_ENV='BPFTIME_MAP_GPU_THREAD_COUNT=524288 PT_UPROBE_PATH=/home/jetson/src/workloads/llama.cpp/build-ptx87/bin/libggml-cuda.so.1.0.0 PT_UPROBE_OFF=0x3a7fd0 PT_GT_RAW_OFFSET_NS=-40830759514 PT_DRAIN_US=10000' ./pt_loader_ll /home/jetson/src/bpftime-gpu-work/proto/ll/bpf/launchlate.port.bpf.o /home/jetson/src/bpftime-gpu-work/runs/ll-llpre-20261214-084741-pp-ll-port
+victim: VIC_ENV='BPFTIME_PTXPASS_LIBRARIES=/home/jetson/src/bpftime-gpu-work/builds/r2-4cdabd4c6/attach/nv_attach_impl/pass/ptxpass_kprobe_entry/libptxpass_kprobe_entry.so:/home/jetson/src/bpftime-gpu-work/builds/r2-4cdabd4c6/attach/nv_attach_impl/pass/ptxpass_kretprobe/libptxpass_kretprobe.so:/home/jetson/src/bpftime-gpu-work/builds/r2-4cdabd4c6/attach/nv_attach_impl/pass/ptxpass_kprobe_memcapture/libptxpass_kprobe_memcapture.so BPFTIME_CUDA_MODULE_CACHE_DIR=/home/jetson/src/bpftime-gpu-work/proto/ll/cache ' NO_AGENT='' /home/jetson/src/workloads/llama.cpp/build-ptx87/bin/llama-bench -m /home/jetson/src/workloads/models/tinyllama-1.1b-chat-v1.0.Q4_K_M.gguf -r 5 -o json -p 512 -n 0
+start 2026-12-14 08:48:58.002929341
+server ready 08:48:59.212153703
+client_rc=0 client_ms=3440
+server_rc=0
+end 2026-12-14 08:49:08.699810568

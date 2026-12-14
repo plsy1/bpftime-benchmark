@@ -1,0 +1,18 @@
+56a57
+> 	u64 handle; /* A2 */
+90c91,99
+< 	if ((u64)func != expected)
+---
+> 	// A2: CUDA 13 passes the stub's kernel handle (its static __handle) as arg 0; expected is
+> 	// the address of __handle, its value is read once and kept in the map.
+> 	if (!target->handle) {
+> 		u64 handle = 0;
+> 		if (bpf_probe_read_user(&handle, sizeof(handle), (const void *)expected) || !handle)
+> 			return 0;
+> 		target->handle = handle;
+> 	}
+> 	if ((u64)func != target->handle)
+144c153
+< SEC("kprobe/_Z9rope_normILb1ELb0Ef6__halfEvPKT1_PT2_iiiiiPKifff14rope_corr_dimsfPKfPKli")
+---
+> SEC("kprobe/_Z9rope_normILb1ELb0Ef6__halfEvPKT1_PT2_iiiiiiiiiiiPKifff14rope_corr_dimsfPKfPKlib")
