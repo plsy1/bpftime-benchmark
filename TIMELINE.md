@@ -978,7 +978,7 @@ and fp16 convolution.
   stream delivers every mul_mat_vec_q record (0 dropped at the largest stream, 0.3% at 262,144).
   Equal-output comparison on llama.cpp tg: ours 41.0-41.3%, Neutrino 62.9-63.5%, both delivering
   all 491M records; ours is on B1's fitted line. Against B1 the cell is 0.11-0.16 ms per token over
-  the rule's written allowance in both passes (B1's reference ran below the line); user to decide.
+  the rule's written allowance in both passes (B1's reference ran below the line); user kept B2.
 - Open: Gum's per-function usage counter under many threads; the agent's own load time (about
   9 ms); the CUDA late path (`bpftime attach` to a running GPU process; 5–9 µs per launch slower
   than official's); fixes not yet offered upstream.
