@@ -927,6 +927,12 @@ and fp16 convolution.
   `gpu/r2-scangrid-20261213`): the record stream's scan kernel now launches at most the default
   size's 128 blocks. A stream sized to keep every record now costs 0.4% on generation (was 6.5%)
   and 5.7-6.5% on the prompt (was 8.7-8.9%; gpu_ext's rings 18.6%), every record delivered.
+- GPU map model, 12-14: gpu_ext's launchlate ported with the pairing moved to the CPU (results
+  `gpu/ll-port-20261214`): the GPU only records each start in our record stream, the host uprobe's
+  times go to a CPU ring buffer, the loader pairs them. On llama.cpp (graphs off) every launch
+  paired and the histograms fall in the same bins as gpu_ext's form; tg overhead 0.6-0.8% against 1.4-2.0% for
+  gpu_ext's host-shared queue, pp within resolution. Running gpu_ext's form here took four fixes
+  (attach at cudaLaunchKernel, CUDA 13 kernel handles, globaltimer = MONOTONIC_RAW, graphs off).
 - Open: Gum's per-function usage counter under many threads; the agent's own load time (about
   9 ms); the CUDA late path (`bpftime attach` to a running GPU process; 5–9 µs per launch slower
   than official's); fixes not yet offered upstream.
