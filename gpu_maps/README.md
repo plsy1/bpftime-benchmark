@@ -7,6 +7,9 @@ bpftime is its first host; Neutrino is the planned second one.
 | Directory | Contents | May include |
 |---|---|---|
 | `layout/` | `gpu_devhash_layout.h` (1533's block), `gpu_recstream_layout.h` (1534's block), the device functions (`devhash/devhash.cu`, `recstream/recstream.cu`, `recstream/recstream_reader.cu`) and their PTX as checked-in headers (`devhash_ptx.h`, `devhash_test_ptx.h`, `recstream_ptx.h`, `recstream_test_ptx.h`) | std only |
+| `host/` | `gpu_maps_host.h`: the interface a host implements (C-callable: log sink, consumer wake-up, the layer's own launches and synchronizations, the application's sync count and listener, at-exit) | std |
+| `store/` | the record stream's area (1534): its word layout and every operation on it (status words, claims, queue positions, batch poll), as a view over the host's buffer | std, `layout/`, `host/` |
+| `deliver/` | the record stream's delivery: blocks, switch and scan kernels, consume (B2), schedule, exit | CUDA driver API, `store/`, `layout/`, `host/` |
 | `emit/` | `gpu_maps_emit.hpp`: the descriptors of 1531-1534 and the emitters that turn one map operation into PTX text | std, `layout/` |
 
 Regenerate the PTX headers after changing a device source or a layout
@@ -41,3 +44,12 @@ slot is how bpftime answers that.
 - `gpu_maps_emit` is a static library linked publicly into
   `bpftime_nv_attach_impl`, so the agent and the syscall server carry it; a
   frozen build is still five files.
+- Step X2 (12-15) moved the record stream's CPU side from
+  `runtime/src/bpf_map/gpu/nv_gpu_record_stream_map.cpp` (to `store/`) and its delivery from
+  `nv_gpu_record_stream_agent.cpp/.hpp` (to `deliver/`). The bodies are unchanged but for their
+  call targets (a moved-lines diff checks it: results `gpu/x2-recstream-20261215`); the delivery's
+  blocks are keyed by the area's address in the process and its generation instead of the map
+  object. bpftime keeps `nv_gpu_record_stream_map_impl` (the segment buffer, the bpf() semantics,
+  the per-record shim) and `recstream_agent::` as forwarders, and installs itself as the host
+  (`recstream_agent::install_host`: at a map's creation in the loader, at the first block in the
+  agent).

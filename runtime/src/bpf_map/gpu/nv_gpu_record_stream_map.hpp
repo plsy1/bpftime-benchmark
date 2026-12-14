@@ -35,6 +35,7 @@
 #include "bpf_map/map_common_def.hpp"
 #include "bpftime_shm.hpp"
 #include "gpu_recstream_layout.h"
+#include "recstream_store.hpp"
 #include <cstdint>
 
 namespace bpftime
@@ -50,36 +51,17 @@ bpftime_recstream::geometry recstream_geometry(uint64_t key_size,
 					       uint64_t value_size,
 					       uint64_t max_entries);
 
+// The bpftime side of a record stream map: the area in the shared segment
+// (the layer's layout, gpu_maps/store/recstream_store.hpp), the bpf()
+// semantics (status words through lookups; update and delete EPERM), the
+// per-record shim and its warnings. Every operation on the area is the
+// layer's (view()); the methods below forward to it.
 class nv_gpu_record_stream_map_impl {
     public:
-	// Words of the two headers (u64 indices from the area's start).
-	static constexpr uint64_t LINE_WORDS = 16; // 128 B
-	enum : uint64_t {
-		MH_MAGIC = 0,
-		MH_GEOMETRY = 1,
-		MH_E = 2,
-		MH_S = 3,
-		MH_QE = 4,
-		MH_LOWERED = 5, // the floor did not fit the byte cap
-		// random per map: an agent's block cache keys on (object,
-		// generation), a new map at an old object's address is another
-		MH_GENERATION = 6,
-		MH_CONSUMER = LINE_WORDS, // the consumer's pid (0: none)
-		// the per-record shim's last-seen counts (the claim's holder
-		// writes them)
-		MH_SHIM_DROPS_SEEN = LINE_WORDS + 1,
-		MH_SHIM_STATE_SEEN = LINE_WORDS + 2,
-		PH = bpftime_recstream::MAP_HEADER_BYTES / 8,
-		PH_PROD_POS = PH,
-		PH_CONS_POS = PH + LINE_WORDS,
-		PH_LAST_EPOCH = PH + 2 * LINE_WORDS,
-		PH_STATUS = PH + 3 * LINE_WORDS,
-		QUEUE_WORD = PH + bpftime_recstream::PRODUCER_HEADER_BYTES / 8
-	};
-	static_assert(PH_STATUS + bpftime_recstream::NUM_STATUS_WORDS <=
-			      QUEUE_WORD,
-		      "the status words fit the producer header");
-	static constexpr uint64_t AREA_MAGIC = 0x6d73724334353331ull;
+	static constexpr uint64_t LINE_WORDS =
+		bpftime_gpu_maps::recstream::LINE_WORDS;
+	static constexpr uint64_t AREA_MAGIC =
+		bpftime_gpu_maps::recstream::AREA_MAGIC;
 
 	// What the producer side of a batch poll hands over (bpftime_shm.hpp).
 	using batch_fn = int (*)(void *ctx,
@@ -144,7 +126,7 @@ class nv_gpu_record_stream_map_impl {
 	}
 	uint64_t generation() const
 	{
-		return words()[MH_GENERATION];
+		return words()[bpftime_gpu_maps::recstream::MH_GENERATION];
 	}
 	// the geometry word (STAGE1 section 8, GEOMETRY)
 	uint64_t geometry_word() const
@@ -156,87 +138,83 @@ class nv_gpu_record_stream_map_impl {
 	{
 		return (const uint8_t *)words();
 	}
+	// The layer's view of the area at this process's address.
+	bpftime_gpu_maps::recstream::area_view view()
+	{
+		return bpftime_gpu_maps::recstream::area_view(words(), e, s,
+							      slot, qe);
+	}
 
-	// ---- status words
-	// STATE as a lookup reports it: DIED for a LIVE owner kill(pid, 0)
-	// reports gone, when STATE and OWNER_PID still hold the same values
-	// after the probe (nothing is stored)
-	uint64_t state_word();
+	// ---- the layer's operations (recstream_store.hpp says what each does)
+	uint64_t state_word()
+	{
+		return view().state_word();
+	}
 	uint64_t status_load(uint32_t w)
 	{
-		return __atomic_load_n(word(PH_STATUS + w), __ATOMIC_RELAXED);
+		return view().status_load(w);
 	}
-	// The owner's agent (or, for the map-level words, any producer
-	// process) at a consumed pass: relaxed stores and adds, then
-	// publish_status.
 	void status_store(uint32_t w, uint64_t v)
 	{
-		__atomic_store_n(word(PH_STATUS + w), v, __ATOMIC_RELAXED);
+		view().status_store(w, v);
 	}
 	void status_add(uint32_t w, uint64_t d)
 	{
-		__atomic_fetch_add(word(PH_STATUS + w), d, __ATOMIC_RELAXED);
+		view().status_add(w, d);
 	}
-	void status_max(uint32_t w, uint64_t v);
-	// DELIVERIES + 1 (release): the words stored before it are seen by a
-	// lookup that sees the new count
-	void publish_status();
-
-	// ---- the producer (the owning process's agent)
-	// The claim: OWNER_PID 0 -> pid. On success: the gauges (OPEN,
-	// PENDING), READER_STATE and EXIT_DELIVERY start at 0, STATE = LIVE,
-	// and *seed_epoch = the last clean exit's epoch + 1 (1 for the first
-	// owner), from which the agent's device epoch starts. The cumulative
-	// words are kept: a new owner adds to them.
-	bool claim_producer(uint64_t pid, uint64_t *seed_epoch);
-	// A clean exit of the owner: STATE = EXITED, the last epoch, then
-	// OWNER_PID pid -> 0. False (nothing changed) when pid is not the
-	// owner.
-	bool release_producer(uint64_t pid, uint64_t last_epoch);
-	// The owner's position (the next entry it writes) and the consumer's.
+	void status_max(uint32_t w, uint64_t v)
+	{
+		view().status_max(w, v);
+	}
+	void publish_status()
+	{
+		view().publish_status();
+	}
+	bool claim_producer(uint64_t pid, uint64_t *seed_epoch)
+	{
+		return view().claim_producer(pid, seed_epoch);
+	}
+	bool release_producer(uint64_t pid, uint64_t last_epoch)
+	{
+		return view().release_producer(pid, last_epoch);
+	}
 	uint64_t producer_position()
 	{
-		return __atomic_load_n(word(PH_PROD_POS), __ATOMIC_RELAXED);
+		return view().producer_position();
 	}
 	uint64_t consumer_position()
 	{
-		return __atomic_load_n(word(PH_CONS_POS), __ATOMIC_ACQUIRE);
+		return view().consumer_position();
 	}
 	uint8_t *entry_at(uint64_t pos)
 	{
-		return (uint8_t *)word(QUEUE_WORD) + (pos % qe) * slot;
+		return view().entry_at(pos);
 	}
-	// Writes entry pos: the header word, the record's words, zeros to S.
 	void write_entry(uint64_t pos, uint64_t header, const void *record,
-			 uint64_t record_words);
-	// prod_pos = pos (release): entries before pos are the consumer's.
+			 uint64_t record_words)
+	{
+		view().write_entry(pos, header, record, record_words);
+	}
 	void publish_entries(uint64_t pos)
 	{
-		__atomic_store_n(word(PH_PROD_POS), pos, __ATOMIC_RELEASE);
+		view().publish_entries(pos);
 	}
-
-	// ---- the consumer
-	// The consumer claim for pid: 0, or EBUSY (another live consumer).
-	int claim_consumer(uint64_t pid);
-	// Gives pid's consumer claim back (no effect for another pid).
-	void release_consumer(uint64_t pid);
+	int claim_consumer(uint64_t pid)
+	{
+		return view().claim_consumer(pid);
+	}
+	void release_consumer(uint64_t pid)
+	{
+		view().release_consumer(pid);
+	}
 	uint64_t consumer_pid()
 	{
-		return __atomic_load_n(word(MH_CONSUMER), __ATOMIC_ACQUIRE);
+		return view().consumer_pid();
 	}
-	// Whether entries wait to be handed over.
 	bool has_entries()
 	{
-		return __atomic_load_n(word(PH_PROD_POS), __ATOMIC_ACQUIRE) !=
-		       __atomic_load_n(word(PH_CONS_POS), __ATOMIC_ACQUIRE);
+		return view().has_entries();
 	}
-	// One walk of the queue for pid (claimed first): batches of
-	// consecutive entries of one epoch, one size and one LATE flag, not
-	// wrapping the queue's end, up to max_records records (0: no limit);
-	// cons_pos is released and CONSUMED added after each callback. A
-	// callback that returns non-zero ends the walk after its batch. The
-	// process's threads walk one at a time; a callback must not poll.
-	// Returns the records handed over, or -1 with errno EBUSY.
 	int64_t poll_batches(uint64_t pid, batch_fn fn, void *ctx,
 			     uint64_t max_records);
 	// The old symbol's shim: fn(record, record bytes, ctx) once per
@@ -245,8 +223,10 @@ class nv_gpu_record_stream_map_impl {
 	int64_t poll_records(uint64_t pid,
 			     void (*fn)(const void *, uint64_t, void *),
 			     void *ctx);
-	// The drop and loss words the shim watches, summed.
-	uint64_t drops_and_losses();
+	uint64_t drops_and_losses()
+	{
+		return view().drops_and_losses();
+	}
 };
 } // namespace bpftime
 

@@ -656,7 +656,9 @@ Details: `attach/nv_attach_impl/README.md`, "CUDA Attach: Load-Time Substitution
   `any_running` only try-locks; the watcher thread runs in relaxed capture mode.
 - Lanes of a warp take the host-call lock in turn (no intra-warp spin). Map lookups return NULL
   for host memory the GPU cannot reach; the watcher makes the primary context current at start.
-- The agent launches its own kernels only through `probed_launch_activity::agent_launch`; the
+- The agent launches its own kernels only through `probed_launch_activity::agent_launch` (the
+  record stream's delivery, in `gpu_maps/deliver`, through the host's `own_launch`, which bpftime
+  maps to it); the
   `cuLaunchKernel` hook passes such a launch to the original before any other step (its
   probed-code check waits for `load_substitution_mutex`).
 - The record stream's scan kernel strides over the records written; launch it with
@@ -683,8 +685,10 @@ Details: `attach/nv_attach_impl/README.md`, "CUDA Attach: Effects On The Applica
 
 ## GPU Map Model Layer (gpu_maps)
 
-- `gpu_maps/layout` and `gpu_maps/emit` include no bpftime header: their CMake targets see only
-  `gpu_maps/`. Recognizing map operations in llvmbpf's PTX stays in
+- `gpu_maps/` includes no bpftime header: its CMake targets see only `gpu_maps/` (and CUDA's
+  headers for `deliver`). The layer reaches its host only through `gpu_maps/host/gpu_maps_host.h`
+  (set once, before the first block; bpftime: `recstream_agent::install_host`); its diagnostics go
+  to the host's sink, never the application's stdio. Recognizing map operations in llvmbpf's PTX stays in
   `attach/nv_attach_impl/nv_thread_local_routing.cpp`; the emitters take values and register
   names, never llvmbpf text.
 - A change to an emitter or a device source must keep the patched PTX of the reference probe
