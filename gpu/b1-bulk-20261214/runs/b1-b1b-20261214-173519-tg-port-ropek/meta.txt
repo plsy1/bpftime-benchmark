@@ -1,0 +1,8 @@
+name=b1-b1b-20261214-173519-tg-port-ropek exdir=/home/jetson/src/bpftime-gpu-work/proto/srec
+server: SRV_ENV='BPFTIME_SHM_MEMORY_MB=1024 PT_DRAIN_US=10000 PT_REC_SZ=16 BPFTIME_GPU_REC_MIN_ENTRIES=4194304 BPFTIME_GPU_REC_MAX_MB=1024' ./pt_loader_srec /home/jetson/src/bpftime-gpu-work/proto/nb/bpf/bs-ropek.bpf.o /home/jetson/src/bpftime-gpu-work/runs/b1-b1b-20261214-173519-tg-port-ropek
+victim: VIC_ENV='BPFTIME_PTXPASS_LIBRARIES=/home/jetson/src/bpftime-gpu-work/builds/b1b-83daa3cf2/attach/nv_attach_impl/pass/ptxpass_kprobe_entry/libptxpass_kprobe_entry.so:/home/jetson/src/bpftime-gpu-work/builds/b1b-83daa3cf2/attach/nv_attach_impl/pass/ptxpass_kretprobe/libptxpass_kretprobe.so:/home/jetson/src/bpftime-gpu-work/builds/b1b-83daa3cf2/attach/nv_attach_impl/pass/ptxpass_kprobe_memcapture/libptxpass_kprobe_memcapture.so BPFTIME_CUDA_MODULE_CACHE_DIR=/home/jetson/src/bpftime-gpu-work/proto/nb/cache BPFTIME_SHM_MEMORY_MB=1024 GGML_CUDA_DISABLE_GRAPHS=1' NO_AGENT='' /home/jetson/src/workloads/llama.cpp/build-ptx87/bin/llama-bench -m /home/jetson/src/workloads/models/tinyllama-1.1b-chat-v1.0.Q4_K_M.gguf -r 5 -o json -p 0 -n 128
+start 2026-12-14 17:36:41.623753182
+server ready 17:36:43.840093804
+client_rc=0 client_ms=12255
+server_rc=0
+end 2026-12-14 17:37:02.290137725
