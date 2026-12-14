@@ -72,6 +72,8 @@ Three more facts the plan relies on (checked):
 Neutrino's changes stay a patch series on our working copy (`proto/neut`, diffs in results), as
 in the smoke test and baseline; nothing goes upstream.
 
+**Decided (user 12-14, "按建议来"): D1 (a), D2 (a), D3 (a), D4 its own step.**
+
 ## 3. Layout
 
 The repo rules decide most of it: the syscall server creates map objects with no CUDA and no
