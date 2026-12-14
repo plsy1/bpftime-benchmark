@@ -973,6 +973,12 @@ and fp16 convolution.
   Full delivery estimated at about 41% (Neutrino 63%).
   Neutrino in the same passes 62.9-63.2% with every record. rope_norm unchanged on pp, 0.2 points
   above R2 on tg. Delivery is still held to a fifth of a core by the 4x guard.
+- GPU map model, 12-14: B2, consume chunks cut at 64 KiB (bpftime ab730e285, results
+  gpu/b2-chunk-20261214): B1's header walk re-read each up-to-214 MB chunk from DRAM. Now the record
+  stream delivers every mul_mat_vec_q record (0 dropped at the largest stream, 0.3% at 262,144).
+  Equal-output comparison on llama.cpp tg: ours 41.0-41.3%, Neutrino 62.9-63.5%, both delivering
+  all 491M records; ours is on B1's fitted line. Against B1 the cell is 0.11-0.16 ms per token over
+  the rule's written allowance in both passes (B1's reference ran below the line); user to decide.
 - Open: Gum's per-function usage counter under many threads; the agent's own load time (about
   9 ms); the CUDA late path (`bpftime attach` to a running GPU process; 5–9 µs per launch slower
   than official's); fixes not yet offered upstream.
