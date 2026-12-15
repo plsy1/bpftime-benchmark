@@ -1,0 +1,18 @@
+# X4 C7 (RULES-x4): a warp-level count of rope_norm's exits in the map model's sum map, written
+# as a TOML probe because Neutrino's Python front end drops a register assignment of a constant.
+regs = 1
+
+[probe.thread_end]
+level = "warp"
+pos = "kernel"
+after = """mov.u64 %NR0, 1;
+SAVE [ cnt ] { %NR0 }"""
+
+[map.cnt]
+level = "warp"
+type = "sum"
+size = 8
+cap = 1
+
+[map.cnt.regs]
+n = [ "u64", "None",]

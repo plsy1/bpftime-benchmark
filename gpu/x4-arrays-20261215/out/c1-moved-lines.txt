@@ -1,0 +1,47 @@
+launch_hash_count                    identical
+launch_hash_rows                     identical
+launch_hash_snapshot                 identical
+now_ns                               identical
+env_ms                               identical
+state                                identical
+owned_here                           identical
+deliver_at_sync                      identical
+on_app_sync                          identical
+wait_stream                          identical
+prepare_locked                       identical
+nothing_to_deliver                   identical
+prepare_hash_locked                  identical
+deliver_locked                       DIFFERS:
+      @@ -132,6 +132,3 @@
+      -		{
+      -			// it takes a process-local mutex and makes system
+      -			// calls: no probe of this thread may run inside
+      -			attach::attach_callback_suppression_scope quiet;
+      -			holds = h.map->still_holds_claim();
+      -		}
+      +		// (bpftime's target brackets the call: it takes a process-local
+      +		// mutex and makes system calls, no probe of this thread may run)
+      +		holds = h.map->still_holds_claim();
+drain_loop                           identical
+final_delivery_at_exit               identical
+deliver_in_sync_call                 identical
+start_delivery                       identical
+register_device_hash                 DIFFERS:
+      @@ -1 +1 @@
+      -bool register_device_hash(nv_gpu_device_hash_map_impl *map,
+      +bool register_device_hash(hash_target *map,
+registered_hash_count_for_test       identical
+set_devhash_count_after_snapshot_for_test identical
+devhash_skipped_deliveries_for_test  identical
+set_devhash_delivery_failures_for_test identical
+register_device_array                DIFFERS:
+      @@ -1 +1 @@
+      -void register_device_array(nv_gpu_device_array_map_impl *map,
+      +void register_device_array(array_view *map,
+deliver_now                          identical
+hash_snapshot_ptx_for_test           identical
+hash_snapshot_for_test               identical
+moved functions compared: 27, with differences: 3
+not moved (stay in bpftime): ['array_next_key', 'block_of', 'device_shards', 'elem_delete', 'elem_lookup', 'elem_update', 'find_device_hash_copy', 'get_gpu_mem_buffer', 'make_device_hash_copy', 'map_get_next_key', 'nv_gpu_device_array_map_impl', 'nv_gpu_thread_local_map_impl', 'set_devhash_copy_failure_for_test', 'set_devhash_copy_hook_for_test']
+snapshot_ptx: 1248 bytes, byte-identical
+hash_snapshot_ptx: 5769 bytes, byte-identical
