@@ -68,9 +68,9 @@ launch's file, no bad record).
 | Leg 2, ours on Neutrino against stock Neutrino | **holds** in every cell, both passes: rope tg -24.4 / -24.7 points, rope pp -3.2 / -3.8, mmvq -25.0 / -25.4 |
 | Stock reproduces the baseline round (rope tg about 26%, pp 4.1-4.5%, mmvq about 63%) | rope tg 25.3-25.5%, mmvq 62.2%: yes; rope pp 4.87% (ga) and 4.53% (gb), slightly above the baseline's 4.11-4.46% |
 | Layer share on mmvq: (with - without record write) per delivered record, within 30% across hosts and of B1/B2's 8.95 ns | bpftime 11.13 / 11.20 ns, Neutrino 12.09 ns (gb; ga's 12.53 is from the invalid run): across hosts 8% apart, **holds**; against 8.95 ns: bpftime +24%, Neutrino +35%, **the Neutrino figure misses the 30% bound**. The 8.95 ns was the slope of the cost over delivered records between builds that dropped different shares (B1/B2 fit), while (with - without) is the whole cost of the write path per record; the prediction compared two different quantities |
-| Every record delivered in our runs | 1 run of 21 Neutrino-hosted mmvq runs since the sync hooks dropped records (ga, 1.0%) besides the three earlier ones; not reproduced under the trace (gc1-3: 2,384-2,413 passes, about 1.26 ms of work each, 6.9 ms apart, 0 drops) |
+| Every record delivered in our runs | Neutrino-hosted mmvq runs since the sync hooks: 4 of 20 dropped records (three consecutive early ones, 0.7-2.1%, and ga, 1.0%); 16 delivered every record, among them all nine traced runs (gc1-3: 2,384-2,413 passes, about 1.26 ms of work each, 6.9 ms apart). bpftime-hosted: none of its runs dropped |
 
 **Gate G: go.** Both legs hold: the layer runs under a second host at the same or lower cost, and far
-below that host's own storage. Open: the intermittent drops on Neutrino (2 runs at 0.7-2.1% and 1.0%
-since the sync hooks, the others none; cause unknown, a trace has not caught one), and the
+below that host's own storage. Open: the intermittent drops on Neutrino (4 of 20 runs; cause unknown, no traced run has
+dropped), and the
 layer-share prediction.
