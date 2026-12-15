@@ -1,0 +1,90 @@
+== runtime/src/bpf_map/gpu/nv_gpu_record_stream_agent.cpp -> gpu_maps/deliver/recstream_deliver.cpp
+  now_ns                   identical
+  env_ms                   identical
+  state                    identical
+  owned_here               identical
+  H                        identical
+  load_module              identical
+  on_sync                  identical
+  fail                     identical
+  used                     identical
+  flags_for                identical
+  launch                   identical
+  consume                  identical
+  due_ns                   identical
+  query                    identical
+  wait_pass                identical
+  drain_loop               identical
+  exit_passes              identical
+  exit_handler             identical
+  start_delivery           identical
+  make_device              identical
+  find_block               DIFFERS:
+      @@ -1 +1 @@
+      -CUdeviceptr find_block(const nv_gpu_record_stream_map_impl *map,
+      +CUdeviceptr find_block(const uint64_t *area_words, uint64_t generation,
+      @@ -7 +7,2 @@
+      -		if (r->map == map && r->generation == map->generation()) {
+      +		if (r->map->area_words() == area_words &&
+      +		    r->generation == generation) {
+  make_block               DIFFERS:
+      @@ -1 +1 @@
+      -CUdeviceptr make_block(nv_gpu_record_stream_map_impl *map)
+      +CUdeviceptr make_block(const area_view &area)
+      @@ -2,0 +3,3 @@
+      +	// the area's view for this call (a registered block keeps a copy)
+      +	area_view mv = area;
+      +	area_view *map = &mv;
+      @@ -7 +10,2 @@
+      -			if (r->map == map && r->generation == map->generation())
+      +			if (r->map->area_words() == map->area_words() &&
+      +			    r->generation == map->generation())
+      @@ -46 +50 @@
+      -		r->map = map;
+      +		r->map = new area_view(*map);
+  exit_now_for_test        identical
+  passes_for_test          identical
+  refuse_staging_for_test  identical
+  fail_next_query_for_test identical
+  fail_next_header_for_test identical
+  launches_for_test        identical
+== runtime/src/bpf_map/gpu/nv_gpu_record_stream_map.cpp -> gpu_maps/store/recstream_store.cpp
+  env_u64                  not moved (stays in bpftime or removed)
+  pid_alive                identical
+  recstream_geometry       not moved (stays in bpftime or removed)
+  nv_gpu_record_stream_map_impl not moved (stays in bpftime or removed)
+  elem_lookup              not moved (stays in bpftime or removed)
+  elem_update              not moved (stays in bpftime or removed)
+  elem_delete              not moved (stays in bpftime or removed)
+  map_get_next_key         not moved (stays in bpftime or removed)
+  state_word               identical
+  status_max               identical
+  publish_status           identical
+  claim_producer           identical
+  release_producer         identical
+  write_entry              identical
+  claim_consumer           identical
+  release_consumer         identical
+  poll_batches             identical
+  drops_and_losses         identical
+  poll_records             not moved (stays in bpftime or removed)
+== runtime/src/bpf_map/gpu/nv_gpu_record_stream_agent.hpp -> gpu_maps/deliver/recstream_deliver.hpp
+  scan_blocks              identical
+  grants                   identical
+  enqueue_slots            identical
+  find_block               DIFFERS:
+      @@ -1 +1 @@
+      -CUdeviceptr find_block(const nv_gpu_record_stream_map_impl *map,
+      +CUdeviceptr find_block(const uint64_t *area_words, uint64_t generation,
+      @@ -3,3 +3,4 @@
+      -// Makes this process's block of map once (a context current) and
+      -// registers it for delivery; returns it (0: refused). Never throws.
+      -CUdeviceptr make_block(nv_gpu_record_stream_map_impl *map);
+      +// Makes this process's block of the map once (a context current) and
+      +// registers it for delivery; returns it (0: refused). Never throws. The
+      +// area must stay at this address for the process's life.
+      +CUdeviceptr make_block(const area_view &area);
+      @@ -18 +19 @@
+      -} // namespace bpftime::recstream_agent
+      +} // namespace bpftime_gpu_maps::recstream
+functions with differences: 3

@@ -1,0 +1,481 @@
+sub	sp, sp, #0x110
+adrp	x0, ADDR <SYM>
+ldr	x0, [x0, #664]
+stp	x29, x30, [sp, #176]
+add	x29, sp, #0xb0
+stp	x19, x20, [sp, #192]
+stp	x21, x22, [sp, #208]
+stp	x25, x26, [sp, #240]
+ldr	x1, [x0]
+str	x1, [sp, #168]
+mov	x1, #0x0                   	// #0
+bl	ADDR <SYM>
+mov	x21, x0
+add	x0, x0, #0x112
+str	x0, [sp, #40]
+mov	w1, #0x1                   	// #1
+stlrb	w1, [x0]
+mov	w1, #0x2                   	// #2
+add	x0, sp, #0x38
+ldr	x19, [x21, #128]
+str	xzr, [sp, #56]
+str	w1, [sp, #64]
+bl	ADDR <SYM>
+mov	x0, x19
+bl	ADDR <SYM>
+add	x0, sp, #0x40
+str	x0, [sp, #32]
+bl	ADDR <SYM>
+adrp	x0, ADDR <SYM>
+add	x25, x21, #0x110
+add	x0, x0, #0x7c8
+stp	x23, x24, [sp, #224]
+add	x0, x0, #0x18
+str	x0, [sp, #24]
+stp	x27, x28, [sp, #256]
+nop
+ldarb	w0, [x25]
+tst	w0, #0xff
+b.ne	ADDR <SYM>  // b.any
+bl	ADDR <SYM>
+add	x19, x21, #0x30
+ldr	x1, [x21, #304]
+mov	x23, x0
+mov	x0, x19
+str	x19, [sp, #72]
+add	x23, x23, x1
+bl	ADDR <SYM>
+cbnz	w0, ADDR <SYM>
+ldrb	w0, [x21, #275]
+mov	w1, #0x1                   	// #1
+strb	w1, [sp, #80]
+tbnz	w0, #0, ADDR <SYM>
+mov	x0, x21
+stp	xzr, xzr, [sp, #88]
+str	xzr, [sp, #104]
+bl	ADDR <SYM>
+cbnz	w0, ADDR <SYM>
+add	x27, sp, #0x58
+add	x1, x21, #0x60
+mov	x0, x27
+bl	ADDR <SYM>
+mov	x0, x21
+add	x28, x21, #0x111
+bl	ADDR <SYM>
+stlrb	wzr, [x28]
+adrp	x26, ADDR <SYM>
+ldr	x26, [x26, #664]
+bl	ADDR <SYM>
+ldr	x1, [x0, #48]
+cbz	x1, ADDR <SYM>
+ldr	x0, [x0]
+blr	x1
+str	x0, [sp, #8]
+ldp	x20, x22, [sp, #88]
+cmp	x22, x20
+b.eq	ADDR <SYM>  // b.none
+adrp	x0, ADDR <SYM>
+ldr	x0, [x0, #664]
+str	x0, [sp, #16]
+b	ADDR <SYM>
+ldr	x0, [x19, #64]
+ldr	x26, [sp, #16]
+bl	ADDR <SYM>
+cbz	w0, ADDR <SYM>
+cmp	w0, #0x258
+b.eq	ADDR <SYM>  // b.none
+adrp	x26, ADDR <SYM>
+ldr	x26, [x26, #664]
+mov	x0, x19
+mov	x1, #0x2                   	// #2
+bl	ADDR <SYM>
+nop
+add	x20, x20, #0x8
+cmp	x22, x20
+b.eq	ADDR <SYM>  // b.none
+ldr	x19, [x20]
+ldrb	w0, [x19, #304]
+tbnz	w0, #0, ADDR <SYM>
+ldr	x0, [x19, #16]
+cbz	x0, ADDR <SYM>
+bl	ADDR <SYM>
+mov	x24, x0
+ldrb	w1, [x19, #80]
+tbnz	w1, #0, ADDR <SYM>
+ldrb	w1, [x19, #240]
+ldr	x0, [x19, #248]
+tst	x1, #0x1
+ldrb	w3, [x19, #24]
+ldp	x4, x1, [x21, #296]
+ldr	x2, [x19, #272]
+csel	x1, x1, x4, eq	// eq = none
+add	x2, x0, x2, lsl #2
+add	x0, x0, x1
+tbnz	w3, #0, ADDR <SYM>
+ldr	x3, [sp, #8]
+ldr	x1, [x19, #88]
+cmp	x3, x1
+b.ls	ADDR <SYM>  // b.plast
+ldr	x1, [x19, #248]
+ldr	x3, [x21, #288]
+add	x1, x1, x3
+cmp	x0, x1
+csel	x0, x0, x1, ls	// ls = plast
+cmp	x0, x2
+csel	x24, x0, x2, cs	// cs = hs, nlast
+bl	ADDR <SYM>
+cmp	x24, x0
+b.ls	ADDR <SYM>  // b.plast
+cmp	x23, x24
+add	x20, x20, #0x8
+csel	x23, x23, x24, ls	// ls = plast
+cmp	x22, x20
+b.ne	ADDR <SYM>  // b.any
+nop
+ldr	x20, [sp, #88]
+cbz	x20, ADDR <SYM>
+ldr	x1, [sp, #104]
+mov	x0, x20
+sub	x1, x1, x20
+bl	ADDR <SYM>
+ldrb	w0, [sp, #80]
+tbnz	w0, #0, ADDR <SYM>
+bl	ADDR <SYM>
+mov	x19, x0
+cmp	x0, x23
+b.cs	ADDR <SYM>  // b.hs, b.nlast
+add	x22, x21, #0xb0
+mov	x0, x22
+bl	ADDR <SYM>
+cbnz	w0, ADDR <SYM>
+sub	x19, x23, x19
+bl	ADDR <SYM>
+add	x19, x19, x0
+mov	x0, #0x94b3                	// #ADDR
+movk	x0, #0x26d6, lsl #16
+add	x24, x21, #0xe0
+movk	x0, #0xbe8, lsl #32
+movk	x0, #0x112e, lsl #48
+smulh	x20, x19, x0
+mov	x0, #0xca00                	// #ADDR
+movk	x0, #0x3b9a, lsl #16
+asr	x20, x20, #26
+sub	x20, x20, x19, asr #63
+msub	x23, x20, x0, x19
+ldarb	w0, [x25]
+tst	w0, #0xff
+b.eq	ADDR <SYM>  // b.none
+mov	x0, x22
+bl	ADDR <SYM>
+ldarb	w0, [x25]
+tst	w0, #0xff
+b.eq	ADDR <SYM>  // b.none
+ldr	x0, [sp, #32]
+adrp	x26, ADDR <SYM>
+ldr	x26, [x26, #664]
+bl	ADDR <SYM>
+ldr	x0, [sp, #56]
+bl	ADDR <SYM>
+ldp	x23, x24, [sp, #224]
+ldp	x27, x28, [sp, #256]
+ldr	x0, [sp, #40]
+stlrb	wzr, [x0]
+add	x19, x21, #0xb0
+mov	x0, x19
+bl	ADDR <SYM>
+cbnz	w0, ADDR <SYM>
+add	x0, x21, #0xe0
+bl	ADDR <SYM>
+ldr	x0, [sp, #168]
+ldr	x1, [x26]
+subs	x0, x0, x1
+mov	x1, #0x0                   	// #0
+b.ne	ADDR <SYM>  // b.any
+ldp	x29, x30, [sp, #176]
+mov	x0, x19
+ldp	x19, x20, [sp, #192]
+ldp	x21, x22, [sp, #208]
+ldp	x25, x26, [sp, #240]
+add	sp, sp, #0x110
+b	ADDR <SYM>
+ldarb	w0, [x28]
+tst	w0, #0xff
+b.ne	ADDR <SYM>  // b.any
+mov	x3, x27
+mov	x1, x22
+mov	x0, x24
+mov	w2, #0x1                   	// #1
+stp	x20, x23, [sp, #88]
+bl	ADDR <SYM>
+bl	ADDR <SYM>
+cmp	x19, x0
+b.gt	ADDR <SYM>
+ldarb	w0, [x25]
+tst	w0, #0xff
+b.ne	ADDR <SYM>  // b.any
+ldarb	w0, [x28]
+b	ADDR <SYM>
+ldr	x3, [x19]
+mov	x6, #0x1080                	// #4224
+ldr	x1, [x19, #48]
+ldr	x3, [x3]
+ldr	x5, [x19, #104]
+add	x3, x3, x6
+ldar	x4, [x3]
+sub	x6, x5, x4
+ldr	x3, [x19, #120]
+cmp	x1, x6
+b.cc	ADDR <SYM>  // b.lo, b.ul, b.last
+sub	x1, x1, x5
+add	x1, x1, x4
+cmp	x3, x1
+b.hi	ADDR <SYM>  // b.pmore
+ldr	x4, [x19, #32]
+sub	x1, x1, x3
+cmp	x4, x1
+b.hi	ADDR <SYM>  // b.pmore
+ldr	x4, [x19, #232]
+ldr	x1, [x19, #248]
+cbz	x4, ADDR <SYM>
+ldr	x4, [x21, #288]
+add	x1, x1, x4
+cmp	x0, x1
+csel	x0, x0, x1, ls	// ls = plast
+nop
+ldrb	w1, [x19, #24]
+tbz	w1, #0, ADDR <SYM>
+cbz	x3, ADDR <SYM>
+ldr	x1, [x19, #296]
+cmp	x0, x1
+csel	x0, x0, x1, ls	// ls = plast
+b	ADDR <SYM>
+bl	ADDR <SYM>
+ldrb	w1, [x19, #24]
+mov	w2, #0x0                   	// #0
+tbz	w1, #0, ADDR <SYM>
+ldr	x3, [x19]
+mov	x4, #0x1080                	// #4224
+ldr	x1, [x19, #48]
+ldr	x3, [x3]
+ldr	x5, [x19, #104]
+add	x3, x3, x4
+ldar	x4, [x3]
+sub	x6, x5, x4
+ldr	x3, [x19, #120]
+cmp	x1, x6
+b.cc	ADDR <SYM>  // b.lo, b.ul, b.last
+sub	x1, x1, x5
+add	x1, x1, x4
+cmp	x3, x1
+b.hi	ADDR <SYM>  // b.pmore
+ldr	x2, [x19, #32]
+sub	x1, x1, x3
+cmp	x2, x1
+cset	w2, ls	// ls = plast
+cbnz	x3, ADDR <SYM>
+adrp	x26, ADDR <SYM>
+ldr	x26, [x26, #664]
+mov	x1, x19
+mov	x0, x21
+bl	ADDR <SYM>
+tbz	w0, #0, ADDR <SYM>
+bl	ADDR <SYM>
+mov	x1, #0xc350                	// #ADDR
+add	x0, x0, x1
+cmp	x23, x0
+csel	x23, x23, x0, ls	// ls = plast
+b	ADDR <SYM>
+ldr	x1, [sp, #24]
+mov	w0, #0x0                   	// #0
+bl	ADDR <SYM>
+tst	w0, #0xff
+b.ne	ADDR <SYM>  // b.any
+adrp	x26, ADDR <SYM>
+ldr	x26, [x26, #664]
+mov	x0, x19
+mov	x2, #0x0                   	// #0
+mov	w1, #0x0                   	// #0
+bl	ADDR <SYM>
+ldrb	w0, [x19, #304]
+tbz	w0, #0, ADDR <SYM>
+b	ADDR <SYM>
+ldr	x0, [sp, #72]
+cbz	x0, ADDR <SYM>
+bl	ADDR <SYM>
+b	ADDR <SYM>
+str	xzr, [sp, #8]
+b	ADDR <SYM>
+mov	x7, #0xc350                	// #ADDR
+add	x24, x24, x7
+cmp	x23, x24
+csel	x23, x23, x24, ls	// ls = plast
+b	ADDR <SYM>
+ldrb	w1, [x19, #24]
+tbnz	w1, #0, ADDR <SYM>
+b	ADDR <SYM>
+ldr	x3, [x19, #296]
+orr	w1, w2, #0x2
+cmp	x0, x3
+csel	w2, w1, w2, cs	// cs = hs, nlast
+b	ADDR <SYM>
+ldr	x4, [x19, #256]
+ldr	x5, [x21, #296]
+add	x4, x4, x5
+cmp	x1, x4
+b.cs	ADDR <SYM>  // b.hs, b.nlast
+ldr	x4, [x21, #288]
+add	x1, x1, x4
+cmp	x0, x1
+csel	x0, x0, x1, ls	// ls = plast
+b	ADDR <SYM>
+mov	x0, x19
+bl	ADDR <SYM>
+b	ADDR <SYM>
+adrp	x26, ADDR <SYM>
+ldr	x26, [x26, #664]
+ldr	x1, [sp, #168]
+ldr	x2, [x26]
+subs	x1, x1, x2
+mov	x2, #0x0                   	// #0
+b.ne	ADDR <SYM>  // b.any
+add	x27, sp, #0x58
+bl	ADDR <SYM>
+stp	x23, x24, [sp, #224]
+stp	x27, x28, [sp, #256]
+bl	ADDR <SYM>
+adrp	x26, ADDR <SYM>
+ldr	x26, [x26, #664]
+ldr	x1, [sp, #168]
+ldr	x2, [x26]
+subs	x1, x1, x2
+mov	x2, #0x0                   	// #0
+b.ne	ADDR <SYM>  // b.any
+bl	ADDR <SYM>
+adrp	x26, ADDR <SYM>
+ldr	x26, [x26, #664]
+ldr	x1, [sp, #168]
+ldr	x2, [x26]
+subs	x1, x1, x2
+mov	x2, #0x0                   	// #0
+b.ne	ADDR <SYM>  // b.any
+bl	ADDR <SYM>
+ldr	x1, [sp, #168]
+ldr	x2, [x26]
+subs	x1, x1, x2
+mov	x2, #0x0                   	// #0
+stp	x23, x24, [sp, #224]
+stp	x27, x28, [sp, #256]
+b.ne	ADDR <SYM>  // b.any
+bl	ADDR <SYM>
+mov	x1, x0
+mov	x0, x19
+mov	x19, x1
+bl	ADDR <SYM>
+bl	ADDR <SYM>
+ldr	x0, [sp, #168]
+ldr	x1, [x26]
+subs	x0, x0, x1
+mov	x1, #0x0                   	// #0
+stp	x23, x24, [sp, #224]
+stp	x27, x28, [sp, #256]
+b.eq	ADDR <SYM>  // b.none
+bl	ADDR <SYM>
+mov	x19, x0
+mov	x20, x1
+ldr	x0, [sp, #32]
+bl	ADDR <SYM>
+ldr	x0, [sp, #56]
+bl	ADDR <SYM>
+ldp	x23, x24, [sp, #224]
+mov	x0, x19
+ldp	x27, x28, [sp, #256]
+cmp	x20, #0x1
+b.ne	ADDR <SYM>  // b.any
+bl	ADDR <SYM>
+add	x19, sp, #0x88
+ldr	x1, [x0]
+ldr	x1, [x1, #16]
+blr	x1
+mov	x4, x0
+adrp	x1, ADDR <SYM>
+add	x3, sp, #0x70
+mov	x8, x19
+add	x1, x1, #0x348
+mov	x2, #0xa1                  	// #161
+mov	x0, #0x2c                  	// #44
+str	x4, [sp, #112]
+bl	ADDR <SYM>
+adrp	x1, ADDR <SYM>
+mov	x3, x19
+add	x1, x1, #0x2f8
+mov	w2, #0x270                 	// #624
+mov	w0, #0x4                   	// #4
+bl	ADDR <SYM>
+mov	x0, x19
+bl	ADDR <SYM>
+bl	ADDR <SYM>
+b	ADDR <SYM>
+adrp	x26, ADDR <SYM>
+ldr	x26, [x26, #664]
+mov	x20, x1
+b	ADDR <SYM>
+mov	x19, x0
+mov	x20, x1
+mov	x0, x27
+bl	ADDR <SYM>
+ldrb	w0, [sp, #80]
+tbz	w0, #0, ADDR <SYM>
+add	x0, sp, #0x48
+bl	ADDR <SYM>
+b	ADDR <SYM>
+mov	x19, x0
+mov	x20, x1
+mov	x0, x22
+bl	ADDR <SYM>
+adrp	x26, ADDR <SYM>
+ldr	x26, [x26, #664]
+b	ADDR <SYM>
+mov	x19, x0
+mov	x20, x1
+mov	x0, x21
+bl	ADDR <SYM>
+adrp	x26, ADDR <SYM>
+ldr	x26, [x26, #664]
+b	ADDR <SYM>
+bl	ADDR <SYM>
+add	x19, sp, #0x88
+adrp	x1, ADDR <SYM>
+mov	x8, x19
+add	x1, x1, #0x378
+mov	x2, #0x0                   	// #0
+mov	x3, #0x0                   	// #0
+mov	x0, #0x27                  	// #39
+bl	ADDR <SYM>
+adrp	x1, ADDR <SYM>
+mov	x3, x19
+add	x1, x1, #0x2f8
+mov	w2, #0x273                 	// #627
+mov	w0, #0x4                   	// #4
+bl	ADDR <SYM>
+mov	x0, x19
+bl	ADDR <SYM>
+bl	ADDR <SYM>
+b	ADDR <SYM>
+mov	x1, x0
+mov	x0, x19
+mov	x19, x1
+bl	ADDR <SYM>
+bl	ADDR <SYM>
+ldr	x0, [sp, #168]
+ldr	x1, [x26]
+subs	x0, x0, x1
+mov	x1, #0x0                   	// #0
+stp	x23, x24, [sp, #224]
+stp	x27, x28, [sp, #256]
+b.ne	ADDR <SYM>  // b.any
+mov	x0, x19
+bl	ADDR <SYM>
+mov	x19, x0
+b	ADDR <SYM>
+mov	x19, x0
+b	ADDR <SYM>
