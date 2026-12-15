@@ -1,0 +1,70 @@
+#ifndef BPFTIME_GPU_MAPS_C_H
+#define BPFTIME_GPU_MAPS_C_H
+/* The map model's C interface for hosts other than bpftime (plan
+ * gpu/extract-plan-20261214, step X3). Two libraries:
+ *   libgpu_maps_emit_c.so    the record stream's emitter and device functions
+ *                            (no CUDA: a host's patcher can load it alone)
+ *   libgpu_maps_stream_c.so  a record stream in the host's process: its area,
+ *                            device block, delivery, batch poll and status
+ * Set the host interface (gpu_maps_c_set_host, a gpu_maps_host of
+ * gpu_maps_host.h) before opening a stream. */
+#include <stdint.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/* ---- libgpu_maps_emit_c.so */
+/* The PTX of one record output on a stream with this device block and
+ * packed info: the record's generic address is in register ptr, the result
+ * goes to register ret; n numbers the labels (unique per function); ptr_ok:
+ * the host placed the record in an 8-aligned buffer. *emitted: 1 for the
+ * emit, 0 for a counted refusal. Free the text with gpu_maps_c_free. */
+char *gpu_maps_c_record_output(uint64_t base, uint64_t packed, int fd, int n,
+			       int64_t size, int ptr_ok, const char *ptr,
+			       const char *ret, int *emitted);
+void gpu_maps_c_free(char *text);
+/* The device functions record output calls, to put once before a patched
+ * module's first function (needs sm_70 or later). */
+const char *gpu_maps_c_recstream_ptx(void);
+
+/* ---- libgpu_maps_stream_c.so */
+struct gpu_maps_host;
+void gpu_maps_c_set_host(const struct gpu_maps_host *host);
+struct gpu_maps_c_stream;
+struct gpu_maps_c_batch {
+	uint64_t epoch;
+	uint32_t first_idx;
+	uint32_t count;
+	uint32_t rec_bytes;
+	uint32_t flags;
+	const void *data; /* count entries of slot_bytes: an 8-byte header, then
+			     the record */
+};
+/* Opens a stream of records of record_bytes (a multiple of 8): its area in
+ * this process, its device block in the current context, the delivery
+ * thread. min_entries and max_mb as bpftime's BPFTIME_GPU_REC_MIN_ENTRIES
+ * and BPFTIME_GPU_REC_MAX_MB (0: the defaults). NULL on failure. */
+struct gpu_maps_c_stream *gpu_maps_c_stream_open(uint64_t record_bytes,
+						 uint64_t min_entries,
+						 uint64_t max_mb,
+						 uint64_t *base,
+						 uint64_t *packed);
+/* One walk of the queue by this process (the consumer claim is taken):
+ * the records handed over, or -1. */
+int64_t gpu_maps_c_stream_poll(struct gpu_maps_c_stream *s,
+			       int (*fn)(void *ctx,
+					 const struct gpu_maps_c_batch *b),
+			       void *ctx, uint64_t max_records);
+uint64_t gpu_maps_c_stream_slot_bytes(struct gpu_maps_c_stream *s);
+uint64_t gpu_maps_c_stream_entries(struct gpu_maps_c_stream *s);
+/* Status word w (gpu_recstream_layout.h, SW_*: DELIVERIES 0, ATTEMPTS 4,
+ * ENQUEUED 6, CONSUMED 7, EXIT_DELIVERY 24, ...), or GPU_MAPS_C_DROPS: every
+ * drop and loss word summed. */
+#define GPU_MAPS_C_DROPS 0xffffffffu
+uint64_t gpu_maps_c_stream_status(struct gpu_maps_c_stream *s, uint32_t w);
+
+#ifdef __cplusplus
+}
+#endif
+#endif
