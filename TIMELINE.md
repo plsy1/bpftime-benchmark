@@ -987,6 +987,14 @@ and fp16 convolution.
   moved into gpu_maps/ (record output split from its llvmbpf recognizer); the 71 objects' PTX is
   byte-identical to B2's and the suites as B2. Next: X2, the record stream's CPU side and delivery
   behind the host interface, timed against B2.
+- 12-15 extraction step X2 (results gpu/x2-recstream-20261215; bpftime b11e1ba0b + d437edfb1):
+  the record stream's CPU side (gpu_maps/store, a view over the host's buffer) and its delivery
+  (gpu_maps/deliver) moved behind a C-callable host interface (gpu_maps/host); bpftime keeps its
+  map object and agent names as forwarders. Moved bodies unchanged but for call targets; PTX of the
+  71 objects byte-identical; suites, status words and records as B2. Timed against B2: the rule's
+  two passes hold; a third pass outside the rule shows mul_mat_vec_q 0.36 points slower, cause not
+  found (the delivery's machine code is shorter). User kept it. Next: X3, the record stream hosted
+  by Neutrino with block_sched.
 - Open: Gum's per-function usage counter under many threads; the agent's own load time (about
   9 ms); the CUDA late path (`bpftime attach` to a running GPU process; 5–9 µs per launch slower
   than official's); fixes not yet offered upstream.
