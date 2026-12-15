@@ -1,0 +1,19 @@
+# Neutrino's program_progress.py (sampled before each branch: Neutrino puts an after-snippet
+# under the branch's own predicate, where it never runs) written out: the clock at every branch, per thread, up to 128
+# (stock: thread array of 128 x u64, one buffer per thread and launch).
+regs = 1
+
+[probe.bra_sample]
+level = "thread"
+pos = "bra"
+before = """mov.u64 %NR0, %clock64;
+SAVE [ Sample ] { %NR0 }"""
+
+[map.Sample]
+level = "thread"
+type = "array"
+size = 8
+cap = 128
+
+[map.Sample.regs]
+clock = [ "u64", "None",]

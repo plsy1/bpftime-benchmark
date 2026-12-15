@@ -1,0 +1,26 @@
+# Neutrino's dmat.py written out: (clock since the thread's start, address) at every global
+# memory access, per thread (stock: thread array; a fixed 5 per thread, the count its first
+# counting pass measured: its dynamic mode counts 0 from the second launch on and exits).
+regs = 3
+
+[probe.thread_start]
+level = "thread"
+pos = "kernel"
+before = """mov.u64 %NR0, %clock64;"""
+
+[probe.memory_access]
+level = "thread"
+pos = "ld.global:st.global:cp.async.cg:cp.async.ca"
+after = """mov.u64 %NR2, %clock64;
+sub.u64 %NR1, %NR2, %NR0;
+SAVE [ DMAT ] { %NR1, ADDR }"""
+
+[map.DMAT]
+level = "thread"
+type = "array"
+size = 16
+cap = 5
+
+[map.DMAT.regs]
+clock = [ "u64", "None",]
+addr = [ "u64", "None",]

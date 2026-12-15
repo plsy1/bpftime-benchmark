@@ -1,0 +1,47 @@
+# Neutrino's dmat.py, port: (clock since start, address, thread) into the layer's record stream.
+regs = 4
+
+[probe.thread_start]
+level = "thread"
+pos = "kernel"
+before = """mov.u64 %NR0, %clock64;
+{
+.reg .b32 %gtid<12>;
+mov.u32 %gtid1, %tid.x;
+mov.u32 %gtid2, %tid.y;
+mov.u32 %gtid3, %tid.z;
+mov.u32 %gtid4, %ntid.x;
+mov.u32 %gtid5, %ntid.y;
+mov.u32 %gtid6, %ntid.z;
+mad.lo.s32 %gtid7, %gtid5, %gtid3, %gtid2;
+mad.lo.s32 %gtid7, %gtid7, %gtid4, %gtid1;
+mov.u32 %gtid8, %ctaid.z;
+mov.u32 %gtid9, %nctaid.y;
+mov.u32 %gtid10, %ctaid.y;
+mad.lo.s32 %gtid8, %gtid9, %gtid8, %gtid10;
+mov.u32 %gtid9, %nctaid.x;
+mov.u32 %gtid10, %ctaid.x;
+mad.lo.s32 %gtid8, %gtid8, %gtid9, %gtid10;
+mul.lo.s32 %gtid9, %gtid4, %gtid5;
+mul.lo.s32 %gtid9, %gtid9, %gtid6;
+mad.lo.s32 %gtid8, %gtid8, %gtid9, %gtid7;
+cvt.u64.u32 %NR3, %gtid8;
+}"""
+
+[probe.memory_access]
+level = "thread"
+pos = "ld.global:st.global:cp.async.cg:cp.async.ca"
+after = """mov.u64 %NR2, %clock64;
+sub.u64 %NR1, %NR2, %NR0;
+SAVE [ DMAT ] { %NR1, ADDR, %NR3 }"""
+
+[map.DMAT]
+level = "thread"
+type = "stream"
+size = 24
+cap = 1
+
+[map.DMAT.regs]
+clock = [ "u64", "None",]
+addr = [ "u64", "None",]
+thread = [ "u64", "None",]

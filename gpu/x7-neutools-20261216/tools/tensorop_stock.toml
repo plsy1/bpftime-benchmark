@@ -1,0 +1,27 @@
+# Neutrino's tensorop.py written out (its Python front end fails on it as shipped): mma.sync count
+# per thread; stock: map type "array".
+regs = 1
+
+[probe.init]
+level = "thread"
+pos = "kernel"
+before = """mov.u64 %NR0, 0;"""
+
+[probe.count]
+level = "thread"
+pos = "mma.sync.aligned"
+after = """add.u64 %NR0, %NR0, 1;"""
+
+[probe.save]
+level = "thread"
+pos = "kernel"
+after = """SAVE [ TensorOpCount ] { %NR0 }"""
+
+[map.TensorOpCount]
+level = "thread"
+type = "array"
+size = 8
+cap = 1
+
+[map.TensorOpCount.regs]
+count = [ "u64", "None",]

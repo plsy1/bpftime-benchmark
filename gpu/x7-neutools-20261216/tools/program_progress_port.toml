@@ -1,0 +1,47 @@
+# Neutrino's program_progress.py (sampled before each branch: Neutrino puts an after-snippet
+# under the branch's own predicate, where it never runs), port: the clock at every branch into the layer's record stream,
+# with the thread's index (stock keeps it implicit by buffer position): records (clock, thread).
+regs = 2
+
+[probe.init]
+level = "thread"
+pos = "kernel"
+before = """
+{
+.reg .b32 %gtid<12>;
+mov.u32 %gtid1, %tid.x;
+mov.u32 %gtid2, %tid.y;
+mov.u32 %gtid3, %tid.z;
+mov.u32 %gtid4, %ntid.x;
+mov.u32 %gtid5, %ntid.y;
+mov.u32 %gtid6, %ntid.z;
+mad.lo.s32 %gtid7, %gtid5, %gtid3, %gtid2;
+mad.lo.s32 %gtid7, %gtid7, %gtid4, %gtid1;
+mov.u32 %gtid8, %ctaid.z;
+mov.u32 %gtid9, %nctaid.y;
+mov.u32 %gtid10, %ctaid.y;
+mad.lo.s32 %gtid8, %gtid9, %gtid8, %gtid10;
+mov.u32 %gtid9, %nctaid.x;
+mov.u32 %gtid10, %ctaid.x;
+mad.lo.s32 %gtid8, %gtid8, %gtid9, %gtid10;
+mul.lo.s32 %gtid9, %gtid4, %gtid5;
+mul.lo.s32 %gtid9, %gtid9, %gtid6;
+mad.lo.s32 %gtid8, %gtid8, %gtid9, %gtid7;
+cvt.u64.u32 %NR1, %gtid8;
+}"""
+
+[probe.bra_sample]
+level = "thread"
+pos = "bra"
+before = """mov.u64 %NR0, %clock64;
+SAVE [ Sample ] { %NR0, %NR1 }"""
+
+[map.Sample]
+level = "thread"
+type = "stream"
+size = 16
+cap = 1
+
+[map.Sample.regs]
+clock = [ "u64", "None",]
+thread = [ "u64", "None",]
