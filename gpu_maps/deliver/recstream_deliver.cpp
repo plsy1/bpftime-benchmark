@@ -819,8 +819,10 @@ CUdeviceptr make_block(const area_view &area)
 		return 0;
 	};
 	try {
+		// the view first: a registered reg always has one
+		area_view *view = new area_view(*map);
 		r = new reg();
-		r->map = new area_view(*map);
+		r->map = view;
 		r->generation = map->generation();
 		r->e = map->entries();
 		r->s = map->record_size();

@@ -26,10 +26,8 @@ using bpftime_gpu_maps::recstream::fail_next_query_for_test;
 using bpftime_gpu_maps::recstream::fail_next_header_for_test;
 using bpftime_gpu_maps::recstream::launches_for_test;
 
-// Sets bpftime as the layer's host, once per process: the agent before its
-// first block, the loader's syscall server at a record stream map's
-// creation (the store's diagnostics then reach bpftime's log).
-void install_host();
+// install_host (nv_gpu_record_stream_map.hpp): the agent before its first
+// block, the syscall server at a map's creation, a reader at its claim.
 // This process's block of map (0: none, or refused); *packed (may be
 // null) = pack_map_info(E, S, has_buffers), 0 without a block.
 CUdeviceptr find_block(nv_gpu_record_stream_map_impl *map, uint64_t *packed);

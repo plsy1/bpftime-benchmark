@@ -44,6 +44,13 @@ static_assert((int)bpf_map_type::BPF_MAP_TYPE_GPU_RECORD_STREAM_MAP ==
 		      (int)bpftime_recstream::TYPE_ID,
 	      "the type number of the layout");
 
+namespace recstream_agent
+{
+// Sets bpftime as the layer's host, once per process
+// (nv_gpu_record_stream_agent.cpp).
+void install_host();
+} // namespace recstream_agent
+
 // The geometry of a declaration as the syscall server computes it: the
 // floor BPFTIME_GPU_REC_MIN_ENTRIES (default 32,768) and the byte cap
 // BPFTIME_GPU_REC_MAX_MB (default 64) from this process's environment.
@@ -201,6 +208,9 @@ class nv_gpu_record_stream_map_impl {
 	}
 	int claim_consumer(uint64_t pid)
 	{
+		// a reader process may never have made the map or a block: the
+		// store's diagnostics need the host here too
+		recstream_agent::install_host();
 		return view().claim_consumer(pid);
 	}
 	void release_consumer(uint64_t pid)

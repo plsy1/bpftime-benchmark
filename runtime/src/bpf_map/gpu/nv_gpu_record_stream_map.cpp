@@ -133,6 +133,7 @@ int64_t nv_gpu_record_stream_map_impl::poll_batches(uint64_t pid,
 						    batch_fn fn, void *ctx,
 						    uint64_t max_records)
 {
+	recstream_agent::install_host(); // as claim_consumer
 	// the layer's batch, handed over as bpftime's (same layout)
 	struct thunk {
 		batch_fn fn;
