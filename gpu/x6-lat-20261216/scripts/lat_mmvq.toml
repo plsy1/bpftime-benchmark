@@ -1,0 +1,36 @@
+# The latency histogram (bpftime's pt_lat.bpf.c, kernel index 2) on Neutrino: each thread's start
+# in a Neutrino probe register (the thread-local state), the log2-ns histogram of entry-to-exit in
+# the map model's sum array (key 2*65 + log2(ns)).
+regs = 3
+
+[probe.thread_start]
+level = "thread"
+pos = "kernel"
+before = """mov.u64 %NR0, %globaltimer;"""
+
+[probe.thread_end]
+level = "thread"
+pos = "kernel"
+after = """mov.u64 %NR1, %globaltimer;
+sub.u64 %NR1, %NR1, %NR0;
+{
+.reg .b32 %latz, %latc;
+clz.b64 %latz, %NR1;
+mov.s32 %latc, 63;
+sub.s32 %latz, %latc, %latz;
+max.s32 %latz, %latz, 0;
+add.s32 %latz, %latz, 130;
+cvt.u64.u32 %NR1, %latz;
+}
+mov.u64 %NR2, 1;
+SAVE [ hist ] { %NR1, %NR2 }"""
+
+[map.hist]
+level = "thread"
+type = "sumk"
+size = 16
+cap = 1
+
+[map.hist.regs]
+key = [ "u64", "None",]
+val = [ "u64", "None",]
