@@ -91,3 +91,34 @@ Neutrino side (patch series, diffs kept in results):
   without SAVE); (with - without) / delivered records, on mmvq tg, within 30% of each other and of
   the 8.95 ns from the B1/B2 fit. Rope cells only show the absence of a fixed per-launch cost.
 - Tie-break: a cell that misses in one pass only gets a third pass of that cell, which decides.
+
+## Amendment A2 (12-15, before the pre-check and the timed passes)
+
+- P1 (results gpu/p-pacing-20261215) found no reproducible drop; the user chose to time without a
+  pacing change. A timed run that drops records is invalid and is rerun with the per-pass trace.
+- Runner `gate/run_gate.sh` (from the b2 runner), analysis `gate/analyze_gate.py`. Items per pass:
+  pp base, base-aa, neut-ropek, port-ropek, ours-ropek; tg base, base-aa, neut-ropek, port-ropek,
+  ours-ropek, neut-mmvq, port-mmvq, ours-mmvq, port-mmvq-nowrite, ours-mmvq-nowrite.
+  neut-* = stock (`proto/neut-stock`), block_sched. port-* = ours on bpftime, frozen
+  `builds/x2f-d437edfb1`, the b2 objects (`nb/bpf/bs-*.bpf.o`) and the nowrite control
+  (`gate/bpf/bs-mmvq-nowrite.bpf.o`: the port with its record write replaced by keeping the fields
+  live). ours-* = ours on Neutrino (`proto/neut`, libraries `builds/p1-28652443f/gpu_maps`),
+  `block_sched_stream` and `block_sched_nowrite` (no SAVE). E as the b2 round: 4,194,304 for rope,
+  the cap (8,947,848) for mmvq, both hosts. GGML_CUDA_DISABLE_GRAPHS=1 everywhere. REPS 5.
+- A pre-check pass (REPS 1, untimed) first, read on its own; then two passes, order shuffled by
+  the pass label. The layer-share figure uses records / (128 x (REPS + 1)) per token on both
+  hosts (the same denominator; an approximation of llama-bench's warm-up).
+
+## Amendment A3 (12-15, after the pre-check, before the timed passes)
+
+- Pre-check (`gate/out/gpre-*`, REPS 1): every item valid, no drops on either host.
+- Layer-share denominator corrected: records per token = records / (128 x REPS). The pre-check's
+  98,807,808 mmvq records at REPS 1 are 771,936 per token, as the earlier rounds' 766-772 k per
+  token at REPS 5 (llama-bench's warm-up run writes no records); A2's 128 x (REPS + 1) halved it.
+- The Neutrino nowrite control compiles to almost nothing (its probe results are unused, so ptxas
+  removes them; pre-check overhead -0.05%), while bpftime's control keeps its framework's cost
+  (13.6%: every thread enters both probe functions). (with - without) is still each host's cost of
+  the record write itself, which is what the layer-share comparison needs.
+- R3: the patched mul_mat_vec_q kernel uses 64 registers on both hosts (ptxas --verbose of
+  Neutrino's probed.ptx and of bpftime's dumped patched module; no register cap applied), so the
+  same blocks per SM.

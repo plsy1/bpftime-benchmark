@@ -1,10 +1,9 @@
-# X3: the record stream hosted by Neutrino, block_sched (2026-12-15, in progress)
+# X3: the record stream hosted by Neutrino, block_sched, and Gate G (2026-12-15)
 
 Step X3 of `gpu/extract-plan-20261214`. Layer: bpftime 05091245a (X2 + the C libraries).
 Neutrino: our working copy (open-neutrino 4a82cd2 + the baseline's four patches + `patches/`);
 the stock reference is a frozen copy made before any change (`proto/neut-stock`). Rules:
-`RULES-x3.md` (with amendment A1), written before the build and the runs. Untimed so far; Gate G
-not run.
+`RULES-x3.md` (amendments A1-A3, each written before the runs it covers).
 
 ## What was built
 
@@ -39,4 +38,39 @@ longer, so the next one is larger, until a buffer fills and records are dropped.
 run falls into varies from run to run on Neutrino and has not been explained; the guard is plan
 step P (D4: its own step).
 
-R1 therefore does not hold for mul_mat_vec_q yet.
+The pacing diagnosis that followed (`gpu/p-pacing-20261215`) did not reproduce these drops in
+eleven runs; the user chose to time without a pacing change (A2).
+
+## Gate G (`gate/`)
+
+llama-bench tokens/s (median of 5), GGML_CUDA_DISABLE_GRAPHS=1, overhead against the pass's base.
+Stock = the frozen baseline copy of Neutrino with block_sched; ours on bpftime = the block_sched
+port on the frozen X2 build; ours on Neutrino = block_sched_stream on the patched Neutrino with
+the layer's C libraries. Same stream sizes on both of ours.
+
+| Pass | Cell | base | stock Neutrino | ours on bpftime | ours on Neutrino |
+|---|---|---:|---:|---:|---:|
+| ga | rope_norm tg | 61.56 | 45.98 (25.31%) | 60.96 (0.98%) | 60.99 (0.93%) |
+| ga | rope_norm pp | 2,426.88 | 2,308.80 (4.87%) | 2,373.75 (2.19%) | 2,387.07 (1.64%) |
+| ga | mul_mat_vec_q tg | 61.56 | 23.30 (62.15%) | 36.46 (40.77%) | 38.68 (37.16%), **invalid: 4,986,061 records dropped (1.0%)** |
+| gb | rope_norm tg | 61.76 | 46.03 (25.47%) | 61.16 (0.96%) | 61.28 (0.78%) |
+| gb | rope_norm pp | 2,423.64 | 2,313.95 (4.53%) | 2,379.86 (1.81%) | 2,406.80 (0.69%) |
+| gb | mul_mat_vec_q tg | 61.76 | 23.34 (62.20%) | 36.55 (40.82%) | 39.05 (36.76%) |
+| gc1-3 (rerun of ga's invalid item, trace on) | mul_mat_vec_q tg | 61.54 / 61.54 / 61.60 | - | - | 38.63 / 38.95 / 38.93 (37.24 / 36.71 / 36.81%) |
+
+Resolutions (base vs base-aa): ga 0.287% tg, 0.042% pp; gb 0.216% tg, 0.210% pp. Every other
+run delivered every record (ours: records = attempts, drops 0, EXIT_DELIVERY 1; stock: every
+launch's file, no bad record).
+
+| Check | Result |
+|---|---|
+| Leg 1, ours on Neutrino minus ours on bpftime (one-sided: 1.5 points for rope, 3 for mmvq) | **holds**: rope tg -0.04 / -0.19, rope pp -0.55 / -1.11, mmvq gb -4.06 (ga invalid; its reruns 36.7-37.2% against ga's bpftime 40.77%). Ours is cheaper on Neutrino than on bpftime: the hosts' probe frameworks differ (bpftime enters both probe functions in every thread: its no-write control costs 13.7-14.0%; Neutrino's no-write control 0.55-0.86%) |
+| Leg 2, ours on Neutrino against stock Neutrino | **holds** in every cell, both passes: rope tg -24.4 / -24.7 points, rope pp -3.2 / -3.8, mmvq -25.0 / -25.4 |
+| Stock reproduces the baseline round (rope tg about 26%, pp 4.1-4.5%, mmvq about 63%) | rope tg 25.3-25.5%, mmvq 62.2%: yes; rope pp 4.87% (ga) and 4.53% (gb), slightly above the baseline's 4.11-4.46% |
+| Layer share on mmvq: (with - without record write) per delivered record, within 30% across hosts and of B1/B2's 8.95 ns | bpftime 11.13 / 11.20 ns, Neutrino 12.09 ns (gb; ga's 12.53 is from the invalid run): across hosts 8% apart, **holds**; against 8.95 ns: bpftime +24%, Neutrino +35%, **the Neutrino figure misses the 30% bound**. The 8.95 ns was the slope of the cost over delivered records between builds that dropped different shares (B1/B2 fit), while (with - without) is the whole cost of the write path per record; the prediction compared two different quantities |
+| Every record delivered in our runs | 1 run of 21 Neutrino-hosted mmvq runs since the sync hooks dropped records (ga, 1.0%) besides the three earlier ones; not reproduced under the trace (gc1-3: 2,384-2,413 passes, about 1.26 ms of work each, 6.9 ms apart, 0 drops) |
+
+**Gate G: go.** Both legs hold: the layer runs under a second host at the same or lower cost, and far
+below that host's own storage. Open: the intermittent drops on Neutrino (2 runs at 0.7-2.1% and 1.0%
+since the sync hooks, the others none; cause unknown, a trace has not caught one), and the
+layer-share prediction.
