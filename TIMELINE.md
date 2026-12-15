@@ -1021,3 +1021,9 @@ and fp16 convolution.
   PTX 71/71 identical, suites as before, values equal, timing holds (lud needed a third pass);
   Neutrino hosts the hash map (key-count tool: 90,816 = warps x launches). Results
   gpu/x5-hash-20261216.
+
+- 2026-12-16: extraction X6: the thread-local map (1530) is not moved (no host-neutral code;
+  Neutrino's probe registers are its equivalent). The latency histogram (thread-local start + sum
+  array) runs on Neutrino with registers + the layer's sum array: totals equal on both hosts;
+  mul_mat_vec_q tg 8.2-8.4% on Neutrino vs 14.9% on bpftime, rope cells within or below. Results
+  gpu/x6-lat-20261216. Extraction plan done.
