@@ -2,6 +2,8 @@
 #include "gpu_maps_host.h"
 #include "gpu_maps_log.hpp"
 #include "recstream_ptx.h"
+#include <cstdio>
+#include <ctime>
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
@@ -83,6 +85,34 @@ void host_at_exit(void (*fn)())
 
 constexpr uint64_t MS = 1000000ull;
 
+// Plan step P1: an opt-in per-pass trace (BPFTIME_GPU_REC_TRACE=<file>,
+// written at exit). One entry per launched pass: the previous pass's
+// counts and the due time (and the term that set it) that started this one.
+struct trace_ent {
+	uint64_t t, pass, flags, took, enq, used, reserve, work, cpu, due, why,
+		syncs, dfull, dclosed;
+};
+std::vector<trace_ent> *trace_buf = nullptr;
+bool trace_on()
+{
+	static const bool on = [] {
+		const char *v = getenv("BPFTIME_GPU_REC_TRACE");
+		if (v && *v) {
+			trace_buf = new std::vector<trace_ent>();
+			trace_buf->reserve(1 << 18);
+			return true;
+		}
+		return false;
+	}();
+	return on;
+}
+uint64_t thread_cpu_ns()
+{
+	struct timespec ts;
+	clock_gettime(CLOCK_THREAD_CPUTIME_ID, &ts);
+	return (uint64_t)ts.tv_sec * 1000000000ull + ts.tv_nsec;
+}
+
 uint64_t now_ns()
 {
 	return std::chrono::duration_cast<std::chrono::nanoseconds>(
@@ -131,6 +161,9 @@ struct reg {
 	uint64_t rescan_gap_ns = 2 * MS, next_rescan_ns = 0;
 	bool failed = false;
 	uint64_t passes = 0, records = 0;
+	// plan step P1 (trace only)
+	uint64_t tr_cpu0 = 0, tr_took = 0, tr_enq = 0, tr_cpu = 0, tr_dfull = 0,
+		 tr_dclosed = 0, tr_due = 0, tr_why = 0;
 };
 
 struct state_t {
@@ -284,6 +317,13 @@ bool launch(state_t &s, reg &r, uint32_t flags)
 	if (r.failed)
 		return false; // no further pass (STAGE1 section 4)
 	const uint64_t t0 = now_ns();
+	if (trace_on() && trace_buf->size() < trace_buf->capacity()) {
+		trace_buf->push_back(trace_ent{
+			t0, r.pass + 1, flags, r.tr_took, r.tr_enq, used(r), r.reserve,
+			r.work_ns, r.tr_cpu, r.tr_due, r.tr_why,
+			host_app_sync_count(), r.tr_dfull, r.tr_dclosed });
+		r.tr_cpu0 = thread_cpu_ns();
+	}
 	r.syncs_before = host_app_sync_count();
 	r.pass++;
 	uint64_t bp = r.block, sp = (uint64_t)(uintptr_t)r.staging,
@@ -491,6 +531,13 @@ uint64_t consume(reg &r, bool exiting, uint64_t exit_keep)
 	r.records += enq;
 	state().passes.fetch_add(1, std::memory_order_relaxed);
 	r.work_ns += now_ns() - t0;
+	if (trace_on()) {
+		r.tr_took = took;
+		r.tr_enq = enq;
+		r.tr_cpu = thread_cpu_ns() - r.tr_cpu0;
+		r.tr_dfull = d_over + d_rows[CTR_FULL];
+		r.tr_dclosed = d_closed + d_rows[CTR_CLOSED];
+	}
 	return took;
 }
 
@@ -518,6 +565,20 @@ uint64_t due_ns(state_t &s, reg &r, uint64_t syncs)
 	// keep the period for good)
 	if (syncs > r.syncs_before)
 		due = std::min(due, r.last_pass_ns + s.period_ns);
+	if (trace_on()) {
+		// 1 the cadence, 2 the record timer, 3 a rescan, 4 a sync, 5 the
+		// guard (the latest term that decided)
+		uint64_t why = 1;
+		const uint64_t base = r.last_pass_ns + (r.last_changed ? s.busy_ns : s.idle_ns);
+		if (due < base)
+			why = due == r.next_rescan_ns ? 3 : 2;
+		if (syncs > r.syncs_before && due == r.last_pass_ns + s.period_ns)
+			why = 4;
+		if (guard > due)
+			why = 5;
+		r.tr_due = std::max(due, guard);
+		r.tr_why = why;
+	}
 	return std::max(due, guard);
 }
 
@@ -708,6 +769,16 @@ void exit_handler()
 						      r->last_epoch))
 				GPU_MAPS_WARN(
 					"GPU record stream: the claim was not this process's at exit");
+		}
+	}
+	if (trace_on()) {
+		if (FILE *f = fopen(getenv("BPFTIME_GPU_REC_TRACE"), "w")) {
+			fprintf(f, "t pass flags took enq used reserve work cpu due why syncs dfull dclosed\n");
+			for (const trace_ent &e : *trace_buf)
+				fprintf(f, "%lu %lu %lu %lu %lu %lu %lu %lu %lu %lu %lu %lu %lu %lu\n",
+					e.t, e.pass, e.flags, e.took, e.enq, e.used, e.reserve,
+					e.work, e.cpu, e.due, e.why, e.syncs, e.dfull, e.dclosed);
+			fclose(f);
 		}
 	}
 	for (reg *r : regs)
