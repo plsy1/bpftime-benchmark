@@ -687,7 +687,7 @@ Details: `attach/nv_attach_impl/README.md`, "CUDA Attach: Effects On The Applica
 
 - `gpu_maps/` includes no bpftime header: its CMake targets see only `gpu_maps/` (and CUDA's
   headers for `deliver`). The layer reaches its host only through `gpu_maps/host/gpu_maps_host.h`
-  (set once, before the first block; bpftime: `recstream_agent::install_host`); its diagnostics go
+  (set once, before the first block or hash copy; bpftime: `recstream_agent::install_host`); its diagnostics go
   to the host's sink, never the application's stdio. Recognizing map operations in llvmbpf's PTX stays in
   `attach/nv_attach_impl/nv_thread_local_routing.cpp`; the emitters take values and register
   names, never llvmbpf text.

@@ -8,8 +8,8 @@ bpftime is its first host; Neutrino is the planned second one.
 |---|---|---|
 | `layout/` | `gpu_devhash_layout.h` (1533's block), `gpu_recstream_layout.h` (1534's block), the device functions (`devhash/devhash.cu`, `recstream/recstream.cu`, `recstream/recstream_reader.cu`) and their PTX as checked-in headers (`devhash_ptx.h`, `devhash_test_ptx.h`, `recstream_ptx.h`, `recstream_test_ptx.h`) | std only |
 | `host/` | `gpu_maps_host.h`: the interface a host implements (C-callable: log sink, consumer wake-up, the layer's own launches and synchronizations, the application's sync count and listener, at-exit) | std |
-| `store/` | the record stream's area (1534): its word layout and every operation on it (status words, claims, queue positions, batch poll), as a view over the host's buffer | std, `layout/`, `host/` |
-| `deliver/` | the record stream's delivery: blocks, switch and scan kernels, consume (B2), schedule, exit | CUDA driver API, `store/`, `layout/`, `host/` |
+| `store/` | the record stream's area (1534): its word layout and every operation on it (status words, claims, queue positions, batch poll), as a view over the host's buffer; the arrays' views (1531, 1532); the device hash map's mirror (1533, `hash_store`) | std, `layout/`, `host/` |
+| `deliver/` | the record stream's delivery: blocks, switch and scan kernels, consume (B2), schedule, exit; the delivery of 1531-1533 (`model_deliver`) and a hash copy's device part (`make_hash_block`) | CUDA driver API, `store/`, `layout/`, `host/` |
 | `emit/` | `gpu_maps_emit.hpp`: the descriptors of 1531-1534 and the emitters that turn one map operation into PTX text | std, `layout/` |
 
 Regenerate the PTX headers after changing a device source or a layout
@@ -53,3 +53,11 @@ slot is how bpftime answers that.
   the per-record shim) and `recstream_agent::` as forwarders, and installs itself as the host
   (`recstream_agent::install_host`: at a map's creation in the loader, at the first block in the
   agent).
+- Step X5 (12-16, the narrow cut) moved the device hash map's mirror (`store/hash_store`) and the
+  device part of a copy (`deliver/model_deliver`'s `make_hash_block`: shards, block layout,
+  upload, seeding the mirror, registration for delivery). bpftime keeps the claim, the seal, the
+  writer slots, phase 0 (the CPU table) and the cross-process coordination, and calls
+  `make_hash_block` after it holds the claim; a single-process host passes a
+  `mirror_hash_target`, whose claim always holds. The host must be installed before
+  `make_hash_block` (bpftime's `make_device_hash_copy` calls `install_host` first). Results
+  `gpu/x5-hash-20261216`.
