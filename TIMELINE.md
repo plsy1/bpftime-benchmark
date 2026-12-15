@@ -1015,3 +1015,9 @@ and fp16 convolution.
 - Open: Gum's per-function usage counter under many threads; the agent's own load time (about
   9 ms); the CUDA late path (`bpftime attach` to a running GPU process; 5–9 µs per launch slower
   than official's); fixes not yet offered upstream.
+
+- 2026-12-16: extraction X5 (narrow): the device hash map's mirror and the device part of a copy
+  moved into gpu_maps (bpftime 852df4fa1 + fix 5442de08b); claim, seal, phase 0 stay in bpftime.
+  PTX 71/71 identical, suites as before, values equal, timing holds (lud needed a third pass);
+  Neutrino hosts the hash map (key-count tool: 90,816 = warps x launches). Results
+  gpu/x5-hash-20261216.
