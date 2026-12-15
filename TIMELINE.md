@@ -995,6 +995,16 @@ and fp16 convolution.
   two passes hold; a third pass outside the rule shows mul_mat_vec_q 0.36 points slower, cause not
   found (the delivery's machine code is shorter). User kept it. Next: X3, the record stream hosted
   by Neutrino with block_sched.
+- 12-15 extraction step X3 and Gate G (results gpu/x3-neutrino-20261215, gpu/p-pacing-20261215;
+  bpftime 05091245a C libraries, 28652443f opt-in delivery trace): the record stream hosted by
+  Neutrino (a "stream" map type; patcher splices the layer's record output; shim opens the stream,
+  reads it, launches directly, counts the application's synchronizations through
+  cuGetProcAddress; the layer's library loaded deep-bound). block_sched on llama.cpp, overhead
+  against tokens/s, stock Neutrino / ours on bpftime / ours on Neutrino: rope tg 25.3-25.5% /
+  0.96-0.98% / 0.78-0.93%, rope pp 4.5-4.9% / 1.8-2.2% / 0.7-1.6%, mul_mat_vec_q tg 62.2% /
+  40.8% / 36.8%. Gate G go: the layer costs no more on the second host and far less than its own
+  storage. Open: 4 of 20 Neutrino-hosted mul_mat_vec_q runs dropped 0.7-2.1% (cause unknown, no
+  traced run dropped); the pacing diagnosis found no reproducible failure.
 - Open: Gum's per-function usage counter under many threads; the agent's own load time (about
   9 ms); the CUDA late path (`bpftime attach` to a running GPU process; 5–9 µs per launch slower
   than official's); fixes not yet offered upstream.
