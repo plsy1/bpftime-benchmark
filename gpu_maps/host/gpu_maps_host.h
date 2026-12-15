@@ -11,6 +11,8 @@
  *   app_sync_count         0
  *   set_app_sync_listener  none (deliveries follow the period only)
  *   at_exit                atexit
+ *   launches_since_last_sync  UINT64_MAX (never reads as "none after the
+ *                          last synchronization")
  * Set once, before the layer's first device block (gpu_maps_set_host); the
  * layer reads it without a lock afterwards. */
 #include <stdint.h>
@@ -50,9 +52,16 @@ struct gpu_maps_host {
 	void (*set_app_sync_listener)(void *ctx, void (*listener)(void));
 	/* Registers the layer's exit delivery (called at the first block). */
 	void (*at_exit)(void *ctx, void (*fn)(void));
+	/* Probed launches the host noted after the application's last
+	 * synchronization (step X4; the arrays' LAUNCHES_AFTER_LAST_SYNC). */
+	uint64_t (*launches_since_last_sync)(void *ctx);
 };
 
 void gpu_maps_set_host(const struct gpu_maps_host *host);
+/* The layer's deliveries each add a listener here; the layer registers one
+ * dispatcher with the host (set_app_sync_listener) at the first one, so the
+ * host keeps a single slot (step X4). */
+void gpu_maps_add_sync_listener(void (*fn)(void));
 const struct gpu_maps_host *gpu_maps_get_host(void);
 
 #ifdef __cplusplus

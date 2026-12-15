@@ -20,6 +20,7 @@
 // A lookup of key max_entries + i returns status word i (below).
 #include "bpf_map/map_common_def.hpp"
 #include "cuda.h"
+#include "model_deliver.hpp"
 #include <cstdint>
 
 namespace bpftime
@@ -47,31 +48,9 @@ class nv_gpu_thread_local_map_impl {
 	}
 };
 
-// Status words of 1531/1532 (key max_entries + i returns word i, then zeros
-// up to a value):
-//   DELIVERIES     deliveries made
-//   EXIT_DELIVERY  1 when the exit delivery (atexit) ran; best effort: CUDA
-//                  calls after main are undefined by the programming guide
-//   OWNER_PID      the process whose agent owns the device copy
-//   SYNCS_COVERED  application synchronizations the latest in-process
-//                  delivery covered: the values contain every add of the
-//                  kernels those synchronizations waited for
-//   SYNCS_AT_EXIT  application synchronizations counted when the exit
-//                  handler started; SYNCS_COVERED == SYNCS_AT_EXIT means a
-//                  delivery covered the last one
-//   LAUNCHES_AFTER_LAST_SYNC  probed launches the hooks noted after the
-//                  application's last synchronization (at exit; graph
-//                  launches are not noted): with 0 and the two above equal,
-//                  the values hold every add of the noted launches
-enum : uint64_t {
-	GPU_MODEL_STATUS_DELIVERIES = 0,
-	GPU_MODEL_STATUS_EXIT_DELIVERY = 1,
-	GPU_MODEL_STATUS_OWNER_PID = 2,
-	GPU_MODEL_STATUS_SYNCS_COVERED = 3,
-	GPU_MODEL_STATUS_SYNCS_AT_EXIT = 4,
-	GPU_MODEL_STATUS_LAUNCHES_AFTER_LAST_SYNC = 5,
-	GPU_MODEL_STATUS_WORDS = 8,
-};
+// Status words of 1531/1532: gpu_maps/store/model_store.hpp (a lookup of key
+// max_entries + i returns word i, then zeros up to a value).
+using enum bpftime_gpu_maps::model::model_status_word;
 
 class nv_gpu_device_array_map_impl {
 	// delivered values: 1531 [key][value], 1532 [key][tid][value]
@@ -139,6 +118,13 @@ class nv_gpu_device_array_map_impl {
 	void set_shards(uint64_t s)
 	{
 		shards = s;
+	}	// the layer's view of this map at this process's addresses (step X4)
+	bpftime_gpu_maps::model::array_view view()
+	{
+		return bpftime_gpu_maps::model::array_view(
+			(uint64_t *)data_buffer.data(),
+			(uint8_t *)status_buffer.data(), &shards, value_size,
+			max_entries, thread_count, per_thread);
 	}
 };
 
@@ -146,22 +132,16 @@ class nv_gpu_device_hash_map_impl;
 
 namespace gpu_model
 {
-// Delivery (agent): copies every registered device array into its shared
-// values, from a thread of its own (relaxed capture mode, own non-blocking
-// stream): a snapshot kernel reads each word with ld.relaxed.gpu (morally
-// strong with the programs' gpu-scope atomic adds: no data race, PTX ISA
-// 8.7) and sums the shards into pinned staging memory that only it writes;
-// after a successful query of its stream the thread copies the staging
-// buffer into the shared values. Deliveries follow the application's
-// synchronizations (agent hooks), so the latest one covers every kernel
-// they waited for (status SYNCS_COVERED). An exit delivery (atexit) is
-// best effort (status EXIT_DELIVERY).
-void register_device_array(nv_gpu_device_array_map_impl *map,
-			   CUdeviceptr device, uint64_t entries,
-			   uint64_t shards, uint64_t words_per_entry);
-// One delivery of every registered map now, on the calling thread; final
-// marks the maps' status. Returns the number of maps delivered.
-int deliver_now(bool final);
+// The delivery of 1531/1532/1533 is the layer's (gpu_maps/deliver/
+// model_deliver.hpp, step X4), which says what it does; these names stay
+// for bpftime's callers and tests.
+using bpftime_gpu_maps::model::deliver_now;
+using bpftime_gpu_maps::model::registered_hash_count_for_test;
+using bpftime_gpu_maps::model::set_devhash_count_after_snapshot_for_test;
+using bpftime_gpu_maps::model::devhash_skipped_deliveries_for_test;
+using bpftime_gpu_maps::model::set_devhash_delivery_failures_for_test;
+using bpftime_gpu_maps::model::hash_snapshot_ptx_for_test;
+using bpftime_gpu_maps::model::hash_snapshot_for_test;
 // Delivery of a device hash map (1533; plan S5): every snapshot runs while
 // this process still holds the map's claim, then writes the mirror
 // (apply_delivery), the status words and the companion's values (D12;
@@ -180,25 +160,9 @@ CUdeviceptr make_device_hash_copy(nv_gpu_device_hash_map_impl *map,
 CUdeviceptr find_device_hash_copy(const nv_gpu_device_hash_map_impl *map,
 				  uint64_t *shards);
 // Tests: fail the copy's allocation; a function the copy calls once the
-// image is made (claimed and sealed or taken over); the hash maps
-// registered for delivery.
+// image is made (claimed and sealed or taken over).
 void set_devhash_copy_failure_for_test(bool fail);
 void set_devhash_copy_hook_for_test(void (*hook)(nv_gpu_device_hash_map_impl *));
-size_t registered_hash_count_for_test();
-// Tests: fail the hash snapshot module's load, or a hash registration.
-void set_devhash_delivery_failures_for_test(bool module, bool registration);
-// Plan step S7, tests: the control (the count recorded at a full delivery
-// read after its directory read), and the deliveries that skipped the
-// directory, over the registered hash maps.
-void set_devhash_count_after_snapshot_for_test(bool on);
-uint64_t devhash_skipped_deliveries_for_test();
-// The device hash map's snapshot (plan S4; the delivery uses it from S5):
-// its PTX, and one launch of it in the current context over a block
-// (device address) into staging (a device-visible address), synchronized;
-// false on a CUDA error. Tests.
-const char *hash_snapshot_ptx_for_test();
-bool hash_snapshot_for_test(uint64_t block, uint64_t max_entries,
-			    uint64_t shards, uint64_t staging);
 } // namespace gpu_model
 } // namespace bpftime
 

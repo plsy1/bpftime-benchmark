@@ -1,4 +1,5 @@
 #include "recstream_deliver.hpp"
+#include "host_calls.hpp"
 #include "gpu_maps_host.h"
 #include "gpu_maps_log.hpp"
 #include "recstream_ptx.h"
@@ -22,66 +23,7 @@ namespace
 {
 using namespace bpftime_recstream;
 
-// The host's calls (gpu_maps_host.h), with their defaults.
-uint64_t host_app_sync_count()
-{
-	const gpu_maps_host *h = gpu_maps_get_host();
-	return h->app_sync_count ? h->app_sync_count(h->ctx) : 0;
-}
-
-CUresult host_own_launch(CUfunction f, unsigned int grid_x,
-			 unsigned int grid_y, unsigned int grid_z,
-			 unsigned int block_x, unsigned int block_y,
-			 unsigned int block_z, unsigned int shared,
-			 CUstream stream, void **params, void **extra)
-{
-	const gpu_maps_host *h = gpu_maps_get_host();
-	if (h->own_launch)
-		return (CUresult)h->own_launch(h->ctx, (void *)f, grid_x, grid_y,
-					       grid_z, block_x, block_y,
-					       block_z, shared, (void *)stream,
-					       params, extra);
-	return cuLaunchKernel(f, grid_x, grid_y, grid_z, block_x, block_y,
-			      block_z, shared, stream, params, extra);
-}
-
-struct own_sync_scope {
-	own_sync_scope()
-	{
-		const gpu_maps_host *h = gpu_maps_get_host();
-		if (h->own_sync_begin)
-			h->own_sync_begin(h->ctx);
-	}
-	~own_sync_scope()
-	{
-		const gpu_maps_host *h = gpu_maps_get_host();
-		if (h->own_sync_end)
-			h->own_sync_end(h->ctx);
-	}
-};
-
-void host_wake_consumers()
-{
-	const gpu_maps_host *h = gpu_maps_get_host();
-	if (h->wake_consumers)
-		h->wake_consumers(h->ctx);
-}
-
-void host_set_app_sync_listener(void (*fn)())
-{
-	const gpu_maps_host *h = gpu_maps_get_host();
-	if (h->set_app_sync_listener)
-		h->set_app_sync_listener(h->ctx, fn);
-}
-
-void host_at_exit(void (*fn)())
-{
-	const gpu_maps_host *h = gpu_maps_get_host();
-	if (h->at_exit)
-		h->at_exit(h->ctx, fn);
-	else
-		atexit(fn);
-}
+using namespace bpftime_gpu_maps::detail; // the host calls (step X4: shared)
 
 constexpr uint64_t MS = 1000000ull;
 
@@ -795,7 +737,7 @@ void start_delivery(state_t &s)
 	s.period_ns = MS * env_ms("BPFTIME_GPU_REC_PERIOD_MS", 5);
 	s.busy_ns = MS * env_ms("BPFTIME_GPU_DELIVERY_BUSY_MS", 20);
 	s.idle_ns = MS * env_ms("BPFTIME_GPU_DELIVERY_IDLE_MS", 200);
-	host_set_app_sync_listener(on_sync);
+	gpu_maps_add_sync_listener(on_sync); // step X4: one host slot, fanned out
 	host_at_exit(exit_handler);
 	s.thread = std::thread(drain_loop);
 }

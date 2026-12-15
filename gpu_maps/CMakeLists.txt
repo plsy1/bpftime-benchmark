@@ -21,7 +21,7 @@ if(BPFTIME_ENABLE_CUDA_ATTACH)
   target_include_directories(gpu_maps_store PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/host ${CMAKE_CURRENT_SOURCE_DIR}/store)
   target_link_libraries(gpu_maps_store PUBLIC gpu_maps_layout)
 
-  add_library(gpu_maps_deliver STATIC deliver/recstream_deliver.cpp)
+  add_library(gpu_maps_deliver STATIC deliver/recstream_deliver.cpp deliver/model_deliver.cpp)
   set_target_properties(gpu_maps_deliver PROPERTIES POSITION_INDEPENDENT_CODE ON CXX_STANDARD 20)
   target_include_directories(gpu_maps_deliver PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/deliver ${CUDA_INCLUDE_PATH})
   target_link_libraries(gpu_maps_deliver PUBLIC gpu_maps_store)

@@ -47,6 +47,7 @@
 #include "bpf_map/map_common_def.hpp"
 #include "bpf_map/userspace/fix_hash_map.hpp"
 #include "gpu_devhash_layout.h"
+#include "model_store.hpp"
 #include <array>
 #include <cstdint>
 #include <utility>
@@ -54,21 +55,10 @@
 
 namespace bpftime
 {
-// Status words (plan D12): 0-5 as 1531's, then the device's loss counts,
-// the reservation count, live and refused slots.
-enum : uint64_t {
-	DEVHASH_STATUS_DELIVERIES = 0,
-	DEVHASH_STATUS_EXIT_DELIVERY = 1,
-	DEVHASH_STATUS_OWNER_PID = 2,
-	DEVHASH_STATUS_SYNCS_COVERED = 3,
-	DEVHASH_STATUS_SYNCS_AT_EXIT = 4,
-	DEVHASH_STATUS_LAUNCHES_AFTER_LAST_SYNC = 5,
-	DEVHASH_STATUS_COUNTERS = 6, // NUM_COUNTERS words
-	DEVHASH_STATUS_COUNT = 13,
-	DEVHASH_STATUS_LIVE = 14,
-	DEVHASH_STATUS_REFUSED = 15,
-	DEVHASH_STATUS_WORDS = 16,
-};
+// Status words (plan D12): gpu_maps/store/model_store.hpp (0-5 as 1531's,
+// then the device's loss counts, the reservation count, live and refused
+// slots).
+using enum bpftime_gpu_maps::model::devhash_status_word;
 static_assert(uint64_t(DEVHASH_STATUS_COUNTERS) +
 			      uint64_t(bpftime_devhash::NUM_COUNTERS) ==
 		      DEVHASH_STATUS_COUNT,

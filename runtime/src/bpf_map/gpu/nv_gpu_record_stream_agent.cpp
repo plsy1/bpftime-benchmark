@@ -61,6 +61,11 @@ void host_at_exit(void *, void (*fn)())
 	atexit(fn);
 }
 
+uint64_t host_launches_since_last_sync(void *)
+{
+	return attach::launch_activity().notes_since_last_sync();
+}
+
 } // namespace
 
 void install_host()
@@ -76,6 +81,7 @@ void install_host()
 		h.app_sync_count = host_app_sync_count;
 		h.set_app_sync_listener = host_set_app_sync_listener;
 		h.at_exit = host_at_exit;
+		h.launches_since_last_sync = host_launches_since_last_sync;
 		gpu_maps_set_host(&h);
 	});
 }
