@@ -1027,3 +1027,10 @@ and fp16 convolution.
   array) runs on Neutrino with registers + the layer's sum array: totals equal on both hosts;
   mul_mat_vec_q tg 8.2-8.4% on Neutrino vs 14.9% on bpftime, rope cells within or below. Results
   gpu/x6-lat-20261216. Extraction plan done.
+
+- 2026-12-16: X7: Neutrino's own tools (tensorop, gmem_bytes, program_progress, dmat) moved onto
+  the map model's maps on Neutrino: identical output to stock (counts, per-thread digests, address
+  set); overhead stock vs port: rope_norm tg gmem_bytes 26% vs 0%, program_progress 62% vs 1.2-1.4%,
+  dmat 32% vs 2.0%; mul_mat_q pp tensorop/gmem_bytes 2.6-3.2% vs 0.3-0.7%. Stock bugs found on the
+  way (two tools do not compile, one records nothing, dynamic mode ends the app). Results
+  gpu/x7-neutools-20261216.
