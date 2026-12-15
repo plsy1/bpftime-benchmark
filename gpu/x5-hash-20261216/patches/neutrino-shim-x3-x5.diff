@@ -1,0 +1,290 @@
+--- neut-stock/src/neutrino/src/cuda.c	2026-12-14 15:45:52.325166562 +0900
++++ neut/src/neutrino/src/cuda.c	2026-12-16 00:01:34.963273043 +0900
+@@ -328,6 +328,233 @@
+ }
+ 
+ /**
++ * X3 (bpftime gpu_maps, plan gpu/extract-plan-20261214): the map model's record
++ * stream as a Neutrino map type. With NEUTRINO_GPUMAPS_STREAM=<record bytes>, the
++ * first launch that needs a patch opens the stream (the launch's context is
++ * current) before the patcher is forked: the layer's library (loaded deep-bound
++ * so its driver calls reach the real driver, not this shim), the host interface
++ * (log to the event log, own launches through the real driver), the descriptor
++ * file the patcher reads (KERNEL_DIR/gpumaps.desc), a reader thread that drains
++ * the stream every NEUTRINO_GPUMAPS_DRAIN_US (default 10 ms), counting records
++ * (and writing them to NEUTRINO_GPUMAPS_RAW if set), and a final drain at exit,
++ * registered before the stream so it runs after the layer's exit delivery.
++ */
++#include <pthread.h>
++struct gm_host { void *ctx; void (*log)(void *, int, const char *, int, const char *); void (*wake_consumers)(void *);
++    int (*own_launch)(void *, void *, unsigned, unsigned, unsigned, unsigned, unsigned, unsigned, unsigned, void *, void **, void **);
++    void (*own_sync_begin)(void *); void (*own_sync_end)(void *); uint64_t (*app_sync_count)(void *);
++    void (*set_app_sync_listener)(void *, void (*)(void)); void (*at_exit)(void *, void (*)(void));
++    uint64_t (*launches_since_last_sync)(void *); }; // X4: appended field (null: the layer's default)
++struct gm_batch { uint64_t epoch; uint32_t first_idx, count, rec_bytes, flags; const void *data; };
++static uint64_t gm_app_sync_count(void *ctx);
++static void gm_set_listener(void *ctx, void (*fn)(void));
++static pthread_mutex_t gm_mu = PTHREAD_MUTEX_INITIALIZER;
++static int gm_state = 0; // 0 not tried, 1 open, -1 none
++static void *gm_stream = NULL;
++static int64_t (*gm_poll)(void *, int (*)(void *, const struct gm_batch *), void *, uint64_t) = NULL;
++static uint64_t (*gm_status)(void *, uint32_t) = NULL;
++static uint64_t gm_records = 0, gm_slot = 0, gm_rec_bytes = 0, gm_e = 0, gm_drain_us = 10000;
++static FILE *gm_raw = NULL;
++static pid_t gm_pid = 0;
++static volatile int gm_stop = 0;
++static pthread_t gm_thread;
++static int gm_thread_on = 0;
++// X4: the sum array (1531) and the per-thread array (1532), one key each
++static void *gm_sum = NULL, *gm_pt = NULL;
++static uint64_t gm_pt_threads = 0;
++static const uint64_t *(*gm_array_values)(void *) = NULL;
++static uint64_t (*gm_array_status)(void *, uint32_t) = NULL;
++// X5: the device hash map (one owner)
++static void *gm_hash = NULL;
++static uint64_t (*gm_hash_entries)(void *, uint32_t *, uint64_t *, uint64_t) = NULL;
++static uint64_t (*gm_hash_status)(void *, uint32_t) = NULL;
++
++static void gm_log(void *ctx, int level, const char *file, int line, const char *text) {
++    if (event_log) { fprintf(event_log, "[gpu_maps] %s\n", text); fflush(event_log); }
++}
++static int gm_own_launch(void *ctx, void *f, unsigned gx, unsigned gy, unsigned gz, unsigned bx, unsigned by,
++                         unsigned bz, unsigned shared, void *stream, void **params, void **extra) {
++    return (int)real_cuLaunchKernel((CUfunction)f, gx, gy, gz, bx, by, bz, shared, (CUstream)stream, params, extra);
++}
++static int gm_take(void *ctx, const struct gm_batch *b) {
++    gm_records += b->count;
++    if (gm_raw)
++        for (uint32_t i = 0; i < b->count; i++)
++            fwrite((const char *)b->data + i * gm_slot + 8, 1, b->rec_bytes, gm_raw);
++    return 0;
++}
++static void *gm_reader(void *arg) {
++    while (!gm_stop) {
++        gm_poll(gm_stream, gm_take, NULL, 0);
++        usleep(gm_drain_us);
++    }
++    return NULL;
++}
++static void gm_exit(void) {
++    if (getpid() != gm_pid || gm_state != 1) return; // a fork child that failed exec
++    gm_stop = 1;
++    if (gm_thread_on) pthread_join(gm_thread, NULL);
++    if (gm_stream) gm_poll(gm_stream, gm_take, NULL, 0); // after the layer's exit delivery
++    if (gm_raw) fclose(gm_raw);
++    // X4: the arrays after the layer's exit delivery
++    uint64_t sum_value = 0, sum_del = 0, sum_exit = 0, pt_sum = 0, pt_nonzero = 0, pt_max = 0, pt_min = 0, pt_del = 0, pt_exit = 0;
++    if (gm_sum) {
++        sum_value = gm_array_values(gm_sum)[0];
++        sum_del = gm_array_status(gm_sum, 0); sum_exit = gm_array_status(gm_sum, 1);
++    }
++    if (gm_pt) {
++        const uint64_t *v = gm_array_values(gm_pt);
++        for (uint64_t i = 0; i < gm_pt_threads; i++) {
++            pt_sum += v[i];
++            if (v[i]) { pt_nonzero++; if (v[i] > pt_max) pt_max = v[i]; if (pt_min == 0 || v[i] < pt_min) pt_min = v[i]; }
++        }
++        pt_del = gm_array_status(gm_pt, 0); pt_exit = gm_array_status(gm_pt, 1);
++    }
++    uint64_t h_keys = 0, h_sum = 0, h_maxkey = 0, h_del = 0, h_exit = 0;
++    if (gm_hash) {
++        uint32_t ks[4096]; uint64_t vs[4096];
++        h_keys = gm_hash_entries(gm_hash, ks, vs, 4096);
++        for (uint64_t i = 0; i < h_keys; i++) { h_sum += vs[i]; if (ks[i] > h_maxkey) h_maxkey = ks[i]; }
++        h_del = gm_hash_status(gm_hash, 0); h_exit = gm_hash_status(gm_hash, 1);
++    }
++    char *path = malloc(strlen(KERNEL_DIR) + 32);
++    sprintf(path, "%s/../gpumaps.json", KERNEL_DIR);
++    FILE *f = fopen(path, "w");
++    if (f) {
++        fprintf(f, "{\"records\": %lu, \"E\": %lu, \"attempts\": %lu, \"enqueued\": %lu, \"consumed\": %lu, "
++                   "\"drops\": %lu, \"exit_delivery\": %lu, \"deliveries\": %lu, "
++                   "\"sum_value\": %lu, \"sum_deliveries\": %lu, \"sum_exit\": %lu, "
++                   "\"pt_sum\": %lu, \"pt_nonzero\": %lu, \"pt_max\": %lu, \"pt_min\": %lu, \"pt_deliveries\": %lu, \"pt_exit\": %lu, "
++                   "\"hash_keys\": %lu, \"hash_sum\": %lu, \"hash_max_key\": %lu, \"hash_deliveries\": %lu, \"hash_exit\": %lu}\n",
++                gm_records, gm_e, gm_stream ? gm_status(gm_stream, 4) : 0, gm_stream ? gm_status(gm_stream, 6) : 0,
++                gm_stream ? gm_status(gm_stream, 7) : 0, gm_stream ? gm_status(gm_stream, 0xffffffffu) : 0,
++                gm_stream ? gm_status(gm_stream, 24) : 0, gm_stream ? gm_status(gm_stream, 0) : 0,
++                sum_value, sum_del, sum_exit, pt_sum, pt_nonzero, pt_max, pt_min, pt_del, pt_exit,
++                h_keys, h_sum, h_maxkey, h_del, h_exit);
++        fclose(f);
++    }
++    free(path);
++}
++static void gm_ensure_stream(void) {
++    pthread_mutex_lock(&gm_mu);
++    if (gm_state != 0) { pthread_mutex_unlock(&gm_mu); return; }
++    gm_state = -1;
++    const char *rb = getenv("NEUTRINO_GPUMAPS_STREAM"), *libp = getenv("GPU_MAPS_STREAM_LIB");
++    const char *want_sum = getenv("NEUTRINO_GPUMAPS_SUM"), *want_pt = getenv("NEUTRINO_GPUMAPS_PERTHREAD");
++    const char *want_hash = getenv("NEUTRINO_GPUMAPS_HASH");
++    if ((rb == NULL && want_sum == NULL && want_pt == NULL && want_hash == NULL) || libp == NULL) { pthread_mutex_unlock(&gm_mu); return; }
++    void *lib = dlopen(libp, RTLD_NOW | RTLD_LOCAL | RTLD_DEEPBIND);
++    if (lib == NULL) { fprintf(event_log, "[gpu_maps] dlopen %s: %s\n", libp, dlerror()); pthread_mutex_unlock(&gm_mu); return; }
++    void (*set_host)(const struct gm_host *) = dlsym(lib, "gpu_maps_c_set_host");
++    void *(*open_)(uint64_t, uint64_t, uint64_t, uint64_t *, uint64_t *) = dlsym(lib, "gpu_maps_c_stream_open");
++    uint64_t (*slot_)(void *) = dlsym(lib, "gpu_maps_c_stream_slot_bytes");
++    uint64_t (*entries_)(void *) = dlsym(lib, "gpu_maps_c_stream_entries");
++    gm_poll = dlsym(lib, "gpu_maps_c_stream_poll");
++    gm_status = dlsym(lib, "gpu_maps_c_stream_status");
++    void *(*array_open)(uint64_t, uint64_t, uint64_t, int, uint64_t *, uint64_t *) = dlsym(lib, "gpu_maps_c_array_open");
++    gm_array_values = dlsym(lib, "gpu_maps_c_array_values");
++    gm_array_status = dlsym(lib, "gpu_maps_c_array_status");
++    void *(*hash_open)(uint64_t, uint64_t *, uint64_t *) = dlsym(lib, "gpu_maps_c_hash_open");
++    gm_hash_entries = dlsym(lib, "gpu_maps_c_hash_entries");
++    gm_hash_status = dlsym(lib, "gpu_maps_c_hash_status");
++    if (!set_host || !open_ || !slot_ || !entries_ || !gm_poll || !gm_status || !array_open || !gm_array_values || !gm_array_status) { fprintf(event_log, "[gpu_maps] missing symbols\n"); pthread_mutex_unlock(&gm_mu); return; }
++    struct gm_host h; memset(&h, 0, sizeof(h));
++    h.log = gm_log;
++    h.own_launch = gm_own_launch;
++    h.app_sync_count = gm_app_sync_count;
++    h.set_app_sync_listener = gm_set_listener;
++    set_host(&h);
++    gm_pid = getpid();
++    atexit(gm_exit); // before the stream: runs after the layer's exit delivery
++    const char *me = getenv("NEUTRINO_GPUMAPS_MIN_ENTRIES"), *mb = getenv("NEUTRINO_GPUMAPS_MAX_MB");
++    const char *du = getenv("NEUTRINO_GPUMAPS_DRAIN_US"), *raw = getenv("NEUTRINO_GPUMAPS_RAW");
++    uint64_t base = 0, packed = 0;
++    if (rb) {
++        gm_stream = open_(strtoull(rb, NULL, 0), me ? strtoull(me, NULL, 0) : 0, mb ? strtoull(mb, NULL, 0) : 0, &base, &packed);
++        if (gm_stream == NULL) { fprintf(event_log, "[gpu_maps] the stream did not open\n"); pthread_mutex_unlock(&gm_mu); return; }
++        gm_slot = slot_(gm_stream);
++        gm_e = entries_(gm_stream);
++        gm_rec_bytes = strtoull(rb, NULL, 0);
++    }
++    // X4: the arrays (one key of 8 bytes each)
++    uint64_t sum_base = 0, sum_shards = 0, pt_base = 0, pt_one = 0;
++    if (want_sum) {
++        gm_sum = array_open(8, 1, 1, 0, &sum_base, &sum_shards);
++        if (gm_sum == NULL) { fprintf(event_log, "[gpu_maps] the sum array did not open\n"); pthread_mutex_unlock(&gm_mu); return; }
++    }
++    uint64_t hash_base = 0, hash_shards = 0, hash_max = 0;
++    if (want_hash) {
++        hash_max = strtoull(want_hash, NULL, 0);
++        if (!hash_open || !gm_hash_entries || !gm_hash_status) { fprintf(event_log, "[gpu_maps] missing hash symbols\n"); pthread_mutex_unlock(&gm_mu); return; }
++        gm_hash = hash_open(hash_max, &hash_base, &hash_shards);
++        if (gm_hash == NULL) { fprintf(event_log, "[gpu_maps] the hash map did not open\n"); pthread_mutex_unlock(&gm_mu); return; }
++    }
++    if (want_pt) {
++        gm_pt_threads = strtoull(want_pt, NULL, 0);
++        gm_pt = array_open(8, 1, gm_pt_threads, 1, &pt_base, &pt_one);
++        if (gm_pt == NULL) { fprintf(event_log, "[gpu_maps] the per-thread array did not open\n"); pthread_mutex_unlock(&gm_mu); return; }
++    }
++    if (du) gm_drain_us = strtoull(du, NULL, 0);
++    if (raw && *raw) gm_raw = fopen(raw, "wb");
++    char *path = malloc(strlen(KERNEL_DIR) + 32);
++    sprintf(path, "%s/gpumaps.desc", KERNEL_DIR);
++    FILE *f = fopen(path, "w");
++    if (f) {
++        fprintf(f, "0x%lx 0x%lx\n", base, packed);
++        if (gm_sum) fprintf(f, "sum 0x%lx %lu\n", sum_base, sum_shards);
++        if (gm_pt) fprintf(f, "perthread 0x%lx %lu\n", pt_base, gm_pt_threads);
++        if (gm_hash) fprintf(f, "hash 0x%lx %lu %lu\n", hash_base, hash_shards, hash_max);
++        fclose(f);
++    }
++    free(path);
++    fprintf(event_log, "[gpu_maps] stream open: block 0x%lx packed 0x%lx E %lu slot %lu\n", base, packed, gm_e, gm_slot);
++    fflush(event_log);
++    gm_state = 1;
++    if (gm_stream && pthread_create(&gm_thread, NULL, gm_reader, NULL) == 0) gm_thread_on = 1;
++    pthread_mutex_unlock(&gm_mu);
++}
++
++/**
++ * X3: the application's synchronizations, as bpftime counts them (the
++ * driver's cuStreamSynchronize, its per-thread form, cuCtxSynchronize and its
++ * v2, cuEventSynchronize; counted after a successful return), for the
++ * layer's delivery: its sync count and a listener called after each. cudart
++ * reaches these through cuGetProcAddress (neut_gpa), which hands back these
++ * wrappers; each wrapper slot calls the real pointer the query returned.
++ */
++static volatile uint64_t gm_syncs = 0;
++static void (*volatile gm_listener)(void) = NULL;
++static void gm_note_sync(void) {
++    __atomic_fetch_add(&gm_syncs, 1, __ATOMIC_SEQ_CST);
++    void (*fn)(void) = __atomic_load_n(&gm_listener, __ATOMIC_ACQUIRE);
++    if (fn) fn();
++}
++static uint64_t gm_app_sync_count(void *ctx) { return __atomic_load_n(&gm_syncs, __ATOMIC_SEQ_CST); }
++static void gm_set_listener(void *ctx, void (*fn)(void)) { __atomic_store_n(&gm_listener, fn, __ATOMIC_RELEASE); }
++typedef CUresult (*gm_sync1_fn)(void *);
++typedef CUresult (*gm_sync0_fn)(void);
++#define GM_SLOTS 4
++static void *gm_sync1_real[GM_SLOTS];
++#define GM_SYNC1(i) static CUresult gm_sync1_##i(void *a) { CUresult r = ((gm_sync1_fn)gm_sync1_real[i])(a); if (r == CUDA_SUCCESS) gm_note_sync(); return r; }
++GM_SYNC1(0) GM_SYNC1(1) GM_SYNC1(2) GM_SYNC1(3)
++static void *gm_sync1_wrap[GM_SLOTS] = { (void *)gm_sync1_0, (void *)gm_sync1_1, (void *)gm_sync1_2, (void *)gm_sync1_3 };
++static void *gm_sync0_real = NULL;
++static CUresult gm_sync0(void) { CUresult r = ((gm_sync0_fn)gm_sync0_real)(); if (r == CUDA_SUCCESS) gm_note_sync(); return r; }
++static pthread_mutex_t gm_sync_mu = PTHREAD_MUTEX_INITIALIZER;
++/* the wrapper for a real one-argument sync function (a slot per distinct
++ * real pointer), or the real pointer when the slots are used up */
++static void *gm_wrap_sync1(void *real) {
++    void *out = real;
++    pthread_mutex_lock(&gm_sync_mu);
++    for (int i = 0; i < GM_SLOTS; i++) {
++        if (gm_sync1_real[i] == real) { out = gm_sync1_wrap[i]; break; }
++        if (gm_sync1_real[i] == NULL) { gm_sync1_real[i] = real; out = gm_sync1_wrap[i]; break; }
++    }
++    pthread_mutex_unlock(&gm_sync_mu);
++    return out;
++}
++
++/**
+  * Execution Control, cuLaunchXXX and cuFuncXXX
+  * @see https://docs.nvidia.com/cuda/cuda-driver-api/group__CUDA__EXEC.html
+  * 
+@@ -337,6 +564,24 @@
+ CUresult cuLaunchKernel(CUfunction f, unsigned int gridDimX, unsigned int gridDimY, unsigned int gridDimZ, unsigned int blockDimX, unsigned int blockDimY, unsigned int blockDimZ, unsigned int sharedMemBytes, CUstream hStream, void** kernelParams, void** extra) {
+     if (shared_lib == NULL) { init(); }
+     
++    // X3: a kernel seen before goes straight to the driver when it needs no
++    // per-launch buffer: not probed (the original), or probed with stream maps
++    // only (the probed version); no events, allocation, sync, copy or file
++    {
++        char* fk_name; int fk_param, fk_probe; int *fk_sizes, *fk_types; bool fk_ok;
++        CUfunction fk_probed, fk_pruned, fk_countd;
++        if (funcmap_get((void*)f, &fk_name, &fk_param, &fk_probe, &fk_sizes, &fk_types, &fk_ok,
++                        (void**)&fk_probed, (void**)&fk_pruned, (void**)&fk_countd) != -1) {
++            if (!fk_ok)
++                return real_cuLaunchKernel(f, gridDimX, gridDimY, gridDimZ, blockDimX, blockDimY, blockDimZ, sharedMemBytes, hStream, kernelParams, extra);
++            if (fk_probe == 0 && !DYNAMIC) {
++                if (sharedMemBytes > 48 * 1024)
++                    real_cuFuncSetAttribute(fk_probed, CU_FUNC_ATTRIBUTE_MAX_DYNAMIC_SHARED_SIZE_BYTES, sharedMemBytes);
++                return real_cuLaunchKernel(fk_probed, gridDimX, gridDimY, gridDimZ, blockDimX, blockDimY, blockDimZ, sharedMemBytes, hStream, kernelParams, extra);
++            }
++        }
++    }
++
+     // for time measurement to understand the overhead of Neutrino
+     CUevent start_event, end_event;
+     CUDA_CHECK(real_cuEventCreate(&start_event, CU_EVENT_DEFAULT));
+@@ -402,6 +647,7 @@
+             fwrite(bin, size, 1, original_bin);
+             fclose(original_bin);
+             fprintf(event_log, "[probe] write %s\n", path);
++            gm_ensure_stream(); // X3: before the patcher is forked (it reads gpumaps.desc)
+             // create subprocess to run process.py, be aware of multi-processing
+             pid_t pid = fork();
+             if (pid < 0) {
+@@ -844,6 +1090,20 @@
+             fprintf(event_log, "[gpa] %s -> hook (flags %llu)\n", symbol, (unsigned long long)flags);
+             break;
+         }
++    // X3: the application's synchronizations, counted for the gpu_maps delivery
++    if (strcmp(symbol, "cuStreamSynchronize") == 0 || strcmp(symbol, "cuEventSynchronize") == 0 ||
++        strcmp(symbol, "cuCtxSynchronize_v2") == 0) {
++        *pfn = gm_wrap_sync1(*pfn);
++        fprintf(event_log, "[gpa] %s -> gpu_maps sync count (flags %llu)\n", symbol, (unsigned long long)flags);
++    } else if (strcmp(symbol, "cuCtxSynchronize") == 0) {
++        // which form the query returned: the void one or _v2 (a context)
++        if (*pfn == dlsym(shared_lib, "cuCtxSynchronize")) {
++            if (gm_sync0_real == NULL || gm_sync0_real == *pfn) { gm_sync0_real = *pfn; *pfn = (void *)gm_sync0; }
++        } else if (*pfn == dlsym(shared_lib, "cuCtxSynchronize_v2")) {
++            *pfn = gm_wrap_sync1(*pfn);
++        }
++        fprintf(event_log, "[gpa] %s -> gpu_maps sync count (flags %llu)\n", symbol, (unsigned long long)flags);
++    }
+     return ret;
+ }
+ __asm__(".globl cuGetProcAddress\n.set cuGetProcAddress, neut_gpa\n"

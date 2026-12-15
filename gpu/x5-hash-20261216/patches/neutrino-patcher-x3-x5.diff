@@ -1,0 +1,242 @@
+--- neut-stock/src/neutrino/probe/cuda.py	2026-12-14 15:08:34.595171608 +0900
++++ neut/src/neutrino/probe/cuda.py	2026-12-16 01:38:44.985337546 +0900
+@@ -8,6 +8,157 @@
+ import toml      # to load probes from envariables
+ from neutrino.common import Register, Probe, Map, load
+ from neutrino.probe import Ref, KernelParam
++import ctypes   # X3 (gpu_maps): the map model's record stream through its C emitter
++import itertools
++
++# ---- X3 (bpftime gpu_maps, plan gpu/extract-plan-20261214): a map of type
++# "stream" is the map model's record stream. It adds no kernel parameter and
++# no per-launch buffer; SAVE stores the fields into an 8-aligned .local buffer
++# and splices the layer's record output, with the stream's device block and
++# packed info the hook driver wrote to <kernel dir>/gpumaps.desc before this
++# process was forked. The layer's device functions go once before the
++# module's first function.
++_GM_LIB = None
++_GM_SEQ = itertools.count(1) # labels are unique per site (one exit probe per ret;)
++def _gm_lib():
++    global _GM_LIB
++    if _GM_LIB is None:
++        _GM_LIB = ctypes.CDLL(os.environ["GPU_MAPS_EMIT_LIB"])
++        _GM_LIB.gpu_maps_c_record_output.restype = ctypes.c_void_p
++        _GM_LIB.gpu_maps_c_record_output.argtypes = [ctypes.c_uint64, ctypes.c_uint64, ctypes.c_int, ctypes.c_int,
++            ctypes.c_int64, ctypes.c_int, ctypes.c_char_p, ctypes.c_char_p, ctypes.POINTER(ctypes.c_int)]
++        _GM_LIB.gpu_maps_c_free.argtypes = [ctypes.c_void_p]
++        _GM_LIB.gpu_maps_c_recstream_ptx.restype = ctypes.c_char_p
++        for fn in ("gpu_maps_c_sum_lookup", "gpu_maps_c_array_lookup"):
++            getattr(_GM_LIB, fn).restype = ctypes.c_void_p
++            getattr(_GM_LIB, fn).argtypes = [ctypes.c_uint64, ctypes.c_uint64, ctypes.c_uint64, ctypes.c_uint64,
++                                             ctypes.c_int, ctypes.c_char_p, ctypes.c_char_p]
++        _GM_LIB.gpu_maps_c_hash_lookup.restype = ctypes.c_void_p
++        _GM_LIB.gpu_maps_c_hash_lookup.argtypes = [ctypes.c_uint64, ctypes.c_uint64, ctypes.c_uint64, ctypes.c_int,
++                                                   ctypes.c_char_p, ctypes.c_char_p]
++        _GM_LIB.gpu_maps_c_hash_update.restype = ctypes.c_void_p
++        _GM_LIB.gpu_maps_c_hash_update.argtypes = [ctypes.c_uint64, ctypes.c_uint64, ctypes.c_uint64, ctypes.c_int,
++                                                   ctypes.c_char_p, ctypes.c_char_p, ctypes.c_char_p, ctypes.c_char_p]
++        _GM_LIB.gpu_maps_c_devhash_ptx.restype = ctypes.c_char_p
++        _GM_LIB.gpu_maps_c_slot_add.restype = ctypes.c_void_p
++        _GM_LIB.gpu_maps_c_slot_add.argtypes = [ctypes.c_char_p, ctypes.c_char_p, ctypes.c_char_p, ctypes.c_int]
++    return _GM_LIB
++_GM_DESC = None
++def _gm_desc() -> tuple[int, int]:
++    """(base, packed) of the stream, from the hook driver's descriptor file"""
++    global _GM_DESC
++    if _GM_DESC is None:
++        with open(os.path.join(os.path.dirname(os.path.abspath(workdir)), "gpumaps.desc")) as f:
++            base, packed = f.read().split()[:2]
++        _GM_DESC = (int(base, 0), int(packed, 0))
++    return _GM_DESC
++_GM_MAPS = None
++def _gm_maps() -> dict:
++    """X4: the arrays the hook driver opened: {"sum": (base, shards), "perthread": (base, threads)}"""
++    global _GM_MAPS
++    if _GM_MAPS is None:
++        _GM_MAPS = {}
++        with open(os.path.join(os.path.dirname(os.path.abspath(workdir)), "gpumaps.desc")) as f:
++            for line in f.read().split("\n")[1:]:
++                p = line.split()
++                if len(p) == 3:
++                    _GM_MAPS[p[0]] = (int(p[1], 0), int(p[2], 0))
++                elif len(p) == 4: # X5: hash base shards max_entries
++                    _GM_MAPS[p[0]] = (int(p[1], 0), int(p[2], 0), int(p[3], 0))
++    return _GM_MAPS
++def array_save(map_: Map, items: list[str], pred: str) -> str:
++    """X4: SAVE on a "sum" (1531) or "perthread" (1532) map adds its one u64 field to key 0
++    (the sum: the calling thread's shard; the per-thread array: the calling thread's slot),
++    with the layer's lookup and add."""
++    assert len(items) == 1 and map_.regs[0].dtype == "u64", f"{map_.name}: one u64 field"
++    n = next(_GM_SEQ)
++    lib = _gm_lib()
++    base, geo = _gm_maps()[map_.type]
++    a = f"%gma_{n}"
++    if map_.type == "sum":
++        t = lib.gpu_maps_c_sum_lookup(base, 8, 1, geo, n, b"0", a.encode())
++    else:
++        t = lib.gpu_maps_c_array_lookup(base, 8, 1, geo, n, b"0", a.encode())
++    assert t, "gpu_maps lookup failed"
++    look = ctypes.string_at(t).decode(); lib.gpu_maps_c_free(t)
++    t = lib.gpu_maps_c_slot_add(a.encode(), items[0].strip().encode(), None, n)
++    assert t, "gpu_maps add failed"
++    add = ctypes.string_at(t).decode(); lib.gpu_maps_c_free(t)
++    out = [f"{{ // gpu_maps {map_.type} add, map {map_.name}", f".reg .b64 {a};", f".reg .pred %gmap_{n};"]
++    if pred:
++        out.append(f"@!{pred.strip()[1:]} bra $Lgm_skip_{n};")
++    out.append(look)
++    out.append(f"setp.eq.u64 %gmap_{n}, {a}, 0;")
++    out.append(f"@%gmap_{n} bra $Lgm_skip_{n};")
++    out.append(add)
++    out.append(f"$Lgm_skip_{n}:")
++    out.append("}")
++    return "\n".join(out)
++
++def hash_save(map_: Map, items: list[str], pred: str) -> str:
++    """X5: SAVE [ map ] { key, value } on a "hash" (1533) map: insert key with 0 if absent
++    (BPF_NOEXIST), then add value to the calling thread's shard of the key's row, with the layer's
++    insert, lookup and add."""
++    assert len(items) == 2 and all(r.dtype == "u64" for r in map_.regs), f"{map_.name}: key, value (u64)"
++    n = next(_GM_SEQ)
++    lib = _gm_lib()
++    base, shards, max_entries = _gm_maps()["hash"]
++    k, a, r, vp = f"%gmh_k{n}", f"%gmh_a{n}", f"%gmh_r{n}", f"%gmh_v{n}"
++    # the insert takes the value's address (as an eBPF update's stack slot): a zero in .local
++    t = lib.gpu_maps_c_hash_update(base, max_entries, shards, n, k.encode(), vp.encode(), b"1", r.encode())
++    assert t, "gpu_maps hash update failed"
++    upd = ctypes.string_at(t).decode(); lib.gpu_maps_c_free(t)
++    t = lib.gpu_maps_c_hash_lookup(base, max_entries, shards, n, k.encode(), a.encode())
++    assert t, "gpu_maps hash lookup failed"
++    look = ctypes.string_at(t).decode(); lib.gpu_maps_c_free(t)
++    t = lib.gpu_maps_c_slot_add(a.encode(), items[1].strip().encode(), None, n)
++    add = ctypes.string_at(t).decode(); lib.gpu_maps_c_free(t)
++    out = [f"{{ // gpu_maps hash add, map {map_.name}", f".reg .b64 {a}, {r}, {vp};", f".reg .b32 {k};",
++           f".reg .pred %gmhp_{n};", f".local .align 8 .b8 gmhz_{n}[8];"]
++    if pred:
++        out.append(f"@!{pred.strip()[1:]} bra $Lgm_skip_{n};")
++    out.append(f"cvt.u32.u64 {k}, {items[0].strip()};")
++    out.append(f"st.local.u64 [gmhz_{n}], 0;")
++    out.append(f"mov.u64 {vp}, gmhz_{n};")
++    out.append(f"cvta.local.u64 {vp}, {vp};")
++    out += [upd, look, f"setp.eq.u64 %gmhp_{n}, {a}, 0;", f"@%gmhp_{n} bra $Lgm_skip_{n};", add, f"$Lgm_skip_{n}:", "}"]
++    return "\n".join(out)
++
++def stream_save(map_: Map, items: list[str], pred: str) -> str:
++    """SAVE on a stream map: fields into .local, then the layer's record output.
++    pred: the probe's predicate ("" or "@%leader " / "@%joint_pred "); the whole
++    block is skipped by a branch since the emitted text has labels and a call."""
++    n = next(_GM_SEQ)
++    base, packed = _gm_desc()
++    out = [f"{{ // gpu_maps record stream output, map {map_.name}"]
++    out.append(f".local .align 8 .b8 gmrec_{n}[{map_.size}];")
++    out.append(f".reg .b64 %gmp_{n}, %gmr_{n};")
++    if pred:
++        p = pred.strip()[1:]
++        out.append(f"@!{p} bra $Lgm_skip_{n};")
++    off, u32_idx = 0, 1
++    for item, reg in zip(items, map_.regs):
++        item = item.strip()
++        if reg.dtype == "u64":
++            out.append(f"st.local.u64 [gmrec_{n}+{off}], {item};"); off += 8
++        elif reg.dtype == "u32":
++            out.append(f"cvt.u32.u64 %{map_.name}_u32_{u32_idx}, {item};")
++            out.append(f"st.local.u32 [gmrec_{n}+{off}], %{map_.name}_u32_{u32_idx};"); off += 4; u32_idx += 1
++        else:
++            raise NotImplementedError
++    assert off == map_.size, f"{map_.name}: fields fill {off} of {map_.size} bytes"
++    out.append(f"mov.u64 %gmp_{n}, gmrec_{n};")
++    out.append(f"cvta.local.u64 %gmp_{n}, %gmp_{n};")
++    lib = _gm_lib()
++    emitted = ctypes.c_int(0)
++    t = lib.gpu_maps_c_record_output(base, packed, 0, n, map_.size, 1, f"%gmp_{n}".encode(), f"%gmr_{n}".encode(), ctypes.byref(emitted))
++    assert t, "gpu_maps record output failed"
++    out.append(ctypes.string_at(t).decode())
++    lib.gpu_maps_c_free(t)
++    if pred:
++        out.append(f"$Lgm_skip_{n}:")
++    out.append("}")
++    return "\n".join(out)
+ 
+ workdir = sys.argv[1]     # directory contains original.bin
+ log = open(os.path.join(workdir, "process.log"), 'w')
+@@ -375,7 +526,7 @@
+     # Now add the probes to PTX Assembly
+     offset: int = 0 # adding every line need to offset 1 to make it correct
+     # First let's add parameters
+-    ptx_lines[param_end_line] = ptx_lines[param_end_line] + "," # add , to indicate more param
++    # X3: a kernel with stream maps only gets no parameter (and no comma)
+     # NOTE parameter layouts: Parameters are pointers to buffer, or buffer size
+     # We arange buffer pointers linearly in advance (u64), and later size (u32)
+     params_added: list[str] = []
+@@ -387,6 +538,9 @@
+     
+     levels: set[str] = set()
+     for map_ in maps:
++        if map_.type in ("stream", "sum", "perthread", "hash"): # X3-X5: no parameter, no buffer
++            levels.add(map_.level)
++            continue
+         if map_.cap != "dynamic":
+             map_sizes.append((map_.level, map_.cap * map_.size))
+             params_added.append(PROBE_PARAM.format(name=map_.name))
+@@ -399,8 +553,10 @@
+ 
+         # else just ignore
+     params_added = params_added + count_params # formulate the layout
+-    ptx_lines.insert(param_end_line + 1, ",\n".join(params_added))
+-    offset += 1 # in total one line is added 
++    if params_added: # X3: only when a map has a parameter
++        ptx_lines[param_end_line] = ptx_lines[param_end_line] + "," # add , to indicate more param
++        ptx_lines.insert(param_end_line + 1, ",\n".join(params_added))
++        offset += 1 # in total one line is added 
+     # Now add the probe with kernel:start -> this shall not dump anything I think
+     ptx_lines.insert(body_start_line + offset + 1, f".reg .u64 %NR<{regs + 1}>;")
+     offset += 1
+@@ -422,6 +578,11 @@
+         for reg in map_.regs:
+             if reg.dtype == "u32":
+                 num_u32 += 1
++        if map_.type in ("stream", "sum", "perthread", "hash"): # X3-X5: only the u32 registers SAVE converts into
++            if num_u32 > 0:
++                ptx_lines.insert(body_start_line + offset + 1, f".reg .u32 %{map_.name}_u32_<{num_u32 + 1}>;")
++                offset += 1
++            continue
+         if map_.level == "thread":
+             if map_.cap != "dynamic":
+                 buffer_asm = THREAD_PROBE_BUFFER.format(name=map_.name, no_bytes=str(map_.cap * map_.size))
+@@ -545,6 +706,15 @@
+                     # dtype = snippet_line[snippet_line.find("SAVE") + 5: snippet_line.find("SAVE") + 8]
+                     items = snippet_line[snippet_line.index("{") + 1:snippet_line.index("}")].split(",")
+                     assert len(items) == len(map_.regs), f"{map_.name}.save not follow definition"
++                    if map_.type == "stream": # X3: the map model's record output
++                        snippet_lines[snippet_line_idx] = stream_save(map_, items, pred)
++                        continue
++                    if map_.type in ("sum", "perthread"): # X4: the layer's lookup and add
++                        snippet_lines[snippet_line_idx] = array_save(map_, items, pred)
++                        continue
++                    if map_.type == "hash": # X5: the layer's insert, lookup and add
++                        snippet_lines[snippet_line_idx] = hash_save(map_, items, pred)
++                        continue
+                     cvt_lines, u64s, u32s = [], [], []
+                     u32_idx = 1 # NOTE must be 1 due to some syntax issue I think
+                     for item, reg in zip(items, map_.regs):
+@@ -755,6 +925,8 @@
+ 
+         map_sizes: list[tuple[str, int]] = []
+         for map_ in maps:
++            if map_.type in ("stream", "sum", "perthread", "hash"): # X3-X5: no buffer for the hook driver
++                continue
+             if isinstance(map_.cap, int):
+                 map_sizes.append((map_.level, map_.size * map_.cap))
+             elif map_.cap == "dynamic":
+@@ -765,7 +937,11 @@
+         # process ptx lines
+         probed_ptx = probing(entry_section, probes, maps, regs)
+ 
+-        # merge global and func back
++        # merge global and func back (X3: the layer's device functions first)
++        if any(m.type == "stream" for m in maps):
++            func_section = _gm_lib().gpu_maps_c_recstream_ptx().decode() + "\n" + func_section
++        if any(m.type == "hash" for m in maps): # X5: the layer's hash device functions
++            func_section = _gm_lib().gpu_maps_c_devhash_ptx().decode() + "\n" + func_section
+         probed_ptx  = global_section + "\n" + func_section + "\n" + probed_ptx
+ 
+         # write ptx to file
