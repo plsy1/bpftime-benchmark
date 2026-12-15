@@ -284,6 +284,10 @@ CUdeviceptr make_device_hash_copy(nv_gpu_device_hash_map_impl *map,
 			hook(map); // tests: after the claim and the seal
 		// the cache's room before PHASE 2: its insert cannot throw
 		devhash_copies.reserve(devhash_copies.size() + 1);
+		// bpftime is the layer's host (sync count, launch notes,
+		// listener) before the delivery starts: the wrapper
+		// register_device_hash did this before step X5
+		recstream_agent::install_host();
 		// step X5: the device part is the layer's (block, upload, the
 		// mirror seeded for a first copy, registration); on a failure
 		// it frees its block and empties a mirror it seeded
