@@ -6,6 +6,7 @@
 #include "gpu_maps_host.h"
 #include "gpu_maps_log.hpp"
 #include "recstream_deliver.hpp"
+#include "model_deliver.hpp"
 #include <cstdlib>
 #include <cstring>
 #include <random>
@@ -120,4 +121,69 @@ extern "C" uint64_t gpu_maps_c_stream_status(struct gpu_maps_c_stream *s,
 	(void)__atomic_load_n(s->view().area_words() + PH_STATUS + SW_DELIVERIES,
 			      __ATOMIC_ACQUIRE);
 	return s->view().status_load(w);
+}
+
+// ---- step X4: the sum array and the per-thread array in a host's process
+struct gpu_maps_c_array {
+	uint64_t *data;
+	uint8_t *status;
+	uint64_t shards;
+	uint64_t value_size, max_entries, threads;
+	bool per_thread;
+	bpftime_gpu_maps::model::array_view view()
+	{
+		return bpftime_gpu_maps::model::array_view(
+			data, status, &shards, value_size, max_entries, threads,
+			per_thread);
+	}
+};
+
+extern "C" struct gpu_maps_c_array *
+gpu_maps_c_array_open(uint64_t value_size, uint64_t max_entries,
+		      uint64_t threads, int per_thread, uint64_t *base,
+		      uint64_t *shards)
+{
+	try {
+		if (value_size == 0 || value_size % 8 != 0 || max_entries == 0)
+			return nullptr;
+		const uint64_t tc = per_thread ? threads : 1;
+		auto *a = new gpu_maps_c_array{};
+		a->value_size = value_size;
+		a->max_entries = max_entries;
+		a->threads = tc;
+		a->per_thread = per_thread != 0;
+		a->data = (uint64_t *)std::calloc(max_entries * tc,
+						  value_size);
+		a->status = (uint8_t *)std::calloc(
+			bpftime_gpu_maps::model::GPU_MODEL_STATUS_WORDS,
+			tc * value_size);
+		if (!a->data || !a->status)
+			return nullptr;
+		const CUdeviceptr d =
+			bpftime_gpu_maps::model::device_array_copy(a->view());
+		if (d == 0)
+			return nullptr;
+		if (base)
+			*base = (uint64_t)d;
+		if (shards)
+			*shards = a->per_thread ? 1 : a->shards;
+		return a;
+	} catch (...) {
+		return nullptr;
+	}
+}
+
+extern "C" const uint64_t *gpu_maps_c_array_values(struct gpu_maps_c_array *a)
+{
+	(void)__atomic_load_n(
+		a->view().status_word(
+			bpftime_gpu_maps::model::GPU_MODEL_STATUS_DELIVERIES),
+		__ATOMIC_ACQUIRE);
+	return a->data;
+}
+
+extern "C" uint64_t gpu_maps_c_array_status(struct gpu_maps_c_array *a,
+					    uint32_t w)
+{
+	return __atomic_load_n(a->view().status_word(w), __ATOMIC_ACQUIRE);
 }

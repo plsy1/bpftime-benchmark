@@ -36,3 +36,53 @@ extern "C" const char *gpu_maps_c_recstream_ptx(void)
 {
 	return RECSTREAM_PTX;
 }
+
+namespace
+{
+char *dup_text(const std::string &t)
+{
+	char *out = (char *)std::malloc(t.size() + 1);
+	if (out)
+		std::memcpy(out, t.c_str(), t.size() + 1);
+	return out;
+}
+} // namespace
+
+extern "C" char *gpu_maps_c_sum_lookup(uint64_t base, uint64_t value_size,
+				       uint64_t max_entries, uint64_t shards,
+				       int n, const char *key, const char *ret)
+{
+	try {
+		bpftime_gpu_maps::sum_map_desc d{ 0, base, value_size,
+						  max_entries, shards };
+		return dup_text(bpftime_gpu_maps::sum_lookup(d, 0, n, "", ret,
+							     key, 32));
+	} catch (...) {
+		return nullptr;
+	}
+}
+
+extern "C" char *gpu_maps_c_array_lookup(uint64_t base, uint64_t value_size,
+					 uint64_t max_entries, uint64_t threads,
+					 int n, const char *key, const char *ret)
+{
+	try {
+		bpftime_gpu_maps::device_array_desc d{ 0, base, value_size,
+						       max_entries, threads };
+		return dup_text(bpftime_gpu_maps::device_array_lookup(
+			d, 0, n, "", ret, key, 32));
+	} catch (...) {
+		return nullptr;
+	}
+}
+
+extern "C" char *gpu_maps_c_slot_add(const char *addr, const char *value,
+				     const char *dest, int n)
+{
+	try {
+		return dup_text(bpftime_gpu_maps::slot_add_u64(
+			addr, value, dest ? dest : "", n));
+	} catch (...) {
+		return nullptr;
+	}
+}

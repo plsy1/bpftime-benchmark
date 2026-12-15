@@ -86,6 +86,14 @@ std::string hash_update(const hash_map_desc &d, long long fd, int n,
 			const std::string &flags, const std::string &ret,
 			const std::string &fwd, int fwd_width);
 
+// A 64-bit add of value to a slot a sum-array or per-thread-array lookup
+// returned (register addr, a global address from the layer's own copy):
+// the block bpftime's routing writes for a program's atom.add on such an
+// address (step X4), with an atom when dest names a register, else a red.
+// id numbers the block's register (unique per function).
+std::string slot_add_u64(const std::string &addr, const std::string &value,
+			 const std::string &dest, int id);
+
 // One record output on a record stream with a block (d.base != 0), in
 // order: a size that is 0, above the stream's S or not a multiple of 8 is
 // counted (SIZE, -E2BIG); a record the host could not place in an 8-aligned

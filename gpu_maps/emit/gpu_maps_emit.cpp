@@ -321,6 +321,24 @@ std::string hash_update(const hash_map_desc &d, long long fd, int n,
 	return o.str();
 }
 
+std::string slot_add_u64(const std::string &addr, const std::string &value,
+			 const std::string &dest, int id)
+{
+	const std::string a = "%bpag_a" + std::to_string(id);
+	std::ostringstream o;
+	o << "{ // bpftime: atomic on a sum map's value\n"
+	  << ".reg .b64 " << a << ";\n"
+	  << "add.u64 " << a << ", " << addr << ", 0;\n"
+	  << "cvta.to.global.u64 " << a << ", " << a << ";\n";
+	if (dest.empty())
+		o << "red.global.add.u64 [" << a << "], " << value << ";\n";
+	else
+		o << "atom.global.add.u64 " << dest << ", [" << a << "], "
+		  << value << ";\n";
+	o << "}\n";
+	return o.str();
+}
+
 // ------------------------------------------- record streams (1534, B6)
 
 std::string record_output(const rec_stream_desc &d, long long fd, int n,
