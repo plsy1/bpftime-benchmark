@@ -48,6 +48,7 @@
 #include "bpf_map/userspace/fix_hash_map.hpp"
 #include "gpu_devhash_layout.h"
 #include "model_store.hpp"
+#include "hash_store.hpp"
 #include <array>
 #include <cstdint>
 #include <utility>
@@ -70,15 +71,8 @@ enum : uint64_t {
 	DEVHASH_PHASE_DEVICE = 2,
 };
 
-// What a device copy starts from: a header and a value per slot (the value
-// of a live slot goes into shard 0 of its row), the reservation count and
-// the loss counters.
-struct devhash_image {
-	std::vector<uint64_t> headers;
-	std::vector<uint64_t> values;
-	uint64_t count = 0;
-	std::array<uint64_t, bpftime_devhash::NUM_COUNTERS> counters{};
-};
+// What a device copy starts from: gpu_maps/store/hash_store.hpp (step X5).
+using bpftime_gpu_maps::hash::devhash_image;
 
 // The path an owner takes (plan D11).
 enum class devhash_path {
@@ -177,6 +171,7 @@ class nv_gpu_device_hash_map_impl {
 	{
 		return (uint64_t *)mirror_values.data();
 	}
+
 	// the slot holding live key, or -1 (mirror; phase 2)
 	int64_t mirror_find(uint32_t key);
 	// this process's writer slot's count (overflow slot when it holds
@@ -285,6 +280,14 @@ class nv_gpu_device_hash_map_impl {
 	uint64_t *status_word(uint64_t i)
 	{
 		return (uint64_t *)status_buffer.data() + i;
+	}
+	// the layer's view of the mirror at this process's addresses (step
+	// X5: the mirror's operations are the layer's)
+	bpftime_gpu_maps::hash::mirror_view mirror()
+	{
+		return bpftime_gpu_maps::hash::mirror_view(
+			mhdr(), mval(), (uint64_t *)status_buffer.data(),
+			max_entries, slots, log_slots);
 	}
 	uint64_t get_phase() const
 	{

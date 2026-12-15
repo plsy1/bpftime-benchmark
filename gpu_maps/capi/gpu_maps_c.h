@@ -43,6 +43,20 @@ char *gpu_maps_c_array_lookup(uint64_t base, uint64_t value_size,
 char *gpu_maps_c_slot_add(const char *addr, const char *value,
 			  const char *dest, int n);
 
+/* Step X5: the device hash map (1533). A lookup of key (a register or an
+ * immediate, 32 bits) writes the value's address (or 0) into ret; an update
+ * inserts key with value (BPF_NOEXIST: flags 1) and writes the result into
+ * ret. The device functions (gpu_maps_c_devhash_ptx) go once before a patched
+ * module's first function when a lookup or update was emitted. */
+char *gpu_maps_c_hash_lookup(uint64_t base, uint64_t max_entries,
+			     uint64_t shards, int n, const char *key,
+			     const char *ret);
+char *gpu_maps_c_hash_update(uint64_t base, uint64_t max_entries,
+			     uint64_t shards, int n, const char *key,
+			     const char *value, const char *flags,
+			     const char *ret);
+const char *gpu_maps_c_devhash_ptx(void);
+
 /* ---- libgpu_maps_stream_c.so */
 struct gpu_maps_host;
 void gpu_maps_c_set_host(const struct gpu_maps_host *host);
@@ -85,6 +99,16 @@ struct gpu_maps_c_array *gpu_maps_c_array_open(uint64_t value_size,
 					       uint64_t *base, uint64_t *shards);
 const uint64_t *gpu_maps_c_array_values(struct gpu_maps_c_array *a);
 uint64_t gpu_maps_c_array_status(struct gpu_maps_c_array *a, uint32_t w);
+
+/* Step X5: a device hash map in this process (one owner, an empty start):
+ * its mirror, device block (current context) and delivery. NULL on failure.
+ * entries: up to max live (key, value) pairs of the latest delivery. */
+struct gpu_maps_c_hash;
+struct gpu_maps_c_hash *gpu_maps_c_hash_open(uint64_t max_entries,
+					     uint64_t *base, uint64_t *shards);
+uint64_t gpu_maps_c_hash_entries(struct gpu_maps_c_hash *h, uint32_t *keys,
+				 uint64_t *values, uint64_t max);
+uint64_t gpu_maps_c_hash_status(struct gpu_maps_c_hash *h, uint32_t w);
 
 /* Status word w (gpu_recstream_layout.h, SW_*: DELIVERIES 0, ATTEMPTS 4,
  * ENQUEUED 6, CONSUMED 7, EXIT_DELIVERY 24, ...), or GPU_MAPS_C_DROPS: every

@@ -223,59 +223,10 @@ struct devhash_copy {
 };
 std::mutex devhash_copies_mutex;
 std::vector<devhash_copy> devhash_copies;
-std::atomic<bool> fail_devhash_copy_for_test{ false };
 std::atomic<void (*)(nv_gpu_device_hash_map_impl *)> devhash_copy_hook{
 	nullptr
 };
 
-// as 1531's: (SM slots, a power of two) x 32 lanes
-uint64_t device_shards()
-{
-	CUdevice dev = 0;
-	int sms = 0;
-	if (cuCtxGetDevice(&dev) != CUDA_SUCCESS ||
-	    cuDeviceGetAttribute(&sms, CU_DEVICE_ATTRIBUTE_MULTIPROCESSOR_COUNT,
-				 dev) != CUDA_SUCCESS ||
-	    sms <= 0)
-		sms = 1;
-	uint64_t pow2 = 1;
-	while (pow2 < (uint64_t)sms)
-		pow2 <<= 1;
-	return pow2 * 32;
-}
-
-// The block a device copy starts from: the image's headers in the
-// directory, each live slot's value in shard 0 of its row (or its single
-// word), the count, the counters' totals in shard 0.
-std::vector<uint64_t> block_of(const bpftime_devhash::layout &l,
-			       const devhash_image &img)
-{
-	std::vector<uint64_t> b(l.total / 8, 0);
-	for (uint64_t s = 0; s < l.slots; s++) {
-		const uint64_t h = img.headers[s];
-		b[bpftime_devhash::slot_offset(l, s) / 8] = h;
-		if (bpftime_devhash::state_of(h) == bpftime_devhash::ST_LIVE &&
-		    bpftime_devhash::row_of(h) < l.max_entries)
-			b[bpftime_devhash::value_offset(
-				  l, bpftime_devhash::row_of(h), 0) /
-			  8] = img.values[s];
-	}
-	// the geometry for anyone reading a dump (the device code takes it
-	// as arguments)
-	b[bpftime_devhash::ctl_offset(bpftime_devhash::CTL_MAGIC) / 8] =
-		bpftime_devhash::MAGIC;
-	b[bpftime_devhash::ctl_offset(bpftime_devhash::CTL_MAX_ENTRIES) / 8] =
-		l.max_entries;
-	b[bpftime_devhash::ctl_offset(bpftime_devhash::CTL_SLOTS) / 8] = l.slots;
-	b[bpftime_devhash::ctl_offset(bpftime_devhash::CTL_R) / 8] = l.r;
-	b[bpftime_devhash::ctl_offset(bpftime_devhash::CTL_SHARDS) / 8] =
-		l.shards;
-	b[bpftime_devhash::ctl_offset(bpftime_devhash::CTL_COUNT) / 8] =
-		img.count;
-	for (uint32_t c = 0; c < bpftime_devhash::NUM_COUNTERS; c++)
-		b[bpftime_devhash::counter_offset(l, c, 0) / 8] = img.counters[c];
-	return b;
-}
 } // namespace
 
 CUdeviceptr find_device_hash_copy(const nv_gpu_device_hash_map_impl *map,
@@ -313,21 +264,13 @@ CUdeviceptr make_device_hash_copy(nv_gpu_device_hash_map_impl *map,
 	const bool first = path != devhash_path::takeover;
 	const uint64_t max = map->get_max_entries();
 	CUdeviceptr block = 0;
-	CUstream st = nullptr;
-	bool mirror_seeded = false;
 	// D15: any failure after the seal rolls back
 	auto roll_back = [&](const char *why) -> CUdeviceptr {
 		SPDLOG_ERROR("device hash map: no device copy ({}); rolled back",
 			     why);
-		if (block)
-			cuMemFree(block);
-		if (st)
-			cuStreamDestroy(st);
-		if (first) {
-			if (mirror_seeded)
-				map->reset_mirror();
+		// (the layer freed its block and emptied a mirror it seeded)
+		if (first)
 			map->unseal(); // PHASE 0: CPU writes work again
-		}
 		// a takeover keeps PHASE 2 and the mirror
 		map->release_claim();
 		return 0;
@@ -339,44 +282,21 @@ CUdeviceptr make_device_hash_copy(nv_gpu_device_hash_map_impl *map,
 	try {
 		if (auto hook = devhash_copy_hook.load())
 			hook(map); // tests: after the claim and the seal
-		shards = device_shards();
-		if (!bpftime_devhash::geometry_valid(max, shards))
-			return roll_back("geometry");
-		l = bpftime_devhash::layout_for(max, shards);
-		const std::vector<uint64_t> host = block_of(l, img);
-		// on a stream of our own, waited for before the base is
-		// published (relaxed capture mode: this may run on an
-		// application thread)
-		CUstreamCaptureMode mode = CU_STREAM_CAPTURE_MODE_RELAXED;
-		cuThreadExchangeStreamCaptureMode(&mode);
-		CUresult r = fail_devhash_copy_for_test.load() ?
-				     CUDA_ERROR_OUT_OF_MEMORY :
-				     cuMemAlloc(&block, l.total);
-		if (r == CUDA_SUCCESS)
-			r = cuStreamCreate(&st, CU_STREAM_NON_BLOCKING);
-		if (r == CUDA_SUCCESS)
-			r = cuMemcpyHtoDAsync(block, host.data(), l.total, st);
-		if (r == CUDA_SUCCESS) {
-			// the agent's own synchronization, not the
-			// application's
-			attach::probed_launch_activity::agent_sync_scope
-				agent_call;
-			r = cuStreamSynchronize(st);
-		}
-		cuThreadExchangeStreamCaptureMode(&mode);
-		if (r != CUDA_SUCCESS)
-			return roll_back("the copy failed");
-		cuStreamDestroy(st);
-		st = nullptr;
 		// the cache's room before PHASE 2: its insert cannot throw
 		devhash_copies.reserve(devhash_copies.size() + 1);
-		if (first) {
-			// the mirror before any delivery writes it
-			map->seed_mirror(img);
-			mirror_seeded = true;
+		// step X5: the device part is the layer's (block, upload, the
+		// mirror seeded for a first copy, registration); on a failure
+		// it frees its block and empties a mirror it seeded
+		auto *target = new bpftime_hash_target(map); // registered: the process's life
+		const char *why = "the copy failed";
+		auto view = map->mirror();
+		block = bpftime_gpu_maps::model::make_hash_block(
+			view, img, first, target, companion, &shards, &why);
+		if (block == 0) {
+			delete target;
+			return roll_back(why);
 		}
-		if (!register_device_hash(map, block, max, shards, companion))
-			return roll_back("registration failed");
+		l = bpftime_devhash::layout_for(max, shards);
 	} catch (const std::exception &e) {
 		return roll_back(e.what());
 	} catch (...) {
@@ -397,7 +317,7 @@ CUdeviceptr make_device_hash_copy(nv_gpu_device_hash_map_impl *map,
 
 void set_devhash_copy_failure_for_test(bool fail)
 {
-	fail_devhash_copy_for_test.store(fail);
+	bpftime_gpu_maps::model::set_hash_copy_failure_for_test(fail);
 }
 
 void set_devhash_copy_hook_for_test(void (*hook)(nv_gpu_device_hash_map_impl *))

@@ -11,6 +11,7 @@
 // follow the application's synchronizations (the host's listener) and an
 // exit delivery (at exit) is best effort.
 #include "model_store.hpp"
+#include "hash_store.hpp"
 #include "cuda.h"
 #include <cstddef>
 #include <cstdint>
@@ -50,6 +51,60 @@ CUdeviceptr device_array_copy(const array_view &map);
 bool register_device_hash(hash_target *map, CUdeviceptr block,
 			  uint64_t max_entries, uint64_t shards,
 			  uint64_t *companion);
+// The device part of a 1533 copy (step X5): the device's shards, the block
+// built from img and uploaded, the mirror seeded for a first copy, the map
+// registered for delivery through target. 0 on a failure (*why set; the
+// block freed, a mirror it seeded emptied); an exception after cleaning up is
+// rethrown. *shards: the block's shards.
+CUdeviceptr make_hash_block(bpftime_gpu_maps::hash::mirror_view &map,
+			    const bpftime_gpu_maps::hash::devhash_image &img,
+			    bool first, hash_target *target, uint64_t *companion,
+			    uint64_t *shards, const char **why);
+// Tests: fail the block's allocation.
+void set_hash_copy_failure_for_test(bool fail);
+// A hash target for a host with one process (step X5): the claim is always
+// held, the mirror operations are the layer's.
+class mirror_hash_target final : public hash_target {
+	bpftime_gpu_maps::hash::mirror_view m;
+
+    public:
+	explicit mirror_hash_target(const bpftime_gpu_maps::hash::mirror_view &m)
+		: m(m)
+	{
+	}
+	bool still_holds_claim() override
+	{
+		return true;
+	}
+	void delivery_count_read_hook(uint64_t count) override
+	{
+		m.delivery_count_read_hook(count);
+	}
+	void apply_rows(const std::vector<std::pair<uint64_t, uint64_t>> &live,
+			const uint64_t *rows, uint64_t n,
+			const uint64_t *tail) override
+	{
+		m.apply_rows(live, rows, n, tail);
+	}
+	void apply_delivery(const uint8_t *staging) override
+	{
+		m.apply_delivery(staging);
+	}
+	bool mirror_live_rows(
+		std::vector<std::pair<uint64_t, uint64_t>> &out) override
+	{
+		return m.mirror_live_rows(out);
+	}
+	uint64_t *status_word(uint64_t i) override
+	{
+		return m.status_word(i);
+	}
+	void finish_delivery() override
+	{
+		m.finish_delivery();
+	}
+};
+
 // One delivery of every registered map now, on the calling thread; final
 // marks the maps' status. Returns the number of maps delivered.
 int deliver_now(bool final);

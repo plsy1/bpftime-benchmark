@@ -187,3 +187,76 @@ extern "C" uint64_t gpu_maps_c_array_status(struct gpu_maps_c_array *a,
 {
 	return __atomic_load_n(a->view().status_word(w), __ATOMIC_ACQUIRE);
 }
+
+// ---- step X5: a device hash map in a host's process (one owner)
+struct gpu_maps_c_hash {
+	uint64_t *mhdr, *mval, *status;
+	uint64_t max_entries, slots;
+	uint32_t log_slots;
+	bpftime_gpu_maps::hash::mirror_view view()
+	{
+		return bpftime_gpu_maps::hash::mirror_view(
+			mhdr, mval, status, max_entries, slots, log_slots);
+	}
+};
+
+extern "C" struct gpu_maps_c_hash *
+gpu_maps_c_hash_open(uint64_t max_entries, uint64_t *base, uint64_t *shards)
+{
+	try {
+		auto *h = new gpu_maps_c_hash{};
+		h->max_entries = max_entries;
+		h->slots = bpftime_devhash::slots_for(max_entries);
+		h->log_slots = bpftime_devhash::log_slots_for(max_entries);
+		h->mhdr = (uint64_t *)std::calloc(h->slots, 8);
+		h->mval = (uint64_t *)std::calloc(h->slots, 8);
+		h->status = (uint64_t *)std::calloc(
+			bpftime_gpu_maps::model::DEVHASH_STATUS_WORDS, 8);
+		if (!h->mhdr || !h->mval || !h->status)
+			return nullptr;
+		bpftime_gpu_maps::hash::devhash_image img;
+		img.headers.assign(h->slots, 0);
+		img.values.assign(h->slots, 0);
+		auto v = h->view();
+		auto *t = new bpftime_gpu_maps::model::mirror_hash_target(v);
+		uint64_t sh = 0;
+		const char *why = nullptr;
+		const CUdeviceptr b = bpftime_gpu_maps::model::make_hash_block(
+			v, img, true, t, nullptr, &sh, &why);
+		if (b == 0) {
+			GPU_MAPS_ERROR("device hash map: no device copy ({})",
+				       why ? why : "?");
+			return nullptr;
+		}
+		if (base)
+			*base = (uint64_t)b;
+		if (shards)
+			*shards = sh;
+		return h;
+	} catch (...) {
+		return nullptr;
+	}
+}
+
+extern "C" uint64_t gpu_maps_c_hash_entries(struct gpu_maps_c_hash *h,
+					    uint32_t *keys, uint64_t *values,
+					    uint64_t max)
+{
+	auto v = h->view();
+	uint64_t n = 0;
+	for (uint64_t s = 0; s < h->slots && n < max; s++) {
+		const uint64_t hd = v.mirror_header(s);
+		if (bpftime_devhash::state_of(hd) != bpftime_devhash::ST_LIVE)
+			continue;
+		keys[n] = bpftime_devhash::key_of(hd);
+		values[n] = v.mirror_value(s);
+		n++;
+	}
+	return n;
+}
+
+extern "C" uint64_t gpu_maps_c_hash_status(struct gpu_maps_c_hash *h,
+					   uint32_t w)
+{
+	return __atomic_load_n(h->status + w, __ATOMIC_ACQUIRE);
+}

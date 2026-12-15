@@ -3,6 +3,7 @@
 #include "gpu_maps_c.h"
 #include "gpu_maps_emit.hpp"
 #include "recstream_ptx.h"
+#include "devhash_ptx.h"
 #include <cstdlib>
 #include <cstring>
 
@@ -85,4 +86,38 @@ extern "C" char *gpu_maps_c_slot_add(const char *addr, const char *value,
 	} catch (...) {
 		return nullptr;
 	}
+}
+
+extern "C" char *gpu_maps_c_hash_lookup(uint64_t base, uint64_t max_entries,
+					uint64_t shards, int n, const char *key,
+					const char *ret)
+{
+	try {
+		bpftime_gpu_maps::hash_map_desc d{ 0, base, max_entries, shards,
+						   {} };
+		return dup_text(bpftime_gpu_maps::hash_lookup(d, 0, n, "", ret,
+							      key, 32));
+	} catch (...) {
+		return nullptr;
+	}
+}
+
+extern "C" char *gpu_maps_c_hash_update(uint64_t base, uint64_t max_entries,
+					uint64_t shards, int n, const char *key,
+					const char *value, const char *flags,
+					const char *ret)
+{
+	try {
+		bpftime_gpu_maps::hash_map_desc d{ 0, base, max_entries, shards,
+						   {} };
+		return dup_text(bpftime_gpu_maps::hash_update(
+			d, 0, n, "", value, flags, ret, key, 32));
+	} catch (...) {
+		return nullptr;
+	}
+}
+
+extern "C" const char *gpu_maps_c_devhash_ptx(void)
+{
+	return DEVHASH_PTX;
 }
