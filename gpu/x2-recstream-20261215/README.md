@@ -64,4 +64,4 @@ rerun repeated.
 
 ## Decision
 
-Keeping X2 is the user's decision (the third pass).
+Kept (user 12-15: "保留"). bpftime b11e1ba0b + d437edfb1; build-cuda is the fixed build.
