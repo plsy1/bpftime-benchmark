@@ -1005,6 +1005,13 @@ and fp16 convolution.
   40.8% / 36.8%. Gate G go: the layer costs no more on the second host and far less than its own
   storage. Open: 4 of 20 Neutrino-hosted mul_mat_vec_q runs dropped 0.7-2.1% (cause unknown, no
   traced run dropped); the pacing diagnosis found no reproducible failure.
+- 12-15 extraction step X4 (results gpu/x4-arrays-20261215; bpftime 29a2705ab + 0b1abe8fa): the
+  sum array (1531), the per-thread array (1532) and their delivery in the layer; since 1531/1532 and
+  1533 share one delivery, the whole loop moved, with 1533 behind an interface bpftime implements
+  until X5. Moved bodies unchanged but for call targets; PTX of the 71 objects identical; values and
+  deterministic status words equal to the control; timed against the control run twice: no cell
+  slower after the third-pass tie-break. On Neutrino the layer's sum and per-thread arrays count
+  rope_norm correctly (90,816; 32 slots of 2,838). Next: X5, the device hash map's object.
 - Open: Gum's per-function usage counter under many threads; the agent's own load time (about
   9 ms); the CUDA late path (`bpftime attach` to a running GPU process; 5–9 µs per launch slower
   than official's); fixes not yet offered upstream.
