@@ -4,20 +4,19 @@ The research directions chosen after the official-vs-dev GPU comparison (2026-11
 current conclusions and the evidence for them. How they were reached is in `TIMELINE.md`, the
 results branch, and the earlier full versions of this file ("Earlier versions" at the end).
 
-## Current state (2026-11-15)
+## Current state (2026-12-16)
 
-- **Candidate focus, to be confirmed with the advisor:** a GPU map model (direction 1, widened).
+- **Focus: a GPU map model, framed as a storage layer for GPU instrumentation** (tentative
+  framing, 12-14). Five map types are built on the prototype branch (`proto/map-model-70f7bc1f`),
+  optimized, and the four that keep data the CPU reads are extracted into a host-neutral layer
+  (`gpu_maps/`) that runs under two hosts: bpftime and Neutrino.
+- **On both hosts' own tools the layer wins:** gpu_ext's three llama.cpp tools on bpftime and
+  Neutrino's four tools on Neutrino keep their output and cost far less than with their own
+  storage (direction 1, "Evaluation").
+- **Not aimed at a deadline** (user 12-14).
 - **Direction 2** (GPU-to-CPU host calls): its engineering layer is in dev, two items still open;
-  the research scheme (keep CPU maps, make host calls cheaper or defer them) is dropped.
-- **Hash maps, stage one:** built and measured on the prototype branch (11-28): about 0.04 ns per
-  thread over the sum array, 0.2-0.3 ns per operation against 10.3 us host calls (direction 1,
-  Focus).
-- **Record streams:** today's path (1527) measured on the Orin (11-28/29): out of the box nearly
-  every record is lost silently; a record costs about 54 ns, most of it the byte copy into host
-  memory; the consumer walks every per-thread ring on every poll (direction 1, Focus).
-- **Open:** the advisor's view; a discrete GPU for the evaluation; the evidence steps below.
-- `TIMELINE.md`'s 11-14 entry ("both directions are needed") predates this decision, which was
-  first recorded in fce97abb.
+  the research scheme is dropped.
+- **Open:** a discrete GPU; the items under direction 1's "Open questions".
 
 Terms:
 - **Host call:** a GPU probe's helper call that the CPU serves while the GPU thread waits.
@@ -26,6 +25,8 @@ Terms:
 - **GPU-native tool:** a tool written for GPU probes with bpftime's GPU map types (15xx).
 - **GPU map model:** what storage a GPU-side map has (how much, indexed by what, where in memory),
   what happens when it is full, and what the CPU-side reader sees.
+- **Host:** the instrumentation framework that patches the kernels and runs the probes (bpftime,
+  Neutrino); the storage layer is what the probes' maps are.
 
 ## Direction 1: a GPU map model
 
@@ -121,91 +122,110 @@ from an unpublished thesis: re-check before citing.
 6. Hardware only as cost parameters (uncached registered host memory on the Orin, device memory
    and copy-back on a discrete GPU).
 
-### Focus (our judgement)
+### The map model as built (prototype branch, 12-16)
 
-- **Tier 1, engineering:** count and report every loss, put the needed size into the warning, no
-  silent shrinking. This fixes the counter case; it is not research.
-- **Tier 2, the research focus:** hardware-position storage and per-SM rings, for record streams
-  and unknown scale.
-- **Tier 3:** per-launch per-thread storage, only if a scenario needs it.
-- **Hash (arbitrary-key) maps, stage one** (user decision 11-26; built and measured 11-27/28 on the
-  prototype branch `proto/map-model-70f7bc1f`, map type 1533; results `gpu/hash-build-20261127`,
-  plan `gpu/hash-build-plan-20261127`):
-  - Today every GPU hash operation on the Orin is a host call: 10-13 us back to back, 18-21 us
-    sparse. One lookup per thread on rms_norm makes a 32-token prefill 316-351 times slower
-    (`gpu/hash-current-20261126`; S8 10.3 us per call).
-  - Stage one keeps keys in a device directory: slots are claimed by CAS and are permanent. Values
-    that GPU code only adds to use 1531's sharded rows. The agent copies the map to the GPU before
-    init takes its binding lock, and delivers it to a CPU-side mirror and a companion status array
-    after the application's synchronizations. The routing pass turns a constant-fd lookup into an
-    inline hit path. A tool declares the type and gets bpf's first-touch semantics, with each lost
-    first touch counted in the companion.
-  - Measured (S8): every count exact. +0.035 to +0.040 ns per thread over 1531 (tg128, every
-    thread of mul_mat_vec_q: 53.2 against 55.7-56.0 tokens/s). Against the host path, 0.19-0.31 ns
-    per lookup and add on rms_norm: the prefill runs 0.6-0.9% over its base instead of 316 times
-    it. With one call per launch, the cost can't be told from the tool's own filter.
-  - Each delivery reads the whole directory, so its cost follows max_entries, not the live keys:
-    0.3-0.5 ms at 260-1,024 entries, 7.2-7.8 ms at 262,144. An oversized map therefore costs the
-    application (0.05-0.07 s per tg128 run).
-  - Not served: per-thread keys (E2BIG; they belong in 1530), stores, deletes.
-  - Limit: a map given far more distinct keys than max_entries fills its directory with refused
-    slots, and misses then walk all of it.
-  - Open: an independent read of the final writer-slot and claim code and of the agent's copy and
-    delivery.
-- **Record streams, today's path measured** (user decision 11-28; results `gpu/rec-current-20261128`,
-  rules before the runs, 98 timed runs on llama.cpp, all valid):
-  - Today a GPU probe's record goes through helper 25 into map type 1527: one fixed ring per
-    launch-linear thread index, as many rings as the server's thread count (default 1,024), in
-    registered host memory; the consumer's poll walks every ring header.
-  - Accounting is exact (every attempt delivered, counted as dropped, or silent), but out of the box
-    nearly all is silent: kernelretsnoop's map with 1,024 threads delivered 6.3-6.4% of rms_norm's
-    records (p32) and 0.20% of RoPE-K's (pp512), with no log line. Too large a request is halved with
-    a WARN only, or refused (ENOMEM).
-  - A 16-B record costs about 54 ns over the same probe without the call; the byte-by-byte copy is
-    about 40 of them, the busy word 3-4, the system fence 1-2. 128-B slots (rings 39 KB apart) cost
-    238-241 ns and each extra byte 15.3-16.1 ns. One record per thread takes rms_norm p32 from 1,378 to
-    513-519 tokens/s, RoPE-K pp512 from 2,509-2,521 to 601-604, tg128's mul_mat_vec_q from 68.0 to
-    0.80-0.84 (all 15.7 billion records delivered); one per warp leader takes tg128 to 9.7 (3.4-3.8%
-    dropped). gpu_ext's warp-leader setting on pp512: about 19% fewer tokens/s, all delivered.
-  - The consumer: an idle poll costs 90 µs at 16,384 threads and 10.75 ms at 720,896, so at
-    llama.cpp's largest launches a 10 ms interval cannot be kept and the poller uses half a core with
-    nothing to read; one consumer drains about 44M records per second at most.
-  - Two kernels sharing thread indices (two streams): 19-48% of attempts dropped as busy-word
-    collisions; without the busy word 27.9% lost with a success return and torn records.
-  - Demand at llama.cpp's own speed, spread over the 384 warp slots [assumption]: one record per warp
-    leader needs 3-203 entries per slot per ms; one per thread 85-6,485, and tg128's every-thread rate
-    (1,668M records per second on average) exceeds what any consumer here drains.
-  - Open: the design of bounded record rings (not started).
+Five map types, each exact on llama.cpp, Rodinia, FAISS and CUTLASS (`gpu/rec-e2e-20261203`,
+`gpu/mbench-20261203`, `gpu/acc-20261211`):
+
+| map | storage | when full / out of range | CPU view |
+|---|---|---|---|
+| thread-local area (1530) | one value per running thread, in a register of the patched kernel, zero at each launch | - | none (state between probe points) |
+| sum array (1531) | rows sharded by (SM, lane), atomics on the shard | - | summed rows, delivered after the application's syncs |
+| per-thread array (1532) | one slot per thread index, numbered warp-adjacent, device memory | NULL, counted | slots, delivered after syncs |
+| device hash map (1533) | keys in a device directory (claimed by CAS, permanent), values in 1531-style rows | first touch refused and counted | mirror + status array, after syncs |
+| record stream (1534) | one buffer per device, one reservation word, records written in place | refused in the probe, counted per SM group | records drained by a delivery thread into a CPU queue, bulk |
+
+- **What a map costs** (`gpu/ovr-20261206`): the memory operations each thread issues per probe
+  call, not the instruction count. Fine kernels pay most (llama.cpp generation, Rodinia lud).
+- **The optimization plan** (`gpu/opt-plan-20261207`, every step with rules before timing) cut each
+  map's minimal probe on llama.cpp generation (`gpu/cum-20261210`): thread-local 5.8 -> 2.8-3.0%,
+  sum array 4.8 -> 3.9-4.0%, per-thread array 24.9 -> 17.0%, hash map 8.9-9.0 -> 5.1%, record stream
+  10.3-10.5 -> 8.0-8.1%; on lud 1530 10 -> 0.4-0.9%, 1534 19.4 -> 10.7%. The framework's side:
+  patched modules keep the highest PTX version (CUTLASS probed without overrides), eager loading
+  extracts only fatbins with a probed kernel (FAISS IVF start 127.7 -> 5.8 s), patched modules are
+  cached on disk (k-selection start 72 -> 3.3 s), a register cap where the probe would cost a block
+  per SM.
+- **Record stream at high volume** (`gpu/rsd-20261214`, `gpu/b2-chunk-20261214`): delivery copied
+  records one by one and dropped half of mul_mat_vec_q's 33M records a second; bulk copies in 64 KiB
+  chunks deliver every record (0 dropped). Cost on that cell: 4.27 ms per token plus about 9 ns per
+  delivered record.
+- **Real tools on llama.cpp** (`gpu/real-tools-20261212`, `gpu/r1b-regcap-20261213`): threadhist
+  (per-thread array) generation 24.7 -> 12.6%; the latency histogram (thread-local + sum array)
+  16.6% on generation.
+- **A probe's code shape can change how the whole host kernel compiles** (registers, blocks per
+  SM): FAISS k-selection 48 -> 49 registers cost 3.4% (`gpu/opt-checks4-20261209`); the empty probe
+  is not always a clean zero (`gpu/fivf-1532-20261211`).
+- Not served: per-thread hash keys, stores and deletes in 1533; weak loads of state words (closed
+  by the PTX memory model, `gpu/s9-weak-loads-20261210`); a map written by the host and read by
+  the GPU (gpu_ext's launchlate queue: ported by moving the pairing to the CPU).
+
+### Storage layer and a second host (12-14 to 12-16)
+
+- **Framing (tentative, 12-14):** the map model is a storage layer for GPU instrumentation, not
+  bpftime's maps; bpftime is the first host, Neutrino the second.
+- **Extraction** (`gpu/extract-plan-20261214`, steps X0-X6, bpftime up to 0cf8560dc): layouts,
+  device code and PTX emitters, the record stream, sum array, per-thread array and the device hash
+  map's mirror, copy and delivery are in `gpu_maps/`, which includes no bpftime header and reaches
+  its host only through `gpu_maps_host.h` (C callable). Every step kept the patched PTX of 71
+  reference probe objects byte-identical and the test suites unchanged; the steps that moved CPU
+  code were timed against the build before them. Stays in bpftime: recognizing map calls in llvmbpf's PTX, the hash map's
+  multi-process ownership (claim, seal, CPU writes before the GPU copy), the thread-local area
+  (Neutrino's probe registers are its equivalent).
+- **Neutrino as host** (`gpu/x3-neutrino-20261215` .. `gpu/x6-lat-20261216`): its patcher splices
+  the layer's emitters for five map kinds (stream, sum, keyed sum, per-thread, hash); its shim opens
+  the maps once per process, launches without per-launch copy-back, forwards the application's
+  syncs (CUDA 13 cudart reaches the driver through `cuGetProcAddress`). Stock Neutrino needed four
+  patches to run on the Orin with CUDA 13.
+- **Gate (12-15), block_sched on llama.cpp** (stock Neutrino / ours on bpftime / ours on Neutrino):
+  rope_norm generation 25.3-25.5% / 0.96-0.98% / 0.78-0.93%, prefill 4.5-4.9% / 1.8-2.2% /
+  0.7-1.6%, mul_mat_vec_q generation 62.2% / 40.8% / 36.8%, equal records. The layer costs no more
+  on the second host. Neutrino's per-launch sync, copy and file write is about 250 us per probed
+  launch; the layer's own cost per record is 11-12 ns on either host.
+
+### Evaluation: each host's own tools on the layer
+
+| tool (source) | cell | own storage | the layer |
+|---|---|---:|---:|
+| threadhist (gpu_ext, bpftime) | llama.cpp prefill | 24.8-25.0% | 0.7-0.8% |
+| kernelretsnoop (gpu_ext, bpftime), every record | prefill / generation | 18.6% / 1.9-2.3% | 5.7-6.5% / 0.4% |
+| launchlate (gpu_ext, bpftime) | generation | 1.4-2.0% | 0.6-0.8% |
+| gmem_bytes (Neutrino) | rope_norm generation | 25.9-26.2% | about 0% |
+| program_progress (Neutrino) | rope_norm generation | 61.7-62.5% | 1.2-1.4% |
+| dmat (Neutrino) | rope_norm generation | 32.0-32.2% | 2.0% |
+| tensorop / gmem_bytes (Neutrino) | mul_mat_q prefill | 2.6-3.2% | 0.3-0.7% |
+
+Output is the same as the tool's own storage in every row (counts, per-thread digests, address
+sets; histograms in the same bins); only the map declarations changed. Memory: kernelretsnoop's
+rings about 740 MB against a 173 MB stream; program_progress's trace about 9 GB per run against a
+64 MB stream. Results `gpu/gpuext-port-20261213`, `gpu/ll-port-20261214`, `gpu/r2-scangrid-20261213`,
+`gpu/x7-neutools-20261216`. Every number is on the Orin (integrated GPU, llama.cpp with graphs off).
+
 - **Ceiling:** entry and exit probes give a thread at most one or two records per launch;
-  `__memcapture` fires at every load and store but gives no address. Scenarios that need new attach
-  points (correctness checking, instruction mix, region timing, address traces) would raise record
-  volume and the weight of this direction.
-- **Would overturn it:** hand-written bounded buffers turn out easy to package as a library without
-  runtime support; GPU-native tools turn out to need counters only; the bpftime/gpu_ext team builds
-  hierarchical maps first.
+  Neutrino's instruction-level probes (program_progress, dmat) raise the volume, and the record
+  stream carried them.
+- **Would overturn it:** the layer's advantage turns out specific to the integrated GPU's
+  host-mapped memory; or a host's own storage, given always-on delivery, reaches the same cost
+  without the layer's design.
 
 ### Open questions
 
-- Which storage GPU-native tools need: counters, per-thread state, or record streams.
-- The cost on the Orin of a warp-level reservation in host-registered memory against per-thread
-  rings.
-- Concurrent kernels and CUDA graphs sharing buffers: today's per-index rings lose 19-48% of two
-  concurrent streams' records to busy-word collisions (`gpu/rec-current-20261128`); `%warpid` and
-  `%smid` can change after preemption (PTX), which hardware-position slots must allow for.
-- The `bpf()` view of a map whose storage follows the hardware.
-- Prior work on per-thread state on GPUs (privatization plus reduction, per-thread counters) has
-  not been searched yet; it bears on requirement 2.
-- Noticed, not verified: 1501 makes `next_prime(max_entries)` buckets but a value array of
-  `max_entries`, so keys in the last buckets may fail.
+- A discrete GPU: device memory and copy-back change the cost terms (gpu_ext measured host-mapped
+  writes 9.4x dearer than device memory on an RTX 5090).
+- The record stream's pacing rule (next pass after 4x the last pass's work): 4 of 20
+  Neutrino-hosted mul_mat_vec_q runs dropped 0.7-2.1%, never reproduced with the trace on.
+- Where the 4.27 ms per token fixed part of the record stream on mul_mat_vec_q goes.
+- CUDA graphs: Neutrino does not probe graph launches; bpftime's graph path is unmeasured with
+  these maps.
+- Multi-process sharing of the hash map is bpftime's; whether the layer should own it.
+- A third host or a non-eBPF tool chain (NVBit) to test the layer's interface further.
+- Concurrent kernels: `%warpid` and `%smid` can change after preemption (PTX), which
+  hardware-position slots must allow for.
 
-### Next steps (proposed; decision with the advisor)
+### Next steps (proposed)
 
-1. Tell the advisor: direction 2's research scheme dropped, a GPU map model as the candidate focus
-   (the earlier email leaned to direction 2 first).
-2. A map-usage survey of GPU-native tools (gpu_ext, Neutrino, NVBit tools, KPerfIR/Proton).
-3. Per-thread ring vs bounded buffer on llama.cpp on the Orin: today's per-thread ring measured
-   (overhead, memory, loss: `gpu/rec-current-20261128`); the bounded buffer remains.
-4. Then the tier-2 design, and a discrete-GPU platform.
+1. Write the storage-layer framing into the paper draft with the evaluation table above.
+2. A discrete-GPU platform for the same tools.
+3. The record stream's pacing rule, as its own step.
 
 ## Direction 2: GPU-to-CPU host calls (research scheme dropped 2026-11-14)
 
@@ -309,7 +329,9 @@ What carries over is the programming model (eBPF, libbpf, standard map APIs, com
 
 ## Earlier versions
 
-The full record up to 2026-11-14, with the surveys' details, direction 2's layers 2 and 3, the
+The version before the map model was built (2026-11-15 .. 11-29) is in
+[06669ffdf](https://github.com/plsy1/bpftime-benchmark/blob/06669ffdf/RESEARCH_DIRECTIONS.md)
+(hash map stage one and today's record path in detail). The full record up to 2026-11-14, with the surveys' details, direction 2's layers 2 and 3, the
 2026-11-13 paper framing and the watcher measurements, is in
 [fce97abb](https://github.com/plsy1/bpftime-benchmark/blob/fce97abb/RESEARCH_DIRECTIONS.md). Raw
 results are on the results branch under `gpu/`.
