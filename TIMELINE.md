@@ -1034,3 +1034,9 @@ and fp16 convolution.
   dmat 32% vs 2.0%; mul_mat_q pp tensorop/gmem_bytes 2.6-3.2% vs 0.3-0.7%. Stock bugs found on the
   way (two tools do not compile, one records nothing, dynamic mode ends the app). Results
   gpu/x7-neutools-20261216.
+
+- 2026-12-16: warp-combined sum-array adds measured by PTX override (no build): on the latency
+  histogram the whole add is worth 1.3-1.5 points of tg's 16.2%, and the grouped form
+  (`match.any` + leader adds the count) is 2 points dearer: not built. With 16 keys per warp it
+  saves 26% of the probe's cost on lud and 10 of 30.6 points on tg. block_sched's 41% on
+  mul_mat_vec_q is already one record per warp. Results gpu/wa-20261216.
