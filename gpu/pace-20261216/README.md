@@ -61,4 +61,4 @@ Every E-cap run delivered every record on both builds.
 
 ## Decision
 
-Pending (user).
+Kept (user 12-16: "保留"), the timing rule not met as written.
