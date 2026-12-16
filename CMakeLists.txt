@@ -197,6 +197,12 @@ add_subdirectory(third_party/argparse)
 # main library
 add_subdirectory(vm)
 
+# gpu_maps: the submodule plsy1/gpu-maps; its CUDA parts follow the CUDA attach
+if(BPFTIME_ENABLE_CUDA_ATTACH)
+  set(GPU_MAPS_WITH_CUDA ON)
+else()
+  set(GPU_MAPS_WITH_CUDA OFF)
+endif()
 add_subdirectory(gpu_maps)
 add_subdirectory(attach)
 

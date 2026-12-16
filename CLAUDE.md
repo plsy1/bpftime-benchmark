@@ -689,6 +689,8 @@ Details: `attach/nv_attach_impl/README.md`, "CUDA Attach: Effects On The Applica
 
 ## GPU Map Model Layer (gpu_maps)
 
+- `gpu_maps/` is the submodule plsy1/gpu-maps: change the layer there and move the submodule;
+  never edit it in place here. bpftime sets its `GPU_MAPS_WITH_CUDA` from the CUDA attach.
 - `gpu_maps/` includes no bpftime header: its CMake targets see only `gpu_maps/` (and CUDA's
   headers for `deliver`). The layer reaches its host only through `gpu_maps/host/gpu_maps_host.h`
   (set once, before the first block or hash copy; bpftime: `recstream_agent::install_host`); its diagnostics go
@@ -699,7 +701,8 @@ Details: `attach/nv_attach_impl/README.md`, "CUDA Attach: Effects On The Applica
   objects as intended (byte-identical for a move); regenerate the checked-in PTX headers after
   changing a device source or a layout header.
 
-Details: `gpu_maps/README.md`.
+Details: `gpu_maps/README.md` (the layer) and `runtime/src/bpf_map/gpu/README.md`, "The gpu_maps
+layer" (bpftime's side, implementation notes).
 
 ## GPU Device Hash Map (1533)
 
