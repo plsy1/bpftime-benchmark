@@ -651,3 +651,17 @@ Tests: `[sm-arch]` (the failure case in a child without visible devices),
 `[ptx-compiler]`, `[ptx-work-dir]` (bpftime_nv_attach_tests);
 `[cuda-no-device]` (bpftime_runtime_tests, a child without visible devices
 runs a CPU program).
+
+### Special-register helpers inline (12-16)
+
+Helpers 0502 (global timer), 0509 (SM id), 0510 (warp id) and 0511 (lane id) are one register
+read each in the trampoline but stayed real calls in the machine code (CALL + RET), and an opaque
+call keeps the probe's 592-byte frame. The routing pass (`route_function_body`) now replaces each
+plain call block of them in a probe function by the read into the call's result register
+(`Special-register helpers in ...: N calls made register reads`); a guarded or otherwise unusual
+block keeps the call. Test `[special-register-routing]`. On llama.cpp tg: the latency histogram
+2.92-3.02 -> 1.71-1.85 ms per token (16.3-16.7% -> 10.2-11.0%); block_sched on `mul_mat_vec_q`
+10.97-11.08 -> 9.55-9.79 ms, because without the frame the register cap now applies to it (64 ->
+56 registers, 8 -> 9 blocks per SM); the lane check alone 1.16-1.21 -> 0.56-0.58 ms. The 71
+reference objects use none of these helpers (their patched PTX is unchanged). Results
+`gpu/inl-20261216`.

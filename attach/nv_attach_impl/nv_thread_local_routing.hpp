@@ -182,6 +182,7 @@ struct thread_local_routing_stats {
 	int rec_unrouted = 0; // 1534 calls left to the trampoline
 	int recstream_text_inserted = 0;
 	int device_array_lookups = 0; // constant-fd 1532 lookups made inline
+	int special_reads = 0; // 0502/0509/0510/0511 calls made register reads
 	int hash_key_words = 0;	      // 1533 constant-key words declared
 	int hash_key_words_bound = 0; // ... all bound at patch time (A1)
 	// the words declared: symbol -> (fd, key, initial value)

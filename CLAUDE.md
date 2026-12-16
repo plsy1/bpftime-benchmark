@@ -629,6 +629,8 @@ Details: `runtime/src/bpf_map/README.md`, "Kernel-User Proxy Maps".
   image. Never free a substituted image (the driver keeps pointing into it). Every pass gates
   its probe functions (`gate_probe_function`); the last detach switches them off through
   `__bpftime_probes_enabled`, a `.const` word (a global costs a load in every probe call).
+- Helpers 0502/0509/0510/0511 in probe functions become register reads at patch time
+  (`route_function_body`); a block that is not a plain call keeps the call.
 - A patched module's `.version` is the highest of its parts' (`filter_out_version_headers_ptx`),
   never the trampoline's alone; `rewrite_ptx_target` only raises it.
 - At load time a fatbin goes to extraction only if the driver finds a probed kernel in its

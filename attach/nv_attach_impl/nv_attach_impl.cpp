@@ -1136,6 +1136,8 @@ nv_attach_impl::route_thread_local_maps_of_module(const std::string &ptx,
 		st.byvalue_fallbacks.size());
 	for (const auto &why : st.byvalue_fallbacks)
 		SPDLOG_INFO("Thread-local area kept in memory: {}", why);
+	SPDLOG_INFO("Special-register helpers in {}: {} calls made register reads",
+		    file_name, st.special_reads);
 	if (!hashes.empty())
 		SPDLOG_INFO(
 			"Device hash maps in {}: {} lookups inline, {} updates made insert calls, {} deletes made -22, devhash functions {}; constant keys' words: {} made, {} bound at patch time",

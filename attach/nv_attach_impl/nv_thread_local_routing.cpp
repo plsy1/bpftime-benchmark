@@ -1222,6 +1222,29 @@ std::string route_function_body(
 			out += r.empty() ? block : r;
 			continue;
 		}
+		// the special-register helpers (global timer, SM id, warp id,
+		// lane id): one register read each in the trampoline, but a real
+		// call in the machine code, and an opaque call keeps the probe's
+		// frame; read the register into the call's result instead
+		if (id == 502 || id == 509 || id == 510 || id == 511) {
+			std::smatch rm;
+			if (!plain_call_block(block) ||
+			    !std::regex_search(block, rm, ret)) {
+				out += block;
+				continue;
+			}
+			const std::string r = rm[1].str();
+			if (id == 502)
+				out += "mov.u64 \t" + r +
+				       ", %globaltimer; // bpftime helper 502 inline\n";
+			else
+				out += std::string("{ .reg .b32 %bpsr; mov.u32 %bpsr, %") +
+				       (id == 509 ? "smid" : id == 510 ? "warpid" : "laneid") +
+				       "; cvt.u64.u32 " + r + ", %bpsr; } // bpftime helper " +
+				       std::to_string(id) + " inline\n";
+			st.special_reads++;
+			continue;
+		}
 		if (id < 1 || id > 3) {
 			out += block;
 			continue;
