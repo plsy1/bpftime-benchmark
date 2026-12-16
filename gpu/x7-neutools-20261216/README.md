@@ -44,4 +44,4 @@ record stream is 64 MiB (E 4,194,304 x 16 B) and the arrays a few KB.
 
 ## Decision
 
-Pending (user).
+Kept (user 12-16: "推送").
