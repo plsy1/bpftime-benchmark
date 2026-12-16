@@ -148,7 +148,14 @@ Five map types, each exact on llama.cpp, Rodinia, FAISS and CUTLASS (`gpu/rec-e2
 - **Record stream at high volume** (`gpu/rsd-20261214`, `gpu/b2-chunk-20261214`): delivery copied
   records one by one and dropped half of mul_mat_vec_q's 33M records a second; bulk copies in 64 KiB
   chunks deliver every record (0 dropped). Cost on that cell: 4.27 ms per token plus about 9 ns per
-  delivered record.
+  delivered record. Pacing (`gpu/pace-20261216`): the pass guard (4x the last pass's work) had a
+  feedback gain of about 1 there, so one slow pass doubled the passes until a buffer filled
+  (Neutrino host: drops in every run); a CPU-time guard that never waits past half of E filling
+  delivers every record (7 Neutrino runs, and under an injected stall that dropped 11% before),
+  the thread at 17-18% of a core.
+- **Warp-combined adds** (`gpu/wa-20261216`, PTX overrides): on the latency histogram the whole
+  add is worth 1.3-1.5 points of 16.2% on generation and grouping costs 2 points more; with 16 keys
+  per warp it saves a quarter. Constant keys are already merged by ptxas; not built.
 - **Real tools on llama.cpp** (`gpu/real-tools-20261212`, `gpu/r1b-regcap-20261213`): threadhist
   (per-thread array) generation 24.7 -> 12.6%; the latency histogram (thread-local + sum array)
   16.6% on generation.
@@ -211,8 +218,6 @@ rings about 740 MB against a 173 MB stream; program_progress's trace about 9 GB 
 
 - A discrete GPU: device memory and copy-back change the cost terms (gpu_ext measured host-mapped
   writes 9.4x dearer than device memory on an RTX 5090).
-- The record stream's pacing rule (next pass after 4x the last pass's work): 4 of 20
-  Neutrino-hosted mul_mat_vec_q runs dropped 0.7-2.1%, never reproduced with the trace on.
 - Where the 4.27 ms per token fixed part of the record stream on mul_mat_vec_q goes.
 - CUDA graphs: Neutrino does not probe graph launches; bpftime's graph path is unmeasured with
   these maps.
@@ -225,7 +230,7 @@ rings about 740 MB against a 173 MB stream; program_progress's trace about 9 GB 
 
 1. Write the storage-layer framing into the paper draft with the evaluation table above.
 2. A discrete-GPU platform for the same tools.
-3. The record stream's pacing rule, as its own step.
+3. CUDA graphs with these maps (bpftime's graph path; llama.cpp uses graphs by default).
 
 ## Direction 2: GPU-to-CPU host calls (research scheme dropped 2026-11-14)
 
