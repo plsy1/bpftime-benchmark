@@ -1047,3 +1047,9 @@ and fp16 convolution.
   CPU-time guard that never waits past the time half of E fills: 0 drops in 7 Neutrino runs and
   under an injected stall (old: 11%); thread share 17-18%. Timing rule not met as written in one
   pass each for two cells (+0.13 and +0.08 points). Results gpu/pace-20261216.
+
+- 2026-12-16: CUDA graphs: most bpftime-hosted rounds already ran with llama.cpp's graphs on (the
+  runners never disabled them); the Neutrino comparisons and the high-volume record stream ran
+  with graphs off. block_sched on the record stream with graphs on: same added time per token
+  (mul_mat_vec_q 10.9-11.2 ms), equal counts, no drops, delivery thread 18%. Results
+  gpu/graph-20261216.

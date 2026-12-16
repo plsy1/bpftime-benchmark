@@ -153,6 +153,11 @@ Five map types, each exact on llama.cpp, Rodinia, FAISS and CUTLASS (`gpu/rec-e2
   (Neutrino host: drops in every run); a CPU-time guard that never waits past half of E filling
   delivers every record (7 Neutrino runs, and under an injected stall that dropped 11% before),
   the thread at 17-18% of a core.
+- **CUDA graphs** (`gpu/graph-20261216`): bpftime-hosted rounds (minimal probes, the optimization
+  plan, the real tools, gpu_ext's tools) ran with llama.cpp's graphs on; the Neutrino comparisons
+  and the high-volume record stream with graphs off (Neutrino does not see graph launches). With
+  graphs on block_sched adds the same time per token (mul_mat_vec_q 10.9-11.2 ms), counts equal,
+  no drops; the percent is 1.3-2.2 points higher because the token is shorter.
 - **Warp-combined adds** (`gpu/wa-20261216`, PTX overrides): on the latency histogram the whole
   add is worth 1.3-1.5 points of 16.2% on generation and grouping costs 2 points more; with 16 keys
   per warp it saves a quarter. Constant keys are already merged by ptxas; not built.
@@ -219,8 +224,6 @@ rings about 740 MB against a 173 MB stream; program_progress's trace about 9 GB 
 - A discrete GPU: device memory and copy-back change the cost terms (gpu_ext measured host-mapped
   writes 9.4x dearer than device memory on an RTX 5090).
 - Where the 4.27 ms per token fixed part of the record stream on mul_mat_vec_q goes.
-- CUDA graphs: Neutrino does not probe graph launches; bpftime's graph path is unmeasured with
-  these maps.
 - Multi-process sharing of the hash map is bpftime's; whether the layer should own it.
 - A third host or a non-eBPF tool chain (NVBit) to test the layer's interface further.
 - Concurrent kernels: `%warpid` and `%smid` can change after preemption (PTX), which
@@ -230,7 +233,7 @@ rings about 740 MB against a 173 MB stream; program_progress's trace about 9 GB 
 
 1. Write the storage-layer framing into the paper draft with the evaluation table above.
 2. A discrete-GPU platform for the same tools.
-3. CUDA graphs with these maps (bpftime's graph path; llama.cpp uses graphs by default).
+3. Where the 4.27 ms per token fixed part of the record stream on mul_mat_vec_q goes.
 
 ## Direction 2: GPU-to-CPU host calls (research scheme dropped 2026-11-14)
 
