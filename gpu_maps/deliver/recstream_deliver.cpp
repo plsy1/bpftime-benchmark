@@ -117,7 +117,10 @@ struct reg {
 	bool last_changed = false; // the last pass saw a count change
 	// the schedule
 	uint64_t last_pass_ns = 0, last_moved_ns = 0, last_change_ns = 0;
-	uint64_t work_ns = 0;
+	uint64_t work_ns = 0; // the last pass's CPU time on the delivering thread
+	// the last pass's records and the time they came in (the fill bound)
+	uint64_t rate_took = 0, rate_span_ns = 0;
+	uint64_t prev_launched_ns = 0; // the pass before's switch launch
 	uint64_t covered_syncs = 0;
 	uint64_t rescan_gap_ns = 2 * MS, next_rescan_ns = 0;
 	bool failed = false;
@@ -278,6 +281,7 @@ bool launch(state_t &s, reg &r, uint32_t flags)
 	if (r.failed)
 		return false; // no further pass (STAGE1 section 4)
 	const uint64_t t0 = now_ns();
+	const uint64_t c0 = thread_cpu_ns();
 	if (trace_on() && trace_buf->size() < trace_buf->capacity()) {
 		trace_buf->push_back(trace_ent{
 			t0, r.pass + 1, flags, r.tr_took, r.tr_enq, used(r), r.reserve,
@@ -306,8 +310,9 @@ bool launch(state_t &s, reg &r, uint32_t flags)
 	}
 	r.in_flight = true;
 	launches.fetch_add(1, std::memory_order_relaxed);
+	r.prev_launched_ns = r.launched_ns;
 	r.launched_ns = now_ns();
-	r.work_ns = r.launched_ns - t0;
+	r.work_ns = thread_cpu_ns() - c0;
 	return true;
 }
 
@@ -317,7 +322,7 @@ bool launch(state_t &s, reg &r, uint32_t flags)
 // the records taken.
 uint64_t consume(reg &r, bool exiting, uint64_t exit_keep)
 {
-	const uint64_t t0 = now_ns();
+	const uint64_t c0 = thread_cpu_ns();
 	if (trace_on())
 		trace_kick(r.pass);
 	auto *m = r.map;
@@ -475,6 +480,11 @@ uint64_t consume(reg &r, bool exiting, uint64_t exit_keep)
 		host_wake_consumers();
 	// the schedule
 	const uint64_t now = now_ns();
+	// the pass's records came in between the two switch launches
+	if (r.prev_launched_ns > 0 && r.launched_ns > r.prev_launched_ns) {
+		r.rate_took = took;
+		r.rate_span_ns = r.launched_ns - r.prev_launched_ns;
+	}
 	r.last_pass_ns = now;
 	if (took)
 		r.last_moved_ns = now;
@@ -493,7 +503,7 @@ uint64_t consume(reg &r, bool exiting, uint64_t exit_keep)
 	r.passes++;
 	r.records += enq;
 	state().passes.fetch_add(1, std::memory_order_relaxed);
-	r.work_ns += now_ns() - t0;
+	r.work_ns += thread_cpu_ns() - c0;
 	if (trace_on()) {
 		r.tr_took = took;
 		r.tr_enq = enq;
@@ -507,7 +517,19 @@ uint64_t consume(reg &r, bool exiting, uint64_t exit_keep)
 // When r's next pass is due.
 uint64_t due_ns(state_t &s, reg &r, uint64_t syncs)
 {
-	const uint64_t guard = r.last_pass_ns + 4 * r.work_ns;
+	// the guard: no pass sooner than 4 x the last pass's CPU work (a fifth
+	// of a core), but never later than when, at the rate the last pass saw,
+	// half of E would be waiting since its switch launch (records before CPU: a pass past that
+	// point grows the next pass's work and the guard with it)
+	const uint64_t guard_cpu = r.last_pass_ns + 4 * r.work_ns;
+	uint64_t guard = guard_cpu;
+	if (r.has_buffers && r.rate_took > 0 && r.rate_span_ns > 0) {
+		const double fill = (double)(r.e / 2) * (double)r.rate_span_ns /
+				    (double)r.rate_took;
+		const uint64_t by_fill = r.launched_ns + (uint64_t)fill;
+		if (by_fill < guard_cpu)
+			guard = by_fill;
+	}
 	// 20 ms after a pass that saw the counts change, 200 ms after one
 	// that did not (decided by the pass, not by the time since: at the
 	// due time that is always 20 ms or more)
@@ -530,7 +552,7 @@ uint64_t due_ns(state_t &s, reg &r, uint64_t syncs)
 		due = std::min(due, r.last_pass_ns + s.period_ns);
 	if (trace_on()) {
 		// 1 the cadence, 2 the record timer, 3 a rescan, 4 a sync, 5 the
-		// guard (the latest term that decided)
+		// guard, 6 the guard cut by the fill bound (the latest term that decided)
 		uint64_t why = 1;
 		const uint64_t base = r.last_pass_ns + (r.last_changed ? s.busy_ns : s.idle_ns);
 		if (due < base)
@@ -538,7 +560,7 @@ uint64_t due_ns(state_t &s, reg &r, uint64_t syncs)
 		if (syncs > r.syncs_before && due == r.last_pass_ns + s.period_ns)
 			why = 4;
 		if (guard > due)
-			why = 5;
+			why = guard < guard_cpu ? 6 : 5;
 		r.tr_due = std::max(due, guard);
 		r.tr_why = why;
 	}

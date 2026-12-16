@@ -275,3 +275,20 @@ read every entry back from DRAM after the copy had streamed it there. Chunks are
 (`ENQUEUE_CHUNK_BYTES`) and the walk finds the entries in cache. The `mul_mat_vec_q` probe above
 now delivers every record (0 dropped at the largest stream, 0.3% at E 262,144); its cost, 41.0-41.3%
 on tg128, is on B1's fitted line. Results: `gpu/b2-chunk-20261214`.
+
+### Record stream delivery pacing (12-16)
+
+The pass guard (no pass sooner than 4 x the last pass's work) made the gap between passes
+proportional to the last pass's work, and the work to the records the gap let in: on llama.cpp's
+`mul_mat_vec_q` (about 33M records per second at about 6 ns each) the loop's gain was about 1. One
+slow pass started a doubling (210k, 320k, 700k, 1.4M, 2.8M, 5.5M records, about 12.5 ns each in the
+growing passes) until a buffer filled: drops in every Neutrino-hosted run of 12-16, 11% after a
+4 ms stall injected on purpose. The guard now measures the work as the delivering thread's CPU
+time (launch and consume; the documented meaning, so preemption does not lengthen it) and never
+puts a pass later than the time at which, at the rate the last pass saw between its two switch
+launches, half of E would be waiting. Records come first: the thread keeps to a fifth of a core
+only while that drops nothing. With the same injected stall the passes stop at E/2 and shrink
+back; no drops in 5 + 2 Neutrino runs and the bpftime runs; the thread's share stayed at 17-18%.
+The bound does not move a pass earlier than the record timer (5 ms), so small streams (E = 262,144)
+still drop in bursts as before. `BPFTIME_GPU_REC_TRACE_KICK=<pass>:<ms>` (with the trace on) spins
+the delivering thread in one pass to start such a runaway. Results: `gpu/pace-20261216`.

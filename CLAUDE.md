@@ -665,6 +665,8 @@ Details: `attach/nv_attach_impl/README.md`, "CUDA Attach: Load-Time Substitution
   `scan_blocks(E)` (at most the default size's 128 blocks), never a grid that grows with E.
 - The consume step copies staging in bulk (`enqueue_slots`): a staging slot and a queue entry
   keep the same layout (8-B word + S payload); never write past the room computed for the pass.
+- The pass guard counts the delivering thread's CPU time and never puts a pass past the time
+  half of E fills at the last pass's rate (between switch launches): records before CPU.
 - GPU ringbuf: write the record, `membar.sys`, then publish the tail; drop oversize records;
   the drain reads the tail (acquire) and stores each head (release) after reading; one poller
   per map.
