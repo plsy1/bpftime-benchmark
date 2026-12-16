@@ -148,7 +148,9 @@ Five map types, each exact on llama.cpp, Rodinia, FAISS and CUTLASS (`gpu/rec-e2
 - **Record stream at high volume** (`gpu/rsd-20261214`, `gpu/b2-chunk-20261214`): delivery copied
   records one by one and dropped half of mul_mat_vec_q's 33M records a second; bulk copies in 64 KiB
   chunks deliver every record (0 dropped). Cost on that cell: 4.27 ms per token plus about 9 ns per
-  delivered record. Pacing (`gpu/pace-20261216`): the pass guard (4x the last pass's work) had a
+  delivered record; the 4.27 ms (`gpu/fixed-part-20261216`) is the probe without its write
+  (2.45-2.53 ms: entering the probes 0.5, the lane-id helper 0.5, the timing work 1.4) plus 1.7 ms
+  of the write path that does not grow with delivered records. Pacing (`gpu/pace-20261216`): the pass guard (4x the last pass's work) had a
   feedback gain of about 1 there, so one slow pass doubled the passes until a buffer filled
   (Neutrino host: drops in every run); a CPU-time guard that never waits past half of E filling
   delivers every record (7 Neutrino runs, and under an injected stall that dropped 11% before),
@@ -223,7 +225,6 @@ rings about 740 MB against a 173 MB stream; program_progress's trace about 9 GB 
 
 - A discrete GPU: device memory and copy-back change the cost terms (gpu_ext measured host-mapped
   writes 9.4x dearer than device memory on an RTX 5090).
-- Where the 4.27 ms per token fixed part of the record stream on mul_mat_vec_q goes.
 - Multi-process sharing of the hash map is bpftime's; whether the layer should own it.
 - A third host or a non-eBPF tool chain (NVBit) to test the layer's interface further.
 - Concurrent kernels: `%warpid` and `%smid` can change after preemption (PTX), which
@@ -233,7 +234,8 @@ rings about 740 MB against a 173 MB stream; program_progress's trace about 9 GB 
 
 1. Write the storage-layer framing into the paper draft with the evaluation table above.
 2. A discrete-GPU platform for the same tools.
-3. Where the 4.27 ms per token fixed part of the record stream on mul_mat_vec_q goes.
+3. The probe framework's per-thread entry and lane-id helper (2 x 0.5 ms per token on
+   mul_mat_vec_q): run the probe only in the warp's first lane, read `%laneid` inline.
 
 ## Direction 2: GPU-to-CPU host calls (research scheme dropped 2026-11-14)
 

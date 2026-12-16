@@ -1053,3 +1053,8 @@ and fp16 convolution.
   with graphs off. block_sched on the record stream with graphs on: same added time per token
   (mul_mat_vec_q 10.9-11.2 ms), equal counts, no drops, delivery thread 18%. Results
   gpu/graph-20261216.
+
+- 2026-12-16: the record stream's fixed 4.27 ms per token on mul_mat_vec_q split by a probe
+  ladder: entering the probes 0.49-0.60 ms, the lane-id helper 0.48-0.55, the timing work
+  (thread-local, timers, SM id) 1.38-1.47, the write path's part that does not grow with delivered
+  records about 1.7. Results gpu/fixed-part-20261216.
