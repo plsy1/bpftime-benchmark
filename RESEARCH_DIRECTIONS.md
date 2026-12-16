@@ -160,6 +160,10 @@ Five map types, each exact on llama.cpp, Rodinia, FAISS and CUTLASS (`gpu/rec-e2
   and the high-volume record stream with graphs off (Neutrino does not see graph launches). With
   graphs on block_sched adds the same time per token (mul_mat_vec_q 10.9-11.2 ms), counts equal,
   no drops; the percent is 1.3-2.2 points higher because the token is shorter.
+- **Special-register helpers inline** (`gpu/inl-20261216`): the global timer, SM id, warp id and
+  lane id helpers were real calls that kept the probe's frame; read inline, the latency histogram
+  on generation drops from 16.3-16.7% to 10.2-11.0% and block_sched on mul_mat_vec_q from
+  40.2-40.6% to 36.9-37.7% (the register cap applies once the frame is gone).
 - **Warp-combined adds** (`gpu/wa-20261216`, PTX overrides): on the latency histogram the whole
   add is worth 1.3-1.5 points of 16.2% on generation and grouping costs 2 points more; with 16 keys
   per warp it saves a quarter. Constant keys are already merged by ptxas; not built.
@@ -212,7 +216,8 @@ Output is the same as the tool's own storage in every row (counts, per-thread di
 sets; histograms in the same bins); only the map declarations changed. Memory: kernelretsnoop's
 rings about 740 MB against a 173 MB stream; program_progress's trace about 9 GB per run against a
 64 MB stream. Results `gpu/gpuext-port-20261213`, `gpu/ll-port-20261214`, `gpu/r2-scangrid-20261213`,
-`gpu/x7-neutools-20261216`. Every number is on the Orin (integrated GPU, llama.cpp with graphs off).
+`gpu/x7-neutools-20261216`. Every number is on the Orin (integrated GPU); llama.cpp with graphs on
+for threadhist and kernelretsnoop, off for launchlate and the Neutrino rows.
 
 - **Ceiling:** entry and exit probes give a thread at most one or two records per launch;
   Neutrino's instruction-level probes (program_progress, dmat) raise the volume, and the record
@@ -234,8 +239,8 @@ rings about 740 MB against a 173 MB stream; program_progress's trace about 9 GB 
 
 1. Write the storage-layer framing into the paper draft with the evaluation table above.
 2. A discrete-GPU platform for the same tools.
-3. The probe framework's per-thread entry and lane-id helper (2 x 0.5 ms per token on
-   mul_mat_vec_q): run the probe only in the warp's first lane, read `%laneid` inline.
+3. The probe framework's per-thread entry (0.5 ms per token on mul_mat_vec_q): run the probe
+   only in the warp's first lane when the probe returns at once on other lanes.
 
 ## Direction 2: GPU-to-CPU host calls (research scheme dropped 2026-11-14)
 

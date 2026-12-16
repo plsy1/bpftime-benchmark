@@ -1058,3 +1058,8 @@ and fp16 convolution.
   ladder: entering the probes 0.49-0.60 ms, the lane-id helper 0.48-0.55, the timing work
   (thread-local, timers, SM id) 1.38-1.47, the write path's part that does not grow with delivered
   records about 1.7. Results gpu/fixed-part-20261216.
+
+- 2026-12-16: special-register helpers (global timer, SM id, warp id, lane id) read inline in probe
+  functions (bpftime 03e23ea7a): latency histogram on llama.cpp generation 16.3-16.7% -> 10.2-11.0%,
+  block_sched on mul_mat_vec_q 40.2-40.6% -> 36.9-37.7% (without the frame the register cap
+  applies). Results gpu/inl-20261216.
