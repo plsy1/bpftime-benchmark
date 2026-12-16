@@ -47,4 +47,4 @@ histogram's tg gain holds in both passes. Met.
 
 ## Decision
 
-Pending (user).
+Kept (user 12-16: "保留并推送").
