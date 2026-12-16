@@ -1040,3 +1040,10 @@ and fp16 convolution.
   (`match.any` + leader adds the count) is 2 points dearer: not built. With 16 keys per warp it
   saves 26% of the probe's cost on lud and 10 of 30.6 points on tg. block_sched's 41% on
   mul_mat_vec_q is already one record per warp. Results gpu/wa-20261216.
+
+- 2026-12-16: record stream delivery pacing: the pass guard's feedback (gap = 4 x the last pass's
+  work, work growing with the gap's records) has gain about 1 on llama.cpp mul_mat_vec_q; one slow
+  pass doubled the passes until a buffer filled (Neutrino host: drops in every run). Changed to a
+  CPU-time guard that never waits past the time half of E fills: 0 drops in 7 Neutrino runs and
+  under an injected stall (old: 11%); thread share 17-18%. Timing rule not met as written in one
+  pass each for two cells (+0.13 and +0.08 points). Results gpu/pace-20261216.
