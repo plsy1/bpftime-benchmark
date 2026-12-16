@@ -1,0 +1,24 @@
+== neut p1 1
+rc=0 client_rc=0 "avg_ts": 61.224978
+     13 [probe] python failed
+Traceback (most recent call last):
+  File "/home/jetson/src/bpftime-gpu-work/proto/pace/summ.py", line 3, in <module>
+    rows=[list(map(int,l.split())) for l in open(f).readlines()[1:]]
+                                            ^^^^^^^
+FileNotFoundError: [Errno 2] No such file or directory: 'tr/tg-mmvq-p1n1.trace'
+== neut p1 2
+rc=0 client_rc=0 "avg_ts": 61.380309
+     13 [probe] python failed
+Traceback (most recent call last):
+  File "/home/jetson/src/bpftime-gpu-work/proto/pace/summ.py", line 3, in <module>
+    rows=[list(map(int,l.split())) for l in open(f).readlines()[1:]]
+                                            ^^^^^^^
+FileNotFoundError: [Errno 2] No such file or directory: 'tr/tg-mmvq-p1n2.trace'
+== neut x5f 2
+rc=0 client_rc=0 "avg_ts": 39.125634
+{"records": 96067179, "E": 8947848, "attempts": 98807808, "enqueued": 96067179, "consumed": 96067179, "drops": 2740629, "exit_delivery": 1, "deliveries": 75, "sum_value": 0, "sum_deliveries": 0, "sum_exit": 0, "pt_sum": 0, "pt_nonzero": 0, "pt_max": 0, "pt_min": 0, "pt_deliveries": 0, "pt_exit": 0, "hash_keys": 0, "hash_sum": 0, "hash_max_key": 0, "hash_deliveries": 0, "hash_exit": 0}
+tg-mmvq-x5n2.trace passes   72 moving   53 | took med   223013 max  8947848 | work ms med 1.36 max 69.2 | cpu ms med 1.37 max 686.0 | gap ms med 7.7 p90 201.1 max 363 | why {4: 4, 1: 12, 2: 16, 5: 40} | drops 2740629
+== bpf x5f
+bpf-x5f.trace    passes  792 moving  483 | took med   197261 max  1644119 | work ms med 1.19 max 19.5 | cpu ms med 1.22 max 16.6 | gap ms med 6.9 p90 200.7 max 387 | why {1: 307, 5: 111, 2: 312, 4: 62} | drops 0
+== bpf p1
+bpf-p1.trace     passes  579 moving  505 | took med   197877 max   765952 | work ms med 1.21 max 4.5 | cpu ms med 1.23 max 4.5 | gap ms med 6.8 p90 7.3 max 201 | why {4: 72, 5: 187, 1: 39, 2: 281} | drops 0
