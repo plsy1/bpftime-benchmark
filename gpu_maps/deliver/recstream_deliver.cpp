@@ -55,6 +55,25 @@ uint64_t thread_cpu_ns()
 	return (uint64_t)ts.tv_sec * 1000000000ull + ts.tv_nsec;
 }
 
+// Trace-only test hook: BPFTIME_GPU_REC_TRACE_KICK=<pass>:<ms> spins the
+// delivering thread for <ms> of CPU in that pass's consume (trace on only).
+void trace_kick(uint64_t pass)
+{
+	static uint64_t kp = 0, kms = 0;
+	static const bool init = [] {
+		const char *v = getenv("BPFTIME_GPU_REC_TRACE_KICK");
+		if (v && *v)
+			sscanf(v, "%lu:%lu", &kp, &kms);
+		return true;
+	}();
+	(void)init;
+	if (kms == 0 || pass != kp)
+		return;
+	const uint64_t end = thread_cpu_ns() + kms * 1000000ull;
+	while (thread_cpu_ns() < end) {
+	}
+}
+
 uint64_t now_ns()
 {
 	return std::chrono::duration_cast<std::chrono::nanoseconds>(
@@ -299,6 +318,8 @@ bool launch(state_t &s, reg &r, uint32_t flags)
 uint64_t consume(reg &r, bool exiting, uint64_t exit_keep)
 {
 	const uint64_t t0 = now_ns();
+	if (trace_on())
+		trace_kick(r.pass);
 	auto *m = r.map;
 	r.in_flight = false;
 	// the staging the kernels wrote, after the query that found them done
