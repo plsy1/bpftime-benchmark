@@ -1063,3 +1063,8 @@ and fp16 convolution.
   functions (bpftime 03e23ea7a): latency histogram on llama.cpp generation 16.3-16.7% -> 10.2-11.0%,
   block_sched on mul_mat_vec_q 40.2-40.6% -> 36.9-37.7% (without the frame the register cap
   applies). Results gpu/inl-20261216.
+
+- 2026-12-16/17: the map layer is its own public repository, plsy1/gpu-maps (MIT, ae5b627:
+  standalone CMake, C interface, README); its libraries ran under Neutrino with every record
+  delivered. bpftime 053d82a56 uses it as the submodule `gpu_maps/`: patched PTX of the 71 reference
+  objects identical, suites as before. Results gpu/sub-20261217.
