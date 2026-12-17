@@ -9,10 +9,13 @@ results branch, and the earlier full versions of this file ("Earlier versions" a
 - **Focus: a GPU map model, framed as a storage layer for GPU instrumentation** (tentative
   framing, 12-14). Five map types are built on the prototype branch (`proto/map-model-70f7bc1f`),
   optimized, and the four that keep data the CPU reads are extracted into a host-neutral layer
-  (`gpu_maps/`) that runs under two hosts: bpftime and Neutrino.
-- **On both hosts' own tools the layer wins:** gpu_ext's three llama.cpp tools on bpftime and
-  Neutrino's four tools on Neutrino keep their output and cost far less than with their own
-  storage (direction 1, "Evaluation").
+  (`gpu_maps/`, public repository plsy1/gpu-maps) that runs under three hosts: bpftime,
+  Neutrino and NVBit.
+- **On the hosts' own tools the layer wins or ties (one loss):** gpu_ext's three llama.cpp tools on bpftime
+  and Neutrino's four tools on Neutrino keep their output and cost far less than with their own
+  storage; on NVBit, instr_count costs far less and mem_trace about the same as NVBit's own
+  storage, but on an 80 GB trace the record stream drops where NVBit's channel waits (direction
+  1, "Evaluation").
 - **Not aimed at a deadline** (user 12-14).
 - **Direction 2** (GPU-to-CPU host calls): its engineering layer is in dev, two items still open;
   the research scheme is dropped.
@@ -26,7 +29,7 @@ Terms:
 - **GPU map model:** what storage a GPU-side map has (how much, indexed by what, where in memory),
   what happens when it is full, and what the CPU-side reader sees.
 - **Host:** the instrumentation framework that patches the kernels and runs the probes (bpftime,
-  Neutrino); the storage layer is what the probes' maps are.
+  Neutrino, NVBit); the storage layer is what the probes' maps are.
 
 ## Direction 1: a GPU map model
 
@@ -177,7 +180,7 @@ Five map types, each exact on llama.cpp, Rodinia, FAISS and CUTLASS (`gpu/rec-e2
   by the PTX memory model, `gpu/s9-weak-loads-20261210`); a map written by the host and read by
   the GPU (gpu_ext's launchlate queue: ported by moving the pairing to the CPU).
 
-### Storage layer and a second host (12-14 to 12-16)
+### Storage layer and its hosts (12-14 to 12-17)
 
 - **Framing (tentative, 12-14):** the map model is a storage layer for GPU instrumentation, not
   bpftime's maps; bpftime is the first host, Neutrino the second.
@@ -199,6 +202,12 @@ Five map types, each exact on llama.cpp, Rodinia, FAISS and CUTLASS (`gpu/rec-e2
   0.7-1.6%, mul_mat_vec_q generation 62.2% / 40.8% / 36.8%, equal records. The layer costs no more
   on the second host. Neutrino's per-launch sync, copy and file write is about 250 us per probed
   launch; the layer's own cost per record is 11-12 ns on either host.
+- **NVBit as host** (`gpu/nvbit-20261217`, gpu-maps 11c8e67): NVBit's probes are CUDA C compiled
+  by nvcc, so they call the layer's CUDA C forms (`device/gpu_maps.cuh`, checked slot for slot
+  against the PTX emitters); the host side is 112 lines (the layer's CUDA calls run as an NVBit
+  tool thread, syncs from NVBit's driver callbacks, exit delivery at context end). The record
+  stream's reference cells (rope_norm 704 and mul_mat_vec_q 765,952 records per token) deliver
+  every record, as on the other two hosts.
 
 ### Evaluation: each host's own tools on the layer
 
@@ -211,13 +220,23 @@ Five map types, each exact on llama.cpp, Rodinia, FAISS and CUTLASS (`gpu/rec-e2
 | program_progress (Neutrino) | rope_norm generation | 61.7-62.5% | 1.2-1.4% |
 | dmat (Neutrino) | rope_norm generation | 32.0-32.2% | 2.0% |
 | tensorop / gmem_bytes (Neutrino) | mul_mat_q prefill | 2.6-3.2% | 0.3-0.7% |
+| instr_count (NVBit) | rope_norm generation / prefill | 63.1-63.2% / 96.4% | 53.2-53.4% / 75.1-75.4% |
+| mem_trace (NVBit) | rope_norm generation / prefill | 10.0-10.3% / 23.3-24.2% | 9.2-9.9% / 24.3-24.5% |
 
 Output is the same as the tool's own storage in every row (counts, per-thread digests, address
 sets; histograms in the same bins); only the map declarations changed. Memory: kernelretsnoop's
 rings about 740 MB against a 173 MB stream; program_progress's trace about 9 GB per run against a
 64 MB stream. Results `gpu/gpuext-port-20261213`, `gpu/ll-port-20261214`, `gpu/r2-scangrid-20261213`,
-`gpu/x7-neutools-20261216`. Every number is on the Orin (integrated GPU); llama.cpp with graphs on
-for threadhist and kernelretsnoop, off for launchlate and the Neutrino rows.
+`gpu/x7-neutools-20261216`, `gpu/nvbit-20261217`. Every number is on the Orin (integrated GPU); llama.cpp
+with graphs on for threadhist and kernelretsnoop, off for launchlate, the Neutrino and the NVBit rows.
+On NVBit most of instr_count's cost is NVBit's own (an empty instrumentation call: 52% generation,
+74% prefill). instr_count's own storage adds 9.3-9.8 ms per token over the layer: in generation
+about half is the synchronization around each launch, about 3.2 ms the managed counter's atomics
+on this board (a device-memory counter leaves 6.1 ms), the rest one counter against shards.
+mem_trace's channel already writes into mapped host memory without per-launch synchronization,
+and there the layer ties (generation 0.08-0.15 ms per token cheaper, prefill 0.4-1.4% slower). On
+mul_mat_vec_q (80 GB of trace in 16 tokens, untimed) both are bound by the receiving thread; the
+channel holds the GPU back and loses nothing, the record stream at its byte cap dropped 6.1%.
 
 - **Ceiling:** entry and exit probes give a thread at most one or two records per launch;
   Neutrino's instruction-level probes (program_progress, dmat) raise the volume, and the record

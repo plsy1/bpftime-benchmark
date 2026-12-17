@@ -1068,3 +1068,12 @@ and fp16 convolution.
   standalone CMake, C interface, README); its libraries ran under Neutrino with every record
   delivered. bpftime 053d82a56 uses it as the submodule `gpu_maps/`: patched PTX of the 71 reference
   objects identical, suites as before. Results gpu/sub-20261217.
+
+- 2026-12-17: NVBit as the third host of gpu-maps (gpu-maps 11c8e67: CUDA C device forms for probes
+  compiled by nvcc, checked against the PTX emitters; `gpu_maps_c_record_geom`). NVBit's instr_count
+  and mem_trace in three modes (empty call / own storage / gpu-maps) on rope_norm: instr_count
+  generation 22.6 / 28.7 t/s, prefill 87.5 / 602-604 t/s (own / gpu-maps; empty call 29.5 and
+  636-641); mem_trace generation 55.2 / 55.5-55.7, prefill 1852-1865 / 1840-1844 t/s; same counts,
+  records and checksums, no drops. instr_count's own storage: about half of its generation cost
+  is the per-launch synchronization, about 3.2 ms per token its managed counter. Results
+  gpu/nvbit-20261217.
