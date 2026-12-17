@@ -1,0 +1,10 @@
+# gm_tool.cmake: gpu-maps includes and libraries for a ported NVBit tool
+set(GPU_MAPS_DIR /home/jetson/src/gpu-maps)
+set(GPU_MAPS_LIBDIR /home/jetson/src/bpftime-gpu-work/builds/gm-dev)
+function(gm_nvbit_tool NAME)
+  add_nvbit_tool(${NAME} EXTRA_LIBS ${GPU_MAPS_LIBDIR}/libgpu_maps_stream_c.so ${GPU_MAPS_LIBDIR}/libgpu_maps_emit_c.so CUDA::cuda_driver)
+  target_include_directories(${NAME}_inject_funcs PRIVATE ${GPU_MAPS_DIR}/device ${GPU_MAPS_DIR}/layout)
+  target_compile_options(${NAME}_inject_funcs PRIVATE $<$<COMPILE_LANGUAGE:CUDA>:--expt-relaxed-constexpr>)
+  target_include_directories(${NAME} PRIVATE ${GPU_MAPS_DIR}/capi ${GPU_MAPS_DIR}/host ${CMAKE_CURRENT_SOURCE_DIR}/../gm_common)
+  set_target_properties(${NAME} PROPERTIES BUILD_RPATH ${GPU_MAPS_LIBDIR})
+endfunction()

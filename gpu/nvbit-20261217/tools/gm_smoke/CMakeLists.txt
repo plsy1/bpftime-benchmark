@@ -1,0 +1,8 @@
+cmake_minimum_required(VERSION 3.28)
+set(GPU_MAPS_DIR /home/jetson/src/gpu-maps)
+set(GPU_MAPS_LIBDIR /home/jetson/src/bpftime-gpu-work/builds/gm-dev)
+add_nvbit_tool(gm_smoke EXTRA_LIBS ${GPU_MAPS_LIBDIR}/libgpu_maps_stream_c.so ${GPU_MAPS_LIBDIR}/libgpu_maps_emit_c.so CUDA::cuda_driver)
+target_include_directories(gm_smoke_inject_funcs PRIVATE ${GPU_MAPS_DIR}/device ${GPU_MAPS_DIR}/layout)
+target_compile_options(gm_smoke_inject_funcs PRIVATE $<$<COMPILE_LANGUAGE:CUDA>:--expt-relaxed-constexpr>)
+target_include_directories(gm_smoke PRIVATE ${GPU_MAPS_DIR}/capi ${GPU_MAPS_DIR}/host)
+set_target_properties(gm_smoke PROPERTIES BUILD_RPATH ${GPU_MAPS_LIBDIR})
