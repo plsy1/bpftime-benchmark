@@ -1,0 +1,40 @@
+[2026-12-18 05:27:56][info][644557] Retrived config of /home/jetson/src/bpftime-proto-70f7/build-cuda/attach/nv_attach_impl/pass/ptxpass_kprobe_entry/libptxpass_kprobe_entry.so
+[2026-12-18 05:27:56][info][644557] Found path: /home/jetson/src/bpftime-proto-70f7/build-cuda/attach/nv_attach_impl/pass/ptxpass_kretprobe/libptxpass_kretprobe.so, executing..
+[2026-12-18 05:27:56][info][644557] Retrived config of /home/jetson/src/bpftime-proto-70f7/build-cuda/attach/nv_attach_impl/pass/ptxpass_kretprobe/libptxpass_kretprobe.so
+[2026-12-18 05:27:56][info][644557] Found path: /home/jetson/src/bpftime-proto-70f7/build-cuda/attach/nv_attach_impl/pass/ptxpass_kprobe_memcapture/libptxpass_kprobe_memcapture.so, executing..
+[2026-12-18 05:27:56][info][644557] Retrived config of /home/jetson/src/bpftime-proto-70f7/build-cuda/attach/nv_attach_impl/pass/ptxpass_kprobe_memcapture/libptxpass_kprobe_memcapture.so
+[2026-12-18 05:27:56][info][644557] Initializing agent..
+[2026-12-18 05:27:56][info][644557] bpftime: shm epoch_seq = 2
+[2026-12-18 05:27:56][info][644557] Instantiating bpf link 16 and the corresponding program cuda__retprobe is cuda program
+[2026-12-18 05:27:56][info][644557] Skipping nv attach handler 16 since we are not handling nv handles
+[2026-12-18 05:27:56][info][644557] Instantiating bpf link 16 and the corresponding program cuda__retprobe is cuda program
+[2026-12-18 05:27:56][info][644557] Handling link to CUDA program: 16, recording it..
+[2026-12-18 05:27:56][info][644557] Loaded 13 instructions (original) for cuda ebpf program
+[2026-12-18 05:27:56][info][644557] Initializing nv_gpu_array_host_map_impl at pid 644557, shared mem addr=ffff6730cc20
+[2026-12-18 05:27:56][info][644557] Mapped shared memory for GPU access: cpu=ffff6730cc20, gpu=1024c0c20
+[2026-12-18 05:27:56][info][644557] Copying map fd 4 to device, key size=4, value size=8, max ent=1, map_type = 1512, gpu_buffer = 1024c0c20
+[2026-12-18 05:27:56][info][644557] Cached shared_mem_ptr at 1022c0ab8
+[2026-12-18 05:27:56][info][644557] Recorded pass /home/jetson/src/bpftime-proto-70f7/build-cuda/attach/nv_attach_impl/pass/ptxpass_kretprobe/libptxpass_kretprobe.so for func _Z12lud_internalPfii
+[2026-12-18 05:27:56][info][644557] nv_attach_impl: _Z12lud_internalPfii will be patched when cudart loads its module
+[2026-12-18 05:27:56][info][644557] agent ipc: listening (abstract) for pid 644557
+[2026-12-18 05:27:56][info][644557] Attach successfully
+[2026-12-18 05:27:56][info][644557] Temporary fatbin written to /tmp/bpftime-fatbin-work.9ISdeG/temp.fatbin
+[2026-12-18 05:27:56][info][644557] Extracting PTX in the fatbin...
+[2026-12-18 05:27:56][info][644557] Calling cuobjdump: /usr/local/cuda-13.2/bin/cuobjdump --extract-ptx all /tmp/bpftime-fatbin-work.9ISdeG/temp.fatbin
+Extracting PTX file and ptxas options    1: temp.1.sm_87.ptx -arch=sm_87 
+[2026-12-18 05:27:56][info][644557] Got 1 PTX files
+[2026-12-18 05:27:56][info][644571] Patching PTX: temp.1.sm_87.ptx
+[2026-12-18 05:27:56][info][644571] Patching request 0a7254e28ae0e11f9571a09e6ec9b7953f5c350de1664b1c39461cfe710fed8e not found in cache, patching..
+[2026-12-18 05:27:56.599] [info] [core.cpp:395] [ptxpass] kretprobe: matched=1, in=29454, out=30905
+[2026-12-18 05:27:56][info][644557] Compiling PTXs with sm_arch sm_87
+[2026-12-18 05:27:56][info][644557] Compiler version: 13.2
+[2026-12-18 05:27:56][info][644572] PTX patched.temp.1.sm_87.ptx loaded from the module cache (/home/jetson/src/bpftime-gpu-work/proto/mw/cache/9083ee240e7d80340a11ce672a98616eb5c1d660541d41a8c3e76622b4bd9735.cubin)
+[2026-12-18 05:27:56][info][644557] nv_attach_impl: loaded the patched image of the fatbin at 0xaaaad8ab0200 (85912 bytes; probes on _Z12lud_internalPfii)
+[2026-12-18 05:27:56][info][644557] Detaching..
+[2026-12-18 05:27:56][info][644557] nv_attach_impl: last entry detached; disabling CUDA launch replacement
+[2026-12-18 05:27:56][info][644557] nv_attach_impl: probes switched off in 1 of 1 patched module(s)
+[2026-12-18 05:27:56][info][644561] Exiting CUDA watcher thread
+WG size of kernel = 16 X 16
+Generate input matrix internally, size =2048
+Creating matrix internally size=2048
+Time consumed(ms): 156.643000

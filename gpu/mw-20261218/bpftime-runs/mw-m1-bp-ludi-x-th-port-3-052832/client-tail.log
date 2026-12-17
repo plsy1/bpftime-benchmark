@@ -1,0 +1,40 @@
+[2026-12-18 05:28:35][info][644892] Instantiating bpf link 16 and the corresponding program cuda__retprobe is cuda program
+[2026-12-18 05:28:35][info][644892] Skipping nv attach handler 16 since we are not handling nv handles
+[2026-12-18 05:28:35][info][644892] Instantiating bpf link 16 and the corresponding program cuda__retprobe is cuda program
+[2026-12-18 05:28:35][info][644892] Handling link to CUDA program: 16, recording it..
+[2026-12-18 05:28:35][info][644892] Loaded 13 instructions (original) for cuda ebpf program
+[2026-12-18 05:28:35][info][644892] GPU device array map (1532): 33554432 bytes of device memory at 19f032000, 1 shards
+[2026-12-18 05:28:35][info][644892] Copying map fd 4 to device, key size=4, value size=8, max ent=1, map_type = 1532, gpu_buffer = 19f032000
+[2026-12-18 05:28:35][info][644892] Cached shared_mem_ptr at 1022c0ab8
+[2026-12-18 05:28:35][info][644892] Recorded pass /home/jetson/src/bpftime-proto-70f7/build-cuda/attach/nv_attach_impl/pass/ptxpass_kretprobe/libptxpass_kretprobe.so for func _Z12lud_internalPfii
+[2026-12-18 05:28:35][info][644892] nv_attach_impl: _Z12lud_internalPfii will be patched when cudart loads its module
+[2026-12-18 05:28:35][info][644892] agent ipc: listening (abstract) for pid 644892
+[2026-12-18 05:28:35][info][644892] Attach successfully
+[2026-12-18 05:28:35][info][644892] Temporary fatbin written to /tmp/bpftime-fatbin-work.2KX06L/temp.fatbin
+[2026-12-18 05:28:35][info][644892] Extracting PTX in the fatbin...
+[2026-12-18 05:28:35][info][644892] Calling cuobjdump: /usr/local/cuda-13.2/bin/cuobjdump --extract-ptx all /tmp/bpftime-fatbin-work.2KX06L/temp.fatbin
+Extracting PTX file and ptxas options    1: temp.1.sm_87.ptx -arch=sm_87 
+[2026-12-18 05:28:35][info][644892] Got 1 PTX files
+[2026-12-18 05:28:35][info][644902] Patching PTX: temp.1.sm_87.ptx
+[2026-12-18 05:28:35][info][644902] Patching request 0a7254e28ae0e11f9571a09e6ec9b7953f5c350de1664b1c39461cfe710fed8e not found in cache, patching..
+[2026-12-18 05:28:35][info][644897] GPU map delivery 1: 1 us (launch 0, wait 0, copy 0), 0 application syncs covered
+[2026-12-18 05:28:35.486] [info] [core.cpp:395] [ptxpass] kretprobe: matched=1, in=29454, out=30905
+[2026-12-18 05:28:35][info][644902] Thread-local maps in temp.1.sm_87.ptx: 0 bytes per thread, 0 kernels, 0 probe calls, 0 probe functions given the area's address (0 lookups made direct, 0 helper calls given the area), 1 other probe functions, by value among them (0 helper calls given 0), 0 generic atomics guarded; sum maps: 0 lookups inline, 0 atomics on their values made global; 1 lookup keys forwarded
+[2026-12-18 05:28:35][info][644902] Thread-local area by value in temp.1.sm_87.ptx: 0 kernels (0 probe functions take it), 0 lookups made constant, 0 accesses made register moves; 0 kernels whose probes never reach it (0 probe functions, no area); 0 kernels kept the area in memory
+[2026-12-18 05:28:35][info][644902] Special-register helpers in temp.1.sm_87.ptx: 0 calls made register reads
+[2026-12-18 05:28:35][info][644902] Device per-thread arrays in temp.1.sm_87.ptx: 1 lookups inline (warp-adjacent thread numbers)
+[2026-12-18 05:28:35][info][644892] Compiling PTXs with sm_arch sm_87
+[2026-12-18 05:28:35][info][644892] Compiler version: 13.2
+[2026-12-18 05:28:35][info][644908] PTX patched.temp.1.sm_87.ptx loaded from the module cache (/home/jetson/src/bpftime-gpu-work/proto/mw/cache/731fcb7f4a2e73821d95d562511e770a6ac04069a11ca265dc9d7d92189d2213.cubin)
+[2026-12-18 05:28:35][info][644892] nv_attach_impl: loaded the patched image of the fatbin at 0xaaaae8fb0200 (75416 bytes; probes on _Z12lud_internalPfii)
+[2026-12-18 05:28:35][info][644892] Detaching..
+[2026-12-18 05:28:35][info][644892] nv_attach_impl: last entry detached; disabling CUDA launch replacement
+[2026-12-18 05:28:35][info][644892] nv_attach_impl: probes switched off in 1 of 1 patched module(s)
+[2026-12-18 05:28:35][info][644892] GPU map delivery 2 (exit): 20346 us (launch 46, wait 1472, copy 18824), 0 application syncs covered
+[2026-12-18 05:28:35][info][644892] GPU map delivery: exit delivery of 1 maps; 2 deliveries in all, 20348 us of snapshots, 948 us of set-up, 0 waits given up, 0 application syncs
+[2026-12-18 05:28:35][info][644892] GPU map delivery: map (4194304 words, 1 shards): 1 deliveries, 20344 us in all, longest 20344 us, syncs covered 0
+[2026-12-18 05:28:35][info][644896] Exiting CUDA watcher thread
+WG size of kernel = 16 X 16
+Generate input matrix internally, size =2048
+Creating matrix internally size=2048
+Time consumed(ms): 83.550000

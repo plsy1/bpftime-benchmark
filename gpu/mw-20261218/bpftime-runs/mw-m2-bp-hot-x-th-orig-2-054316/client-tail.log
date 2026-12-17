@@ -1,0 +1,40 @@
+[2026-12-18 05:43:19][info][654261] Initializing agent..
+[2026-12-18 05:43:19][info][654261] bpftime: shm epoch_seq = 2
+[2026-12-18 05:43:19][info][654261] Instantiating bpf link 16 and the corresponding program cuda__retprobe is cuda program
+[2026-12-18 05:43:19][info][654261] Skipping nv attach handler 16 since we are not handling nv handles
+[2026-12-18 05:43:19][info][654261] Instantiating bpf link 16 and the corresponding program cuda__retprobe is cuda program
+[2026-12-18 05:43:19][info][654261] Handling link to CUDA program: 16, recording it..
+[2026-12-18 05:43:19][info][654261] Loaded 13 instructions (original) for cuda ebpf program
+[2026-12-18 05:43:19][info][654261] Initializing nv_gpu_array_host_map_impl at pid 654261, shared mem addr=ffff459ccc20
+[2026-12-18 05:43:19][info][654261] Mapped shared memory for GPU access: cpu=ffff459ccc20, gpu=1024c0c20
+[2026-12-18 05:43:19][info][654261] Copying map fd 4 to device, key size=4, value size=8, max ent=1, map_type = 1512, gpu_buffer = 1024c0c20
+[2026-12-18 05:43:19][info][654261] Cached shared_mem_ptr at 1022c0ab8
+[2026-12-18 05:43:19][info][654261] Recorded pass /home/jetson/src/bpftime-proto-70f7/build-cuda/attach/nv_attach_impl/pass/ptxpass_kretprobe/libptxpass_kretprobe.so for func _Z14calculate_tempiPfS_S_iiiiffffff
+[2026-12-18 05:43:19][info][654261] nv_attach_impl: _Z14calculate_tempiPfS_S_iiiiffffff will be patched when cudart loads its module
+[2026-12-18 05:43:19][info][654261] agent ipc: listening (abstract) for pid 654261
+[2026-12-18 05:43:19][info][654261] Attach successfully
+[2026-12-18 05:43:20][info][654261] Temporary fatbin written to /tmp/bpftime-fatbin-work.tuEjE2/temp.fatbin
+[2026-12-18 05:43:20][info][654261] Extracting PTX in the fatbin...
+[2026-12-18 05:43:20][info][654261] Calling cuobjdump: /usr/local/cuda-13.2/bin/cuobjdump --extract-ptx all /tmp/bpftime-fatbin-work.tuEjE2/temp.fatbin
+Extracting PTX file and ptxas options    1: temp.1.sm_87.ptx -arch=sm_87 
+[2026-12-18 05:43:20][info][654261] Got 1 PTX files
+[2026-12-18 05:43:20][info][654275] Patching PTX: temp.1.sm_87.ptx
+[2026-12-18 05:43:20][info][654275] Patching request 6248a48d7d1d347fbea9c4693ba2963e4cf04dafd7d512e699ddb9d9ed1faf8e not found in cache, patching..
+[2026-12-18 05:43:20.098] [info] [core.cpp:395] [ptxpass] kretprobe: matched=1, in=6282, out=7779
+[2026-12-18 05:43:20][info][654261] Compiling PTXs with sm_arch sm_87
+[2026-12-18 05:43:20][info][654261] Compiler version: 13.2
+[2026-12-18 05:43:20][info][654276] PTX patched.temp.1.sm_87.ptx loaded from the module cache (/home/jetson/src/bpftime-gpu-work/proto/mw/cache/391385ac1196ddd98ac28a3dabdfe6766074a2cbda03389df2d300465cb1e827.cubin)
+[2026-12-18 05:43:20][info][654261] nv_attach_impl: loaded the patched image of the fatbin at 0xaaaabc10fe00 (64024 bytes; probes on _Z14calculate_tempiPfS_S_iiiiffffff)
+[2026-12-18 05:43:22][info][654261] Detaching..
+[2026-12-18 05:43:22][info][654261] nv_attach_impl: last entry detached; disabling CUDA launch replacement
+[2026-12-18 05:43:22][info][654261] nv_attach_impl: probes switched off in 1 of 1 patched module(s)
+[2026-12-18 05:43:22][info][654265] Exiting CUDA watcher thread
+WG size of kernel = 16 X 16
+pyramidHeight: 2
+gridSize: [1024, 1024]
+border:[2, 2]
+blockGrid:[86, 86]
+targetBlock:[12, 12]
+Start computing the transient temperature
+Ending simulation
+Region-ms: 1741.613037

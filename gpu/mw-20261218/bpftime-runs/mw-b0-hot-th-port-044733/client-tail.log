@@ -1,0 +1,40 @@
+[2026-12-18 04:47:36][info][626425] Recorded pass /home/jetson/src/bpftime-proto-70f7/build-cuda/attach/nv_attach_impl/pass/ptxpass_kretprobe/libptxpass_kretprobe.so for func _Z14calculate_tempiPfS_S_iiiiffffff
+[2026-12-18 04:47:36][info][626425] nv_attach_impl: _Z14calculate_tempiPfS_S_iiiiffffff will be patched when cudart loads its module
+[2026-12-18 04:47:36][info][626425] agent ipc: listening (abstract) for pid 626425
+[2026-12-18 04:47:36][info][626425] Attach successfully
+[2026-12-18 04:47:36][info][626430] GPU map delivery 1: 1 us (launch 0, wait 0, copy 0), 0 application syncs covered
+[2026-12-18 04:47:37][info][626425] Temporary fatbin written to /tmp/bpftime-fatbin-work.Zjh83c/temp.fatbin
+[2026-12-18 04:47:37][info][626425] Extracting PTX in the fatbin...
+[2026-12-18 04:47:37][info][626425] Calling cuobjdump: /usr/local/cuda-13.2/bin/cuobjdump --extract-ptx all /tmp/bpftime-fatbin-work.Zjh83c/temp.fatbin
+Extracting PTX file and ptxas options    1: temp.1.sm_87.ptx -arch=sm_87 
+[2026-12-18 04:47:37][info][626425] Got 1 PTX files
+[2026-12-18 04:47:37][info][626440] Patching PTX: temp.1.sm_87.ptx
+[2026-12-18 04:47:37][info][626440] Patching request 6248a48d7d1d347fbea9c4693ba2963e4cf04dafd7d512e699ddb9d9ed1faf8e not found in cache, patching..
+[2026-12-18 04:47:37.228] [info] [core.cpp:395] [ptxpass] kretprobe: matched=1, in=6282, out=7779
+[2026-12-18 04:47:37][info][626440] Thread-local maps in temp.1.sm_87.ptx: 0 bytes per thread, 0 kernels, 0 probe calls, 0 probe functions given the area's address (0 lookups made direct, 0 helper calls given the area), 1 other probe functions, by value among them (0 helper calls given 0), 0 generic atomics guarded; sum maps: 0 lookups inline, 0 atomics on their values made global; 1 lookup keys forwarded
+[2026-12-18 04:47:37][info][626440] Thread-local area by value in temp.1.sm_87.ptx: 0 kernels (0 probe functions take it), 0 lookups made constant, 0 accesses made register moves; 0 kernels whose probes never reach it (0 probe functions, no area); 0 kernels kept the area in memory
+[2026-12-18 04:47:37][info][626440] Special-register helpers in temp.1.sm_87.ptx: 0 calls made register reads
+[2026-12-18 04:47:37][info][626440] Device per-thread arrays in temp.1.sm_87.ptx: 1 lookups inline (warp-adjacent thread numbers)
+[2026-12-18 04:47:37][info][626425] Compiling PTXs with sm_arch sm_87
+[2026-12-18 04:47:37][info][626425] Compiler version: 13.2
+[2026-12-18 04:47:37][info][626441] Start compiling patched.temp.1.sm_87.ptx, not found in cache
+[2026-12-18 04:47:37][info][626441] Compile of patched.temp.1.sm_87.ptx done
+[2026-12-18 04:47:37][info][626441] PTX patched.temp.1.sm_87.ptx stored in the module cache (/home/jetson/src/bpftime-gpu-work/proto/mw/cache/69abe2d927181bf023e4c8e45bd6236d4b948bd9c4e2de7188edc12711b83c8a.cubin)
+[2026-12-18 04:47:37][info][626425] nv_attach_impl: loaded the patched image of the fatbin at 0xaaaae3c6fe00 (53528 bytes; probes on _Z14calculate_tempiPfS_S_iiiiffffff)
+[2026-12-18 04:47:39][info][626430] GPU map delivery 2: 1652941 us (launch 1643785, wait 639, copy 8510), 0 application syncs covered
+[2026-12-18 04:47:39][info][626425] Detaching..
+[2026-12-18 04:47:39][info][626425] nv_attach_impl: last entry detached; disabling CUDA launch replacement
+[2026-12-18 04:47:39][info][626425] nv_attach_impl: probes switched off in 1 of 1 patched module(s)
+[2026-12-18 04:47:39][info][626425] GPU map delivery 3 (exit): 3458 us (launch 51, wait 745, copy 2658), 0 application syncs covered
+[2026-12-18 04:47:39][info][626425] GPU map delivery: exit delivery of 1 maps; 3 deliveries in all, 1656401 us of snapshots, 989 us of set-up, 0 waits given up, 0 application syncs
+[2026-12-18 04:47:39][info][626425] GPU map delivery: map (1893376 words, 1 shards): 2 deliveries, 1656394 us in all, longest 1652937 us, syncs covered 0
+[2026-12-18 04:47:39][info][626429] Exiting CUDA watcher thread
+WG size of kernel = 16 X 16
+pyramidHeight: 2
+gridSize: [1024, 1024]
+border:[2, 2]
+blockGrid:[86, 86]
+targetBlock:[12, 12]
+Start computing the transient temperature
+Ending simulation
+Region-ms: 1729.171143

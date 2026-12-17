@@ -1,0 +1,40 @@
+[2026-12-18 05:40:50][info][652133] nv_attach_impl: patching fatbins as cudart loads them
+[2026-12-18 05:40:50][info][652133] Parsing user provided (by BPFTIME_PTXPASS_LIBRARIES) libraries: /home/jetson/src/bpftime-proto-70f7/build-cuda/attach/nv_attach_impl/pass/ptxpass_kprobe_entry/libptxpass_kprobe_entry.so:/home/jetson/src/bpftime-proto-70f7/build-cuda/attach/nv_attach_impl/pass/ptxpass_kretprobe/libptxpass_kretprobe.so:/home/jetson/src/bpftime-proto-70f7/build-cuda/attach/nv_attach_impl/pass/ptxpass_kprobe_memcapture/libptxpass_kprobe_memcapture.so
+[2026-12-18 05:40:50][info][652133] Found path: /home/jetson/src/bpftime-proto-70f7/build-cuda/attach/nv_attach_impl/pass/ptxpass_kprobe_entry/libptxpass_kprobe_entry.so, executing..
+[2026-12-18 05:40:50][info][652133] Retrived config of /home/jetson/src/bpftime-proto-70f7/build-cuda/attach/nv_attach_impl/pass/ptxpass_kprobe_entry/libptxpass_kprobe_entry.so
+[2026-12-18 05:40:50][info][652133] Found path: /home/jetson/src/bpftime-proto-70f7/build-cuda/attach/nv_attach_impl/pass/ptxpass_kretprobe/libptxpass_kretprobe.so, executing..
+[2026-12-18 05:40:50][info][652133] Retrived config of /home/jetson/src/bpftime-proto-70f7/build-cuda/attach/nv_attach_impl/pass/ptxpass_kretprobe/libptxpass_kretprobe.so
+[2026-12-18 05:40:50][info][652133] Found path: /home/jetson/src/bpftime-proto-70f7/build-cuda/attach/nv_attach_impl/pass/ptxpass_kprobe_memcapture/libptxpass_kprobe_memcapture.so, executing..
+[2026-12-18 05:40:50][info][652133] Retrived config of /home/jetson/src/bpftime-proto-70f7/build-cuda/attach/nv_attach_impl/pass/ptxpass_kprobe_memcapture/libptxpass_kprobe_memcapture.so
+[2026-12-18 05:40:50][info][652133] Initializing agent..
+[2026-12-18 05:40:50][info][652133] bpftime: shm epoch_seq = 2
+[2026-12-18 05:40:50][info][652133] Instantiating bpf link 15 and the corresponding program cuda__out_kx is cuda program
+[2026-12-18 05:40:50][info][652133] Skipping nv attach handler 15 since we are not handling nv handles
+[2026-12-18 05:40:50][info][652133] Instantiating bpf link 15 and the corresponding program cuda__out_kx is cuda program
+[2026-12-18 05:40:50][info][652133] Handling link to CUDA program: 15, recording it..
+[2026-12-18 05:40:50][info][652133] Loaded 2 instructions (original) for cuda ebpf program
+[2026-12-18 05:40:50][info][652133] Cached shared_mem_ptr at 1022c0ab8
+[2026-12-18 05:40:50][info][652133] Recorded pass /home/jetson/src/bpftime-proto-70f7/build-cuda/attach/nv_attach_impl/pass/ptxpass_kretprobe/libptxpass_kretprobe.so for func _Z12lud_internalPfii
+[2026-12-18 05:40:50][info][652133] nv_attach_impl: _Z12lud_internalPfii will be patched when cudart loads its module
+[2026-12-18 05:40:50][info][652133] agent ipc: listening (abstract) for pid 652133
+[2026-12-18 05:40:50][info][652133] Attach successfully
+[2026-12-18 05:40:50][info][652133] Temporary fatbin written to /tmp/bpftime-fatbin-work.W0kBEC/temp.fatbin
+[2026-12-18 05:40:50][info][652133] Extracting PTX in the fatbin...
+[2026-12-18 05:40:50][info][652133] Calling cuobjdump: /usr/local/cuda-13.2/bin/cuobjdump --extract-ptx all /tmp/bpftime-fatbin-work.W0kBEC/temp.fatbin
+Extracting PTX file and ptxas options    1: temp.1.sm_87.ptx -arch=sm_87 
+[2026-12-18 05:40:50][info][652133] Got 1 PTX files
+[2026-12-18 05:40:50][info][652142] Patching PTX: temp.1.sm_87.ptx
+[2026-12-18 05:40:50][info][652142] Patching request 42537fc24e8224914ed419beede50db07b8e7ea4e8568e0e0f168d6bce24bf0e not found in cache, patching..
+[2026-12-18 05:40:50.620] [info] [core.cpp:395] [ptxpass] kretprobe: matched=1, in=29454, out=29798
+[2026-12-18 05:40:50][info][652133] Compiling PTXs with sm_arch sm_87
+[2026-12-18 05:40:50][info][652133] Compiler version: 13.2
+[2026-12-18 05:40:50][info][652148] PTX patched.temp.1.sm_87.ptx loaded from the module cache (/home/jetson/src/bpftime-gpu-work/proto/mw/cache/0fc74f4ad39ca01e6e22f9df464edd98bdb7644d611a45d6b7eb8011f7a4e350.cubin)
+[2026-12-18 05:40:50][info][652133] nv_attach_impl: loaded the patched image of the fatbin at 0xaaaaeaab0200 (74456 bytes; probes on _Z12lud_internalPfii)
+[2026-12-18 05:40:50][info][652133] Detaching..
+[2026-12-18 05:40:50][info][652133] nv_attach_impl: last entry detached; disabling CUDA launch replacement
+[2026-12-18 05:40:50][info][652133] nv_attach_impl: probes switched off in 1 of 1 patched module(s)
+[2026-12-18 05:40:50][info][652137] Exiting CUDA watcher thread
+WG size of kernel = 16 X 16
+Generate input matrix internally, size =2048
+Creating matrix internally size=2048
+Time consumed(ms): 56.594000
