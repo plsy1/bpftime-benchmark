@@ -1086,3 +1086,10 @@ and fp16 convolution.
   once. Tests: 32x the stream through the overflow, every record once; stalls bounded at 1.02 s.
   NVBit mem_trace on mul_mat_vec_q (80 GB): 0 dropped at 0.177 t/s against the channel's 0.183
   (drop mode: 5.3% dropped). Under NVBit the drainer must make no CUDA call. Results gpu/wait-20261217.
+
+- 2026-12-17: the wait-when-full mode in bpftime (bpftime 3198c12ed, gpu-maps 76782e6: the emitter's
+  wait variant for PTX hosts): map flag 1 << 30 on a 1534 map; the routing emits the variant and adds
+  the overflow's device text. The 71 reference objects unchanged, suites as before, a routing test
+  for the variant. block_sched on mul_mat_vec_q with a 262,144-entry stream: 473,088 records (3.6%)
+  dropped without the flag, none with it (13,021,184, as the full-size reference), at the same
+  38.5 t/s (one untimed run each). Results gpu/wait-bpftime-20261217.
