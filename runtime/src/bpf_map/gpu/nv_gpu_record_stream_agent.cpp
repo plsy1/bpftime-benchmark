@@ -92,6 +92,12 @@ CUdeviceptr find_block(nv_gpu_record_stream_map_impl *map, uint64_t *packed)
 		map->view().area_words(), map->generation(), packed);
 }
 
+CUdeviceptr find_wait_ctl(nv_gpu_record_stream_map_impl *map)
+{
+	return bpftime_gpu_maps::recstream::find_wait_ctl(
+		map->view().area_words(), map->generation());
+}
+
 CUdeviceptr make_block(nv_gpu_record_stream_map_impl *map)
 {
 	install_host();

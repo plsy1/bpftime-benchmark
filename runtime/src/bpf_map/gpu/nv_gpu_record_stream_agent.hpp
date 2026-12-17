@@ -34,6 +34,9 @@ CUdeviceptr find_block(nv_gpu_record_stream_map_impl *map, uint64_t *packed);
 // Makes this process's block of map once (a context current) and
 // registers it for delivery; returns it (0: refused). Never throws.
 CUdeviceptr make_block(nv_gpu_record_stream_map_impl *map);
+// Wait-when-full mode: the map's overflow channel in this process (0: the
+// mode off, or no block here).
+CUdeviceptr find_wait_ctl(nv_gpu_record_stream_map_impl *map);
 } // namespace bpftime::recstream_agent
 
 #endif

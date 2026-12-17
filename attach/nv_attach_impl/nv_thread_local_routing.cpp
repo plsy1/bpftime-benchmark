@@ -1,6 +1,7 @@
 #include "nv_thread_local_routing.hpp"
 #include "devhash_ptx.h"
 #include "recstream_ptx.h"
+#include "recwait_ptx.h"
 #include "ptxpass/core.hpp"
 #include "gpu_devhash_layout.h"
 #include "gpu_recstream_layout.h"
@@ -841,9 +842,11 @@ std::string rec_output(const rec_routing &rr, const std::string &fbody,
 	bpftime_gpu_maps::record_outcome how;
 	std::string text = bpftime_gpu_maps::record_output(
 		d, fd, n, size, ptr_ok, ptr, rm[1].str(), &how);
-	if (how == bpftime_gpu_maps::record_outcome::emitted)
+	if (how == bpftime_gpu_maps::record_outcome::emitted) {
 		st.rec_emits++;
-	else
+		if (d.wait_ctl != 0)
+			st.rec_wait_emits++;
+	} else
 		st.rec_counts++;
 	return text;
 }
@@ -1863,7 +1866,12 @@ std::string route_thread_local_maps(const std::string &ptx_in,
 		const size_t at = fm.position(0) + fm.length(1);
 		ptx = ptx.substr(0, at) +
 		      "// bpftime record stream functions (recstream_ptx.h)\n" +
-		      RECSTREAM_PTX + "\n" + ptx.substr(at);
+		      RECSTREAM_PTX + "\n" +
+		      (st.rec_wait_emits > 0 ?
+			       std::string("// gpu_maps overflow channel (recwait_ptx.h)\n") +
+				       RECWAIT_PTX + "\n" :
+			       std::string()) +
+		      ptx.substr(at);
 		st.recstream_text_inserted = 1;
 	}
 	if (stats_out)

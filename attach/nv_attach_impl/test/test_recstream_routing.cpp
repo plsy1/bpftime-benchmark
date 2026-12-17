@@ -210,6 +210,44 @@ TEST_CASE("Record stream output calls become emit calls", "[recstream-routing]")
 	CHECK(ptxas(out) == "");
 }
 
+TEST_CASE("A record stream in wait-when-full mode writes through the overflow",
+	  "[recstream-routing]")
+{
+	const std::string in =
+		HEAD + DECL + func(out_call(20, "%rd52", "%rd51", "%rd60", "%rd55") +
+				   out_call(21, "21", "%rd51", "16", "%rd56") +
+				   out_call(22, "21", "%rd51", "8", "%rd57"));
+	rec_stream_desc w = r21();
+	w.wait_ctl = 0x7000001000ull;
+	thread_local_routing_stats st;
+	const std::string out = route(in, { w }, st);
+	CHECK(st.rec_emits == 3);
+	CHECK(st.rec_wait_emits == 3);
+	CHECK(st.recstream_text_inserted == 1);
+	// each output: emit, then the overflow for -ENOSPC, and for a full hint
+	CHECK(count(out, "call (bprs0_r), __bpftime_recstream_emit") == 1);
+	CHECK(count(out, "__gpu_maps_recwait_put, (bprs0e_a0") == 1);
+	CHECK(count(out, "__gpu_maps_recwait_put, (bprs0h_a0") == 1);
+	CHECK(has(out, "st.param.b64 \t[bprs0e_a0], " +
+			       std::to_string((long long)w.wait_ctl) + ";"));
+	// the record's words: 16 bytes, then 8
+	CHECK(has(out, "st.param.b64 \t[bprs0e_a1], 2;"));
+	CHECK(has(out, "st.param.b64 \t[bprs2e_a1], 1;"));
+	// the overflow's function once, before the first function, after the
+	// stream's
+	CHECK(count(out, "__gpu_maps_recwait_put(") == 1);
+	CHECK(out.find("__bpftime_recstream_emit(") <
+	      out.find("__gpu_maps_recwait_put("));
+	CHECK(out.find("__gpu_maps_recwait_put(") <
+	      out.find("__probe_func__kern"));
+	CHECK(ptxas(out) == "");
+	// without the mode: no overflow text
+	thread_local_routing_stats st2;
+	const std::string plain = route(in, { r21() }, st2);
+	CHECK(st2.rec_wait_emits == 0);
+	CHECK(count(plain, "__gpu_maps_recwait_put") == 0);
+}
+
 TEST_CASE("Record stream output calls refused at patch time count their row",
 	  "[recstream-routing]")
 {

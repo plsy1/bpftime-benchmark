@@ -52,7 +52,7 @@ geometry recstream_geometry(uint64_t key_size, uint64_t value_size,
 
 nv_gpu_record_stream_map_impl::nv_gpu_record_stream_map_impl(
 	boost::interprocess::managed_shared_memory &memory, uint64_t key_size,
-	uint64_t value_size, uint64_t max_entries)
+	uint64_t value_size, uint64_t max_entries, uint64_t map_flags)
 	: area_buffer(memory.get_segment_manager()), pad(0),
 	  value_size(value_size), max_entries(max_entries)
 {
@@ -66,12 +66,23 @@ nv_gpu_record_stream_map_impl::nv_gpu_record_stream_map_impl(
 	slot = g.slot;
 	qe = g.qe;
 	const uint64_t line = LINE_WORDS * 8;
-	area_buffer.resize(shared_bytes(e, s) + line);
+	// wait-when-full mode: the overflow's header and queue after the area
+	const bool wait = (map_flags & F_WAIT) != 0;
+	const uint64_t round =
+		wait ? gpu_maps_recwait::round_bytes_for(
+			       env_u64("BPFTIME_GPU_REC_WAIT_ROUND_MB", 4) << 20, slot) :
+		       0;
+	const uint64_t wait_ns =
+		env_u64("BPFTIME_GPU_REC_WAIT_MS", 1000) * 1000000ull;
+	const uint64_t bytes =
+		shared_bytes(e, s) +
+		(wait ? gpu_maps_recwait::overflow_area_bytes(round, slot) : 0);
+	area_buffer.resize(bytes + line);
 	// The segment is mapped page aligned in every process, so the same
 	// offset aligns the area to a line everywhere.
 	const uint64_t at = (uint64_t)(uintptr_t)area_buffer.data();
 	pad = (line - at % line) % line;
-	std::memset(words(), 0, shared_bytes(e, s));
+	std::memset(words(), 0, bytes);
 	*word(MH_MAGIC) = AREA_MAGIC;
 	*word(MH_GEOMETRY) = bpftime_recstream::geometry_word(e, s);
 	*word(MH_E) = e;
@@ -83,17 +94,38 @@ nv_gpu_record_stream_map_impl::nv_gpu_record_stream_map_impl(
 		*word(MH_GENERATION) = ((uint64_t)rd() << 32 | rd()) | 1;
 	}
 	status_store(SW_GEOMETRY, bpftime_recstream::geometry_word(e, s));
+	if (wait)
+		view().format_overflow(round, wait_ns);
 	recstream_agent::install_host();
 	SPDLOG_INFO(
 		"GPU record stream map (1534): value_size={}, max_entries={}, E={}{}, queue {} entries, {} bytes shared",
 		value_size, max_entries, e,
 		g.lowered ? " (floor lowered to the byte cap)" : "", qe,
-		shared_bytes(e, s));
+		bytes);
+	if (wait)
+		SPDLOG_INFO(
+			"GPU record stream map (1534): wait-when-full mode, overflow rounds of {} bytes, wait bound {} ms",
+			round, wait_ns / 1000000);
 }
 
 void *nv_gpu_record_stream_map_impl::elem_lookup(const void *key)
 {
 	const uint32_t k = *(const uint32_t *)key;
+	// wait-when-full mode: the overflow's status words at
+	// STATUS_KEY_BASE + WAIT_STATUS_KEYS + w (gpu_recwait_layout.h, OS_*)
+	if (k >= STATUS_KEY_BASE + WAIT_STATUS_KEYS &&
+	    k - STATUS_KEY_BASE - WAIT_STATUS_KEYS < gpu_maps_recwait::NUM_OS) {
+		auto v = view();
+		if (!v.has_overflow()) {
+			errno = ENOENT;
+			return nullptr;
+		}
+		const uint64_t x = v.os_load(k - STATUS_KEY_BASE - WAIT_STATUS_KEYS);
+		uint8_t *out = percpu_userspace_buffer(value_size);
+		std::memset(out, 0, value_size);
+		std::memcpy(out, &x, sizeof(x));
+		return out;
+	}
 	if (k < STATUS_KEY_BASE || k - STATUS_KEY_BASE >= NUM_STATUS_WORDS) {
 		errno = ENOENT;
 		return nullptr;

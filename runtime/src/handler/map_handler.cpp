@@ -1707,7 +1707,7 @@ int bpf_map_handler::map_init_checked(managed_shared_memory &memory)
 		// device block is each producer's, made by its agent)
 		map_impl_ptr = memory.construct<nv_gpu_record_stream_map_impl>(
 			boost::interprocess::anonymous_instance)(
-			memory, key_size, value_size, max_entries);
+			memory, key_size, value_size, max_entries, flags);
 		init_refcnt();
 		return 0;
 	}

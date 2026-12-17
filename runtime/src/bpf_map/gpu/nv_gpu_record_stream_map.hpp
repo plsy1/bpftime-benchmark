@@ -96,11 +96,18 @@ class nv_gpu_record_stream_map_impl {
 
     public:
 	const static bool should_lock = false;
+	// Map flag of the wait-when-full mode (gpu_maps: gpu_recwait_layout.h):
+	// a record the stream has no room for goes to an overflow channel that
+	// waits for the consumer instead of dropping.
+	static constexpr uint64_t F_WAIT = uint64_t(1) << 30;
+	// its status words: lookups of STATUS_KEY_BASE + WAIT_STATUS_KEYS + w
+	static constexpr uint32_t WAIT_STATUS_KEYS = 0x100;
 	// Throws std::invalid_argument for a declaration recstream_geometry
 	// refuses (check_map_attr refused it first).
 	nv_gpu_record_stream_map_impl(
 		boost::interprocess::managed_shared_memory &memory,
-		uint64_t key_size, uint64_t value_size, uint64_t max_entries);
+		uint64_t key_size, uint64_t value_size, uint64_t max_entries,
+		uint64_t map_flags = 0);
 
 	void *elem_lookup(const void *key);
 	long elem_update(const void *key, const void *value, uint64_t flags);

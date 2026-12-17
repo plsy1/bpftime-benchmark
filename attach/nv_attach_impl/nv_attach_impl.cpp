@@ -229,6 +229,8 @@ int nv_attach_impl::create_attach_with_ebpf_callback(
 		this->map_basic_info = data.map_basic_info;
 		if (data.devhash_live_header)
 			this->devhash_live_header = data.devhash_live_header;
+		if (data.rec_wait_ctl)
+			this->rec_wait_ctl = data.rec_wait_ctl;
 		if (data.comm_shared_mem == 0) {
 			SPDLOG_ERROR(
 				"comm_shared_mem is null when creating CUDA attach for {}",
@@ -1054,6 +1056,8 @@ nv_attach_impl::route_thread_local_maps_of_module(const std::string &ptx,
 			d.fd = (int)i;
 			d.base = (uint64_t)(uintptr_t)m.extra_buffer;
 			d.packed = m.max_thread_count;
+			// wait-when-full mode: the overflow channel (0: off)
+			d.wait_ctl = d.base != 0 && rec_wait_ctl ? rec_wait_ctl(d.fd) : 0;
 			recs.push_back(d);
 			continue;
 		}

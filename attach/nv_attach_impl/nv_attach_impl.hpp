@@ -282,6 +282,9 @@ class nv_attach_impl final : public base_attach_impl {
 	// query; empty: every constant key's word starts unbound)
 	std::function<uint64_t(int fd, uint64_t base, uint32_t key)>
 		devhash_live_header;
+	// 1534 maps in wait-when-full mode: their overflow channel (the
+	// runtime's query; empty: no map is in the mode)
+	std::function<uint64_t(int fd)> rec_wait_ctl;
 	void *ptx_compiler_dl_handle = nullptr;
 	nv_attach_impl_ptx_compiler_handler ptx_compiler;
 	// The compiler library's path (part of the module cache's key).

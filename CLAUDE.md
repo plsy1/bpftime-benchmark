@@ -700,6 +700,11 @@ Details: `attach/nv_attach_impl/README.md`, "CUDA Attach: Effects On The Applica
 - A change to an emitter or a device source must keep the patched PTX of the reference probe
   objects as intended (byte-identical for a move); regenerate the checked-in PTX headers after
   changing a device source or a layout header.
+- 1534 wait-when-full mode (map flag `nv_gpu_record_stream_map_impl::F_WAIT`, 1 << 30): the
+  patched text gets `recwait_ptx.h` only when a call on such a map is routed; maps without the
+  flag keep their text. The layer's overflow drainer makes no CUDA call while it runs; keep the
+  host's sync listener on the application's thread (it launches the partial-round flush) and
+  `own_sync_begin`/`own_sync_end` per thread.
 
 Details: `gpu_maps/README.md` (the layer) and `runtime/src/bpf_map/gpu/README.md`, "The gpu_maps
 layer" (bpftime's side, implementation notes).

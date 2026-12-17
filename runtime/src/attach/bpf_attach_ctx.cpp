@@ -652,6 +652,9 @@ int bpf_attach_ctx::instantiate_bpf_link_handler_at(
 					return this->devhash_live_header(
 						fd, base, key);
 				};
+			nv_attach_private_data.rec_wait_ctl = [this](int fd) {
+				return this->rec_wait_ctl(fd);
+			};
 			attach_id =
 				attach_impl->create_attach_with_ebpf_callback(
 					[=](void *mem, size_t mem_size,

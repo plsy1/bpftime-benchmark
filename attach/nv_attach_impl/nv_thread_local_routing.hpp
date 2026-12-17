@@ -178,6 +178,7 @@ struct thread_local_routing_stats {
 	int hash_deletes = 0;	   // constant-fd 1533 deletes made -22
 	int devhash_text_inserted = 0; // the devhash functions put in
 	int rec_emits = 0; // 1534 output calls made emit calls
+	int rec_wait_emits = 0; // of them, on maps in wait-when-full mode
 	int rec_counts = 0; // ... made count calls (SIZE, ALIGN, NORING)
 	int rec_unrouted = 0; // 1534 calls left to the trampoline
 	int recstream_text_inserted = 0;

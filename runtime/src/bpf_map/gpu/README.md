@@ -294,6 +294,22 @@ still drop in bursts as before. `BPFTIME_GPU_REC_TRACE_KICK=<pass>:<ms>` (with t
 the delivering thread in one pass to start such a runaway. Results: `gpu/pace-20261216`.
 
 
+### Record stream wait-when-full mode (12-17)
+
+A 1534 map declared with map flag `nv_gpu_record_stream_map_impl::F_WAIT` (1 << 30) loses no
+record while its consumer keeps going: the layer's overflow channel (gpu-maps README, "Record
+stream: wait when full"; results gpu/wait-plan-20261217, gpu/wait-20261217). bpftime's side:
+
+- The map's creator sizes the area with the overflow's header and queue after the main area and
+  formats it (`BPFTIME_GPU_REC_WAIT_ROUND_MB`, default 4; `BPFTIME_GPU_REC_WAIT_MS`, default
+  1000), so every process sees the mode in the area; the owning agent's `make_block` makes the
+  channel.
+- At patch time the runtime's `rec_wait_ctl(fd)` (through `nv_attach_private_data`) gives the
+  routing the channel's address; `record_output` then emits the wait variant and the module gets
+  `recwait_ptx.h` after `recstream_ptx.h`. A map without the flag keeps its text.
+- The consumer's poll walks the overflow queue first (batches flagged 2); its status words are
+  lookups of `STATUS_KEY_BASE + 0x100 + w` (gpu_recwait_layout.h, `OS_*`).
+
 ## The gpu_maps layer (submodule `gpu_maps/`, repository plsy1/gpu-maps)
 
 The map model's host-independent code (layouts, device code, PTX emitters, CPU-side views,
