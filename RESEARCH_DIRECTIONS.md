@@ -11,11 +11,11 @@ results branch, and the earlier full versions of this file ("Earlier versions" a
   optimized, and the four that keep data the CPU reads are extracted into a host-neutral layer
   (`gpu_maps/`, public repository plsy1/gpu-maps) that runs under three hosts: bpftime,
   Neutrino and NVBit.
-- **On the hosts' own tools the layer wins or ties (one loss):** gpu_ext's three llama.cpp tools on bpftime
+- **On the hosts' own tools the layer wins or ties:** gpu_ext's three llama.cpp tools on bpftime
   and Neutrino's four tools on Neutrino keep their output and cost far less than with their own
   storage; on NVBit, instr_count costs far less and mem_trace about the same as NVBit's own
-  storage, but on an 80 GB trace the record stream drops where NVBit's channel waits (direction
-  1, "Evaluation").
+  storage; on an 80 GB trace the record stream's wait-when-full mode loses nothing, as NVBit's
+  channel, at 0.177 against 0.183 t/s (direction 1, "Evaluation").
 - **Not aimed at a deadline** (user 12-14).
 - **Direction 2** (GPU-to-CPU host calls): its engineering layer is in dev, two items still open;
   the research scheme is dropped.
@@ -236,7 +236,10 @@ on this board (a device-memory counter leaves 6.1 ms), the rest one counter agai
 mem_trace's channel already writes into mapped host memory without per-launch synchronization,
 and there the layer ties (generation 0.08-0.15 ms per token cheaper, prefill 0.4-1.4% slower). On
 mul_mat_vec_q (80 GB of trace in 16 tokens, untimed) both are bound by the receiving thread; the
-channel holds the GPU back and loses nothing, the record stream at its byte cap dropped 6.1%.
+channel holds the GPU back and loses nothing; the record stream in its default (drop) mode
+dropped 5.3%, in its wait-when-full mode nothing (0.177 against the channel's 0.183 t/s; gpu-maps
+345c06a, results `gpu/wait-20261217`: an overflow channel drained by a host thread without GPU
+work, since a GPU full of waiting writers cannot run the stream's own kernels).
 
 - **Ceiling:** entry and exit probes give a thread at most one or two records per launch;
   Neutrino's instruction-level probes (program_progress, dmat) raise the volume, and the record

@@ -1077,3 +1077,12 @@ and fp16 convolution.
   records and checksums, no drops. instr_count's own storage: about half of its generation cost
   is the per-launch synchronization, about 3.2 ms per token its managed counter. Results
   gpu/nvbit-20261217.
+
+- 2026-12-17: the record stream's wait-when-full mode (gpu-maps 345c06a; plan gpu/wait-plan-20261217):
+  a record the stream has no room for goes to an overflow channel (NVBit's channel protocol, rounds
+  in pinned memory, counters in device memory) that a host thread drains without GPU work, since a
+  GPU full of waiting writers cannot run the stream's own kernels (measured: a kernel on another
+  stream never ran beside 2048 spinning blocks). No consumer progress for 1 s: every writer drops at
+  once. Tests: 32x the stream through the overflow, every record once; stalls bounded at 1.02 s.
+  NVBit mem_trace on mul_mat_vec_q (80 GB): 0 dropped at 0.177 t/s against the channel's 0.183
+  (drop mode: 5.3% dropped). Under NVBit the drainer must make no CUDA call. Results gpu/wait-20261217.
