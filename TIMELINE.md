@@ -1172,3 +1172,12 @@ and fp16 convolution.
   wait-mode write). Not fixed.
 - bpftime: kernelretsnoop on CUTLASS 1,055 against 1,081 ms (1527); block_sched wait mode with a
   262,144-entry stream delivers all 13,021,184 records at 38.5 against 39.4 t/s.
+
+### 2026-12-19: wait mode with the record by value (gpu/ww-20261219)
+
+- gpu-maps 2d83f9b: `record_output_wait_words`, the wait-mode write with the record's words by
+  value (the stream path stores from registers; only an overflowing record goes to local
+  memory); NVBit block_sched's wait mode uses it. Its cost over drop mode with nothing
+  overflowing: hotspot +21% -> +5.8%, lud +18% -> +2.1%, generation -21% -> -3.7% t/s, FAISS
+  IVF +1.1%. Hotspot misses the 5% keep rule by 0.8 points; kept by the user. Drop mode's code
+  unchanged (SASS identical); recwait suite PASS with a new by-value case.
