@@ -1117,3 +1117,12 @@ and fp16 convolution.
   plan gpu/rs-plan-20261218; its first step found why delivery passes stall: a blocking
   legacy-stream cudaMemcpy holds other threads' kernel launches (1.65 s on hotspot), results
   gpu/dq-20261218.
+
+- 2026-12-18 (afternoon): the record stream's problems. A delivery without launches measured with
+  the wait mode's overflow channel: lossless on hotspot but 84% lost on mul_mat_vec_q against the
+  scan's 37%; not built (gpu/dr-20261218). The write under NVBit: inline with the record by value
+  matches NVBit's channel (8.25-8.27 against 8.30-8.35 t/s; before 6.45-6.52), gpu-maps b55afca +
+  eb41cef for nvcc hosts; on bpftime the inline form gave nothing (gpu/nw-, iw-, dw-20261218).
+  lud under Neutrino: stream creation no longer clears its areas (gpu-maps 72c7774, 70 -> 18 ms)
+  and the patcher's gpu-maps code loads only when used: 851-856 -> 570-572 ms, lossless, against
+  Neutrino's own 608-611 (gpu/so-20261218). The delivery stall's fix is the user's choice.
