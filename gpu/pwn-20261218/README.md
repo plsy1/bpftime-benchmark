@@ -69,3 +69,41 @@ So, on this board, the pre-waits need a few lines in each host (Neutrino: the di
 
 Kept (user 12-18: "保留，再接另两个"), rule 4 not met as written (hotspot +3.1/+3.3%, the
 delivery of the records that were dropped before). Next: the same pre-waits in NVBit and bpftime.
+
+## NVBit and bpftime (addendum of `RULES-pwn.md`)
+
+- gpu-maps eeb01a8: the pre-waits move to the delivery layer (`deliver`, `prewait_*`), active
+  once a record stream block is made; the C API forwards to them.
+- NVBit (`nvbit-prewait.diff`, the shared host glue of bsx, mtx and icx; each tool passes the
+  call's parameters): on entry of the same calls the callback pre-waits as the tool's own call.
+- bpftime 23556f547: Frida replacements of the same 18 driver functions
+  (`nv_attach_prewait_hooks`); 71 of 71 reference probe objects' patched PTX identical to
+  so-wip (`dump-compare.txt`); suites as before, the known nv-attach failure only
+  (`suites.txt`).
+
+NVBit bsx (gm, stream 16 M entries) and bpftime kernelretsnoop port (record stream), two
+passes, 3 runs of each variant per pass, interleaved (`q1.log`, `q2.log`):
+
+| Host, item | Delivered / dropped, before | After | Time, before (pass 1 / 2) | After | Process wall time, before / after |
+|---|---|---|---:|---:|---|
+| NVBit hotspot | 8,947,848 / **20,636,152** | **29,584,000 / 0** | 6,102 / 6,063 ms | 6,140 / 6,165 ms (+0.6% / +1.7%) | 7.5-7.6 / 7.5-7.6 s |
+| NVBit backprop | 524,280 / 0 | the same | | | 1.6-1.7 / 1.6-1.7 s |
+| NVBit FAISS IVF | 1,703,936 / 0 | the same | 1,363.6 / 1,363.1 ms | 1,364.2 / 1,368.2 ms (+0.0% / +0.4%) | 3.2-3.3 / 3.2 s |
+| NVBit lud | 5,527,040 / 0 | the same | 1,241.9 / 1,246.4 ms | 1,258.7 / 1,261.0 ms (+1.4% / +1.2%) | 1.6 / 1.4-1.5 s |
+| bpftime hotspot | 5,368,709 / **24,215,291** | **29,584,000 / 0** | 1,778.7 / 1,782.8 ms | 1,954.1 / 1,958.8 ms (+9.9% / +9.9%) | 12.5-12.9 / 12.7-12.8 s |
+| bpftime backprop | 524,280 / 0 | the same | | | 10.4-10.6 / 10.4-10.5 s |
+| bpftime FAISS IVF | 1,703,936 / 0 | the same | 1,167.5 / 1,163.5 ms | 1,171.6 / 1,171.6 ms (+0.4% / +0.7%) | 13.7-14.4 / 13.7-14.0 s |
+| bpftime lud | 5,368,709 / **158,331** | **5,527,040 / 0** | 380.2 / 380.3 ms | 412.3 / 412.7 ms (+8.4% / +8.5%) | 10.1-10.2 / 10.0-10.1 s |
+
+Records + drops are the same before and after in every run.
+
+By the rules: drops of the stalled items fall to zero (met); totals equal (met); unchanged items
+unchanged (met). The time rule (at most 3%) is met on NVBit (at most +1.7%) and on bpftime's
+FAISS (+0.7%), **not met on bpftime hotspot (+9.9%) and lud (+8.4%)**. Before the change the
+delivery hardly ran inside the timed region: lud's whole run made 3 delivery passes and hotspot's
+7 (the stream filled while the application waited in its copy, the rest was dropped or delivered
+after the region), against 60 and 294 passes after, which run beside the application's kernels.
+The process's wall time did not grow (lud 10.1-10.2 s -> 10.0-10.1 s, hotspot 12.5-12.9 s ->
+12.7-12.8 s). The region's growth is the delivery now running while the application runs, plus
+the scanning of the records that were dropped before; the pre-waits themselves cost no more than
+FAISS shows (+0.4% to +0.7%, with 2,075 context pre-waits on Neutrino's count).

@@ -39,3 +39,19 @@ Before = the current tree `neut`; after = `neut-pw`. Two passes, the two variant
   5. the pre-wait counts show which calls fired; zero on tg is expected.
 - Expectations (not rules): hot's 25-29 M drops of 29.6 M records fall to near zero (the stall
   was the cause); bp and fivf lose fewer; others unchanged.
+
+## Addendum: NVBit and bpftime (written after the user kept the Neutrino change; after one
+## untimed NVBit smoke run of each variant on hotspot, before any other run)
+
+- gpu-maps: the pre-waits move to the delivery layer (`prewait_*` in `deliver`, active once a
+  record stream block is made in the process); the C API forwards to them.
+- NVBit (`gm_host.hpp`, shared by bsx, mtx, icx): on entry of the same calls the callback
+  pre-waits as the tool's own call. Before = the tool builds of this afternoon (kept in
+  `nvbit-before/`), after = rebuilt.
+- bpftime: Frida replacements of the same 18 driver functions (`nv_attach_prewait_hooks`).
+  Before = `builds/so-wip` (the same code as HEAD for the device side), after = `pw-wip`.
+- Checks before timing (bpftime): the 71 reference probe objects' patched PTX identical to
+  so-wip (the change touches no PTX); suites as before (the known nv-attach failure only).
+- Items: NVBit bsx (gm, stream 16 M entries as the 12-18 round) and bpftime kernelretsnoop port
+  (record stream) on hotspot, bp, fivf, ludi; same rules as above (drops of the stalled cells
+  fall by 10x, totals equal, others unchanged, no item slower by more than 3%).
