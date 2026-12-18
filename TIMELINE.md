@@ -1155,3 +1155,20 @@ and fp16 convolution.
   16 B 2.25 -> 1.70 ns, 32 B 5.40 -> 2.85 ns, 288 B 69 -> 12.5 ns; per byte now equal (0.071 ns).
   hotspot region: bpftime 1,969 -> 1,894 ms, Neutrino 2,080 -> 2,065 ms; 71/71 objects identical,
   suites as before (gpu/sc-20261219). Kept by the rules.
+
+### 2026-12-19: final timed round on the final builds (gpu/fin-20261219)
+
+- Record tools on all three hosts, two passes of 3 samples (plus two passes for NVBit
+  block_sched wait mode at full size, after a runner error left it at E 32,768). Counts equal the
+  pre-check everywhere; drops only in the streams made small on purpose.
+- 80 GB memory trace (802.7 M records): wait mode delivers all, 0.239 t/s against NVBit's own
+  channel 0.184; drop mode 0.235 t/s with 2.0-2.1% dropped.
+- Neutrino block_sched, gpu-maps against its own storage: hotspot 2,073 against 2,642 ms, lud 572
+  against 608 ms, FAISS IVF 1,066 against 1,107 ms, generation 39.4 against 23.4 t/s; finetune
+  level (24.4 against 24.2 s).
+- NVBit block_sched drop mode level with NVBit's channel on generation (8.30 against 8.36 t/s)
+  and FAISS IVF, 2.6-3.6% slower on hotspot and lud. Its wait mode costs up to 21% with nothing
+  overflowing: the tool's wait write still uses the pointer form (gpu-maps has no by-value
+  wait-mode write). Not fixed.
+- bpftime: kernelretsnoop on CUTLASS 1,055 against 1,081 ms (1527); block_sched wait mode with a
+  262,144-entry stream delivers all 13,021,184 records at 38.5 against 39.4 t/s.
