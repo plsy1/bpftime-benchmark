@@ -1126,3 +1126,17 @@ and fp16 convolution.
   lud under Neutrino: stream creation no longer clears its areas (gpu-maps 72c7774, 70 -> 18 ms)
   and the patcher's gpu-maps code loads only when used: 851-856 -> 570-572 ms, lossless, against
   Neutrino's own 608-611 (gpu/so-20261218). The delivery stall's fix is the user's choice.
+
+## 2026-12-18 evening: delivery stall fixed with pre-waits (all three hosts)
+
+- Cause (gpu/dq-20261218): a blocking copy or free holds every other thread's kernel launch until
+  it returns; the record stream's delivery launches kernels, so it stalled and the stream dropped.
+- Fix chosen by the user: intercept the blocking calls and wait first with a call that does not
+  hold launches (gpu/pw-20261218: largest other-thread launch 1.53-1.55 s -> 0.03-0.06 ms).
+- gpu-maps 37822f3 + eeb01a8 (`prewait_*` in the delivery layer); Neutrino shim wrappers (via
+  cuGetProcAddress), NVBit callback, bpftime 23556f547 (Frida replacements of 18 driver
+  functions). Stalled drops to zero on every host (hotspot: Neutrino 25.4 M, NVBit 20.6 M,
+  bpftime 24.2 M -> 0); unstalled items unchanged; timed region +3.1-3.3% (Neutrino hotspot),
+  +8-10% (bpftime hotspot, lud): the delivery now runs inside the region, wall time unchanged
+  (gpu/pwn-20261218). No route without a host change on this board (LD_PRELOAD sees nothing,
+  CUPTI callbacks do not arrive).
