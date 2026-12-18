@@ -34,6 +34,12 @@ change). gpu-maps 72c7774 (local); Neutrino host patch (our copy, `neutrino-cuda
 
 - gpu-maps wait-mode tests: overflow, slow, stall, gone, partial, drop, ptx, unpub PASS; the
   control caught.
+- The patcher change, every map path once (llama.cpp tg128 on rope_norm, `paths/`; references
+  from the X4-X7 rounds): stream (block_sched, lud above, 5,527,040 records); sum array
+  (`count_sum`, `NEUTRINO_GPUMAPS_SUM`): 90,816 as before; per-thread array (`count_perthread`,
+  `NEUTRINO_GPUMAPS_PERTHREAD=1048576`): sum 90,816, 32 threads of 2,838, as before; hash
+  (`count_hash`, `NEUTRINO_GPUMAPS_HASH=64`): 5 keys, sum 90,816, as before; keyed sum
+  (gmem_bytes on lud): 2,829,844,480 bytes, as the multi-program round.
 - bpftime with the submodule at 72c7774 (`build_check.log`): 71 reference objects byte-identical
   to the build before (host code only); record stream 27/27, other GPU 81/81, no device 1/1,
   nv_attach 132/133 (the known failure).

@@ -1,0 +1,24 @@
+# X5 C6 (RULES-x5): per warp leader at rope_norm's exit, 1 added under key = SM id in the map
+# model's device hash map (insert if absent, then add to the key's row).
+regs = 2
+
+[probe.thread_end]
+level = "warp"
+pos = "kernel"
+after = """{
+.reg .b32 %gmsm;
+mov.u32 %gmsm, %smid;
+cvt.u64.u32 %NR0, %gmsm;
+}
+mov.u64 %NR1, 1;
+SAVE [ cnt ] { %NR0, %NR1 }"""
+
+[map.cnt]
+level = "warp"
+type = "hash"
+size = 16
+cap = 1
+
+[map.cnt.regs]
+key = [ "u64", "None",]
+val = [ "u64", "None",]
