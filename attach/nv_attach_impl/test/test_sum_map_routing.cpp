@@ -374,6 +374,47 @@ TEST_CASE("A lookup takes its key from the store into its stack slot",
 	REQUIRE(has(out3, "\tmov.u32 \t%bpsm_k0, 3;\n"));
 }
 
+TEST_CASE("A constant key shards by SM only, other keys by SM and lane",
+	  "[sum-map-routing]")
+{
+	const std::string lane = "\tmov.u32 \t%bpsm_l0, %laneid;\n"
+				 "\tor.b32 \t%bpsm_s0, %bpsm_s0, %bpsm_l0;\n";
+	const std::string sm_only = "\tshl.b32 \t%bpsm_s0, %bpsm_s0, 5;\n"
+				    "\tmad.lo.u32 \t%bpsm_k0, %bpsm_k0, 256, "
+				    "%bpsm_s0;\n";
+	// constant: an immediate stored, or a register written once by a mov
+	// of a decimal
+	const std::string constant[] = {
+		FRAME + "\tst.local.u32 \t[%rd1+504], 3;\n",
+		FRAME + "\tmov.u32 \t%r7, 0;\n" + STORE,
+		FRAME + "\tmov.b32 \t%r7, 12;\n" + STORE,
+	};
+	for (const auto &c : constant) {
+		thread_local_routing_stats st;
+		auto out = route(probe(c, "14"), { sum14() }, st);
+		REQUIRE(st.sum_lookups == 1);
+		REQUIRE(st.sum_constant_keys == 1);
+		REQUIRE_FALSE(has(out, "%laneid"));
+		REQUIRE(has(out, sm_only));
+	}
+	// not constant: computed, written twice, guarded, loaded, unknown
+	const std::string other[] = {
+		FRAME + "\tadd.s32 \t%r7, %r3, 1;\n" + STORE,
+		FRAME + "\tmov.u32 \t%r7, 0;\n\tmov.u32 \t%r7, 1;\n" + STORE,
+		FRAME + "\t@%p3 mov.u32 \t%r7, 0;\n" + STORE,
+		FRAME + "\tmov.u32 \t%r7, %r2;\n" + STORE,
+		FRAME + STORE,
+		std::string(),
+	};
+	for (const auto &c : other) {
+		thread_local_routing_stats st;
+		auto out = route(probe(c, "14"), { sum14() }, st);
+		REQUIRE(st.sum_lookups == 1);
+		REQUIRE(st.sum_constant_keys == 0);
+		REQUIRE(has(out, lane));
+	}
+}
+
 TEST_CASE("A key that may have changed since its store is loaded again",
 	  "[sum-map-routing]")
 {

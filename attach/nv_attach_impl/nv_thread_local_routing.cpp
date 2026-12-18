@@ -901,6 +901,17 @@ bool is_ret_line(const std::string &line)
 	return std::regex_match(trim(strip_comments(line)) , r);
 }
 
+// whether some definition of reg in body sits under a guard (@p / @!p)
+bool guarded_def(const std::string &body, const std::string &reg)
+{
+	static const std::regex g(R"(@\s*!?\s*%[\w$]+\s+[a-z][\w.]*\s+(%[\w$]+)\s*,)");
+	for (std::sregex_iterator it(body.begin(), body.end(), g), end;
+	     it != end; ++it)
+		if ((*it)[1] == reg)
+			return true;
+	return false;
+}
+
 // a register written once, by a mov of a plain decimal that fits 32 bits
 bool constant_key(const std::string &body, const std::string &reg,
 		  long long *v)
@@ -1349,9 +1360,24 @@ std::string route_function_body(
 				forwarded_key(fbody, b, trim(km[1]), &fwd_width);
 			if (!fwd.empty())
 				st.keys_forwarded++;
+			// a patch-time constant key (a stored literal, or a
+			// register written once by a mov of a decimal)
+			long long kv = 0;
+			static const std::regex key_lit(R"(^(?:0|[1-9]\d{0,9})$)");
+			// (constant_key does not see a guard on the mov: a
+			// guarded one leaves the register unset on the other
+			// path, so it does not count here)
+			const bool kc =
+				!fwd.empty() &&
+				(fwd[0] == '%'
+					 ? constant_key(fbody, fwd, &kv) &&
+						   !guarded_def(fbody, fwd)
+					 : std::regex_match(fwd, key_lit));
+			if (kc)
+				st.sum_constant_keys++;
 			out += sum_lookup(sm->second, fd, sum_seq++,
 					  trim(km[1]), rm[1].str(), fwd,
-					  fwd_width);
+					  fwd_width, kc);
 			sum_defs[rm[1].str()]++;
 			st.sum_lookups++;
 			continue;

@@ -665,3 +665,18 @@ block keeps the call. Test `[special-register-routing]`. On llama.cpp tg: the la
 56 registers, 8 -> 9 blocks per SM); the lane check alone 1.16-1.21 -> 0.56-0.58 ms. The 71
 reference objects use none of these helpers (their patched PTX is unchanged). Results
 `gpu/inl-20261216`.
+
+### Constant-key sum lookups shard by SM only (12-18)
+
+An inline sum-map (1531) lookup whose forwarded key is a patch-time constant (a stored literal, or
+a register written once by an unguarded `mov` of a decimal: `constant_key` plus `guarded_def`)
+gets gpu-maps' `sum_lookup(..., key_constant = true)`: the shard is the SM group's lane-0 slot,
+so a warp's adds of that key share one address; every other key keeps (SM group x 32 + lane).
+Totals are unchanged (the host sums a row's shards); which shard an add lands in never changes a
+result, only its cost. Counted as `{} with a constant key, one shard per SM` in the routing log.
+Test `A constant key shards by SM only, other keys by SM and lane`. Measured (results
+`gpu/ck-20261218`): the constant-key minimal probe on lud +15.3 -> +2.3-2.4 ms, on llama.cpp tg
+and for keys that vary within a warp (the latency histogram) within a point of the build before.
+Of the 71 reference objects, the 12 with a constant-key sum lookup lose the two lane lines; the
+others are byte-identical. The combining of a warp's adds to one address is ptxas's, measured,
+not a documented guarantee.

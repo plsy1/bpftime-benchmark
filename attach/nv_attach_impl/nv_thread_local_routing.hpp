@@ -165,6 +165,7 @@ struct thread_local_routing_stats {
 	int helper_calls_given_zero = 0;
 	int guarded_atomics = 0;
 	int sum_lookups = 0;	   // constant-fd 1531 lookups made inline
+	int sum_constant_keys = 0; // of them: constant key, one shard per SM
 	int global_atomics = 0;	   // atomics on such a lookup's address
 	int keys_forwarded = 0;	   // inline lookups given the stored key
 	int byvalue_kernels = 0;   // kernels passing the area by value
