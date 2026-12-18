@@ -1,0 +1,126 @@
+--- neut/src/neutrino/src/cuda.c	2026-12-16 02:03:25.132569185 +0900
++++ neut-pw/src/neutrino/src/cuda.c	2026-12-18 20:02:10.194200232 +0900
+@@ -350,6 +350,11 @@
+ static void gm_set_listener(void *ctx, void (*fn)(void));
+ static pthread_mutex_t gm_mu = PTHREAD_MUTEX_INITIALIZER;
+ static int gm_state = 0; // 0 not tried, 1 open, -1 none
++/* pw (gpu/pw-20261218): the gpu-maps pre-waits, set once the library is open */
++static void (*volatile gm_pw_stream)(void *) = NULL;
++static void (*volatile gm_pw_ctx)(void) = NULL;
++static void (*volatile gm_pw_async)(const void *, void *) = NULL;
++static void (*volatile gm_pw_counts)(uint64_t *) = NULL;
+ static void *gm_stream = NULL;
+ static int64_t (*gm_poll)(void *, int (*)(void *, const struct gm_batch *), void *, uint64_t) = NULL;
+ static uint64_t (*gm_status)(void *, uint32_t) = NULL;
+@@ -430,6 +435,8 @@
+         }
+         free(kp);
+     }
++    uint64_t pw[3] = { 0, 0, 0 };
++    if (gm_pw_counts) gm_pw_counts(pw);
+     char *path = malloc(strlen(KERNEL_DIR) + 32);
+     sprintf(path, "%s/../gpumaps.json", KERNEL_DIR);
+     FILE *f = fopen(path, "w");
+@@ -438,12 +445,13 @@
+                    "\"drops\": %lu, \"exit_delivery\": %lu, \"deliveries\": %lu, "
+                    "\"sum_value\": %lu, \"sum_deliveries\": %lu, \"sum_exit\": %lu, "
+                    "\"pt_sum\": %lu, \"pt_nonzero\": %lu, \"pt_max\": %lu, \"pt_min\": %lu, \"pt_deliveries\": %lu, \"pt_exit\": %lu, "
+-                   "\"hash_keys\": %lu, \"hash_sum\": %lu, \"hash_max_key\": %lu, \"hash_deliveries\": %lu, \"hash_exit\": %lu}\n",
++                   "\"hash_keys\": %lu, \"hash_sum\": %lu, \"hash_max_key\": %lu, \"hash_deliveries\": %lu, \"hash_exit\": %lu, "
++                   "\"prewait_stream\": %lu, \"prewait_context\": %lu, \"prewait_async\": %lu}\n",
+                 gm_records, gm_e, gm_stream ? gm_status(gm_stream, 4) : 0, gm_stream ? gm_status(gm_stream, 6) : 0,
+                 gm_stream ? gm_status(gm_stream, 7) : 0, gm_stream ? gm_status(gm_stream, 0xffffffffu) : 0,
+                 gm_stream ? gm_status(gm_stream, 24) : 0, gm_stream ? gm_status(gm_stream, 0) : 0,
+                 sum_value, sum_del, sum_exit, pt_sum, pt_nonzero, pt_max, pt_min, pt_del, pt_exit,
+-                h_keys, h_sum, h_maxkey, h_del, h_exit);
++                h_keys, h_sum, h_maxkey, h_del, h_exit, pw[0], pw[1], pw[2]);
+         fclose(f);
+     }
+     free(path);
+@@ -464,6 +472,10 @@
+     uint64_t (*entries_)(void *) = dlsym(lib, "gpu_maps_c_stream_entries");
+     gm_poll = dlsym(lib, "gpu_maps_c_stream_poll");
+     gm_status = dlsym(lib, "gpu_maps_c_stream_status");
++    gm_pw_counts = dlsym(lib, "gpu_maps_c_prewait_counts");
++    __atomic_store_n(&gm_pw_async, dlsym(lib, "gpu_maps_c_prewait_async_copy"), __ATOMIC_RELEASE);
++    __atomic_store_n(&gm_pw_ctx, dlsym(lib, "gpu_maps_c_prewait_context"), __ATOMIC_RELEASE);
++    __atomic_store_n(&gm_pw_stream, dlsym(lib, "gpu_maps_c_prewait_stream"), __ATOMIC_RELEASE);
+     void *(*array_open)(uint64_t, uint64_t, uint64_t, int, uint64_t *, uint64_t *) = dlsym(lib, "gpu_maps_c_array_open");
+     gm_array_values = dlsym(lib, "gpu_maps_c_array_values");
+     gm_array_status = dlsym(lib, "gpu_maps_c_array_status");
+@@ -1021,6 +1033,7 @@
+ CUresult cuMemFree_v2(CUdeviceptr dptr) {
+     if (shared_lib == NULL) { init(); }
+ 
++    if (dptr) { void (*pw_)(void) = __atomic_load_n(&gm_pw_ctx, __ATOMIC_ACQUIRE); if (pw_) pw_(); }
+     CUresult result = real_cuMemFree_v2(dptr);
+     fprintf(event_log, "[mem] cuMemFree_v2 %d dptr %llx\n", result, dptr);
+     return result;
+@@ -1081,6 +1094,50 @@
+  * initialization failed. Forward the query to the real driver, but hand back the
+  * shim's own hooks for the functions Neutrino intercepts.
+  */
++/*
++ * pw (gpu/pw-20261218): the application calls that hold every other thread's
++ * kernel launch until they return (synchronous copies, an asynchronous copy to
++ * pageable memory, frees) stall the gpu-maps delivery; each wrapper first waits
++ * with a call that does not hold launches (gpu-maps decides; nothing while no
++ * record stream is open), then makes the original call. cudart reaches them
++ * through cuGetProcAddress; neut_gpa hands back a wrapper when the query
++ * returned the real driver's function of that exact name.
++ */
++static inline void pw_stream(CUstream st) { void (*f)(void *) = __atomic_load_n(&gm_pw_stream, __ATOMIC_ACQUIRE); if (f) f((void *)st); }
++static inline void pw_ctx(void) { void (*f)(void) = __atomic_load_n(&gm_pw_ctx, __ATOMIC_ACQUIRE); if (f) f(); }
++static inline void pw_async(const void *dst, CUstream st) { void (*f)(const void *, void *) = __atomic_load_n(&gm_pw_async, __ATOMIC_ACQUIRE); if (f) f(dst, (void *)st); }
++#define PW_SYNC(nm, ST, PARAMS, ARGS) \
++    static CUresult (*pwr_##nm) PARAMS = NULL; \
++    static CUresult pww_##nm PARAMS { pw_stream(ST); return pwr_##nm ARGS; }
++PW_SYNC(cuMemcpy, CU_STREAM_LEGACY, (CUdeviceptr d, CUdeviceptr s, size_t n), (d, s, n))
++PW_SYNC(cuMemcpy_ptds, CU_STREAM_PER_THREAD, (CUdeviceptr d, CUdeviceptr s, size_t n), (d, s, n))
++PW_SYNC(cuMemcpyDtoH_v2, CU_STREAM_LEGACY, (void *d, CUdeviceptr s, size_t n), (d, s, n))
++PW_SYNC(cuMemcpyDtoH_v2_ptds, CU_STREAM_PER_THREAD, (void *d, CUdeviceptr s, size_t n), (d, s, n))
++PW_SYNC(cuMemcpyHtoD_v2, CU_STREAM_LEGACY, (CUdeviceptr d, const void *s, size_t n), (d, s, n))
++PW_SYNC(cuMemcpyHtoD_v2_ptds, CU_STREAM_PER_THREAD, (CUdeviceptr d, const void *s, size_t n), (d, s, n))
++PW_SYNC(cuMemcpy2D_v2, CU_STREAM_LEGACY, (const void *c), (c))
++PW_SYNC(cuMemcpy2D_v2_ptds, CU_STREAM_PER_THREAD, (const void *c), (c))
++PW_SYNC(cuMemcpy2DUnaligned_v2, CU_STREAM_LEGACY, (const void *c), (c))
++PW_SYNC(cuMemcpy2DUnaligned_v2_ptds, CU_STREAM_PER_THREAD, (const void *c), (c))
++PW_SYNC(cuMemcpy3D_v2, CU_STREAM_LEGACY, (const void *c), (c))
++PW_SYNC(cuMemcpy3D_v2_ptds, CU_STREAM_PER_THREAD, (const void *c), (c))
++#define PW_ASYNC(nm, PARAMS, DST, ST, ARGS) \
++    static CUresult (*pwr_##nm) PARAMS = NULL; \
++    static CUresult pww_##nm PARAMS { pw_async((const void *)(DST), ST); return pwr_##nm ARGS; }
++PW_ASYNC(cuMemcpyDtoHAsync_v2, (void *d, CUdeviceptr s, size_t n, CUstream st), d, st, (d, s, n, st))
++PW_ASYNC(cuMemcpyDtoHAsync_v2_ptsz, (void *d, CUdeviceptr s, size_t n, CUstream st), d, st, (d, s, n, st))
++PW_ASYNC(cuMemcpyAsync, (CUdeviceptr d, CUdeviceptr s, size_t n, CUstream st), d, st, (d, s, n, st))
++PW_ASYNC(cuMemcpyAsync_ptsz, (CUdeviceptr d, CUdeviceptr s, size_t n, CUstream st), d, st, (d, s, n, st))
++static CUresult (*pwr_cuMemFreeHost)(void *) = NULL;
++static CUresult pww_cuMemFreeHost(void *p) { pw_ctx(); return pwr_cuMemFreeHost(p); }
++#define PW_ENT(nm) { #nm, (void **)&pwr_##nm, (void *)pww_##nm }
++static const struct { const char *real; void **slot; void *wrap; } pw_table[] = {
++    PW_ENT(cuMemcpy), PW_ENT(cuMemcpy_ptds), PW_ENT(cuMemcpyDtoH_v2), PW_ENT(cuMemcpyDtoH_v2_ptds),
++    PW_ENT(cuMemcpyHtoD_v2), PW_ENT(cuMemcpyHtoD_v2_ptds), PW_ENT(cuMemcpy2D_v2), PW_ENT(cuMemcpy2D_v2_ptds),
++    PW_ENT(cuMemcpy2DUnaligned_v2), PW_ENT(cuMemcpy2DUnaligned_v2_ptds), PW_ENT(cuMemcpy3D_v2), PW_ENT(cuMemcpy3D_v2_ptds),
++    PW_ENT(cuMemcpyDtoHAsync_v2), PW_ENT(cuMemcpyDtoHAsync_v2_ptsz), PW_ENT(cuMemcpyAsync), PW_ENT(cuMemcpyAsync_ptsz),
++    PW_ENT(cuMemFreeHost),
++};
+ typedef CUresult (*neut_gpa_fn)(const char *, void **, int, cuuint64_t, CUdriverProcAddressQueryResult *);
+ CUresult neut_gpa(const char *symbol, void **pfn, int cudaVersion, cuuint64_t flags,
+                   CUdriverProcAddressQueryResult *symbolStatus) {
+@@ -1110,6 +1167,16 @@
+             fprintf(event_log, "[gpa] %s -> hook (flags %llu)\n", symbol, (unsigned long long)flags);
+             break;
+         }
++    // pw: the calls that hold other threads' launches
++    for (size_t i = 0; i < sizeof(pw_table) / sizeof(pw_table[0]); i++) {
++        void *real = dlsym(shared_lib, pw_table[i].real);
++        if (real != NULL && *pfn == real) {
++            __atomic_store_n(pw_table[i].slot, real, __ATOMIC_RELEASE);
++            *pfn = pw_table[i].wrap;
++            fprintf(event_log, "[gpa] %s -> pre-wait %s (flags %llu)\n", symbol, pw_table[i].real, (unsigned long long)flags);
++            break;
++        }
++    }
+     // X3: the application's synchronizations, counted for the gpu_maps delivery
+     if (strcmp(symbol, "cuStreamSynchronize") == 0 || strcmp(symbol, "cuEventSynchronize") == 0 ||
+         strcmp(symbol, "cuCtxSynchronize_v2") == 0) {
