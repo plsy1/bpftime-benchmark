@@ -1140,3 +1140,18 @@ and fp16 convolution.
   +8-10% (bpftime hotspot, lud): the delivery now runs inside the region, wall time unchanged
   (gpu/pwn-20261218). No route without a host change on this board (LD_PRELOAD sees nothing,
   CUPTI callbacks do not arrive).
+
+## 2026-12-18/19: the record stream's scan copies a warp's records together
+
+- After the pre-waits, bpftime's hotspot region grew 175 ms against Neutrino's 62 ms. Both are the
+  layer's scan GPU time; bpftime moves 1.67x the bytes (40-B slots against 24-B) for 2.5x the
+  time; its CPU side is not dearer (gpu/hd-20261218).
+- The scan alone (microbenchmark, no host): 32-B records cost 2.4x 16-B per record; records per
+  pass and a busy GPU do not matter (gpu/sb-20261218). Cause: one thread copied its slot word by
+  word, every word striding by the slot size.
+- gpu-maps 60ee023: the warp copies its valid slots' words together, between two
+  `bar.warp.sync`s. A first version stepped by 32 instead of the warp's lanes; bpftime's `r-wide`
+  case (a 16-lane warp) caught it. bpftime d87de86e5 (submodule, layout test). Per record:
+  16 B 2.25 -> 1.70 ns, 32 B 5.40 -> 2.85 ns, 288 B 69 -> 12.5 ns; per byte now equal (0.071 ns).
+  hotspot region: bpftime 1,969 -> 1,894 ms, Neutrino 2,080 -> 2,065 ms; 71/71 objects identical,
+  suites as before (gpu/sc-20261219). Kept by the rules.
