@@ -107,3 +107,6 @@ The process's wall time did not grow (lud 10.1-10.2 s -> 10.0-10.1 s, hotspot 12
 12.7-12.8 s). The region's growth is the delivery now running while the application runs, plus
 the scanning of the records that were dropped before; the pre-waits themselves cost no more than
 FAISS shows (+0.4% to +0.7%, with 2,075 context pre-waits on Neutrino's count).
+
+Kept (user 12-18: "保留并推送") for NVBit and bpftime too, the 3% time rule not met as written for
+bpftime hotspot (+9.9%) and lud (+8.4%); see above for why.
