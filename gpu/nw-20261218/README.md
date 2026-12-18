@@ -47,8 +47,11 @@ One nsys run per storage (`lud-stock-nsys.txt`, `lud-port-nsys.txt`):
 | the layer's scan kernels | - | 10.0 ms |
 | lud's own timer (under nsys) | 691 ms | 732 ms |
 
-- The largest part is the first-launch patching: the gpu-maps form adds the record stream's
-  device text to the module and compiles longer (+160 ms over the three first launches here).
+- The largest part is spent around the first launches (+160 ms over the three here). Split later
+  (`gpu/so-20261218`): about 66 ms is the stream's creation at the first launch (two large memsets,
+  removed there), 10-13 ms per patcher process (our patcher code compiled and ctypes imported for
+  every kernel, removed there), and 34 ms in the process that patches (ptxas 38 against 30 ms for
+  the larger module, plus the emitter calls).
 - The probe's write costs +29 ms of lud_internal's GPU time: the same write path as P1.
 - lud waits with a blocking cudaMemcpy (83 ms in the gpu-maps run), the call that holds
   launches (`gpu/dq-20261218`); here every record was delivered either way.

@@ -51,7 +51,12 @@ Stream large enough for every record (E 16,777,216; `nl-q*.log`), 5,527,040 reco
 
 At E 4,194,304 (`nl-p*.log`; 1,332,736 of 5,527,040 records dropped in every gpu-maps item, the
 blocking-copy stall of `gpu/dq-20261218`): before 640 / 679, libraries 570 / 572, both 559 / 559,
-Neutrino's own 608 / 614 (lossless). The earlier 698-738 ms reading lay between these two sizes.
+Neutrino's own 608 / 614 (lossless).
+
+The multi-program round (`gpu/mw-20261218`) asked for E 16,777,216 too (granted 8,947,848 under the
+1 GB cap; its check `n0-ludi-bs-portL`: 5,527,040 records, 0 dropped), so its "lossless" holds.
+It measured the same "before" form at 698-738 ms against today's 851-856 ms; the difference is not
+explained (same libraries, same patcher, same E).
 
 gpu-maps now runs lud faster than Neutrino's own storage, lossless. The +34 ms of the patching
 patcher (the larger module) is left to the inline record write (plan problems P1/P3).
