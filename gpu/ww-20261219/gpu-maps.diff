@@ -1,0 +1,181 @@
+diff --git a/device/gpu_maps.cuh b/device/gpu_maps.cuh
+index 9749961..d7fa27c 100644
+--- a/device/gpu_maps.cuh
++++ b/device/gpu_maps.cuh
+@@ -98,6 +98,35 @@ __device__ __forceinline__ int64_t emit_inline(uint64_t g, uint64_t geom,
+ 	return RET_OK;
+ }
+ 
++// W2-W4 of record_output_words with the words by value: reserve (acq_rel add), store the
++// words weak from registers, release the commit. Shared by record_output_words and
++// record_output_wait_words.
++template <int N>
++__device__ __forceinline__ int64_t emit_words(uint64_t g, uint64_t geom, const uint64_t (&w)[N])
++{
++	using namespace bpftime_recstream;
++	using namespace recstream_impl;
++	const uint64_t cap = geom_cap(geom);
++#if BPFTIME_RECSTREAM_FAULT == 1
++	const uint64_t o = ld_relaxed(g + WORD_OFF);
++	st_relaxed(g + WORD_OFF, o + W_ADD);
++#else
++	const uint64_t o = atom_add_acq_rel(g + WORD_OFF, W_ADD);
++#endif
++	if (is_closed(o))
++		return RET_EAGAIN;
++	const uint64_t i = count_of(o);
++	if (i >= cap)
++		return RET_ENOSPC;
++	const uint64_t slot =
++		g + slot_offset(cap, geom_s_words(geom) * 8, (uint32_t)buf_of(o), i);
++#pragma unroll
++	for (int k = 0; k < N; k++)
++		st_weak(slot + 8 + 8 * k, w[k]);
++	st_release(slot, make_commit(lap_of(o), N, i));
++	return RET_OK;
++}
++
+ // record_output with the record as N 64-bit words passed by value (N fixed at
+ // compile time, as geom's record words): an nvcc-compiled probe keeps them in
+ // registers. A record built in a struct and passed by pointer is read here as
+@@ -122,24 +151,7 @@ __device__ __forceinline__ int64_t record_output_words(uint64_t base, uint64_t g
+ 			1);
+ 		return closed ? RET_EAGAIN : RET_ENOSPC;
+ 	}
+-#if BPFTIME_RECSTREAM_FAULT == 1
+-	const uint64_t o = ld_relaxed(g + WORD_OFF);
+-	st_relaxed(g + WORD_OFF, o + W_ADD);
+-#else
+-	const uint64_t o = atom_add_acq_rel(g + WORD_OFF, W_ADD);
+-#endif
+-	if (is_closed(o))
+-		return RET_EAGAIN;
+-	const uint64_t i = count_of(o);
+-	if (i >= cap)
+-		return RET_ENOSPC;
+-	const uint64_t slot =
+-		g + slot_offset(cap, geom_s_words(geom) * 8, (uint32_t)buf_of(o), i);
+-#pragma unroll
+-	for (int k = 0; k < N; k++)
+-		st_weak(slot + 8 + 8 * k, w[k]);
+-	st_release(slot, make_commit(lap_of(o), N, i));
+-	return RET_OK;
++	return emit_words(g, geom, w);
+ }
+ 
+ // One record of the stream (rec: 8-aligned, the record's bytes as geom
+@@ -191,6 +203,39 @@ __device__ __forceinline__ int64_t record_output_wait(uint64_t base, uint64_t ge
+ 						       gpu_maps_recwait::FROM_EMIT);
+ 	return r;
+ }
++
++// record_output_wait with the record as N 64-bit words passed by value, as
++// record_output_words: the words stay in registers on the stream's path; only a
++// record that goes to the overflow channel is copied to local memory for it.
++// 0 written; -11 dropped (the stream closed at exit, or the overflow given up).
++template <int N>
++__device__ __forceinline__ int64_t record_output_wait_words(uint64_t base, uint64_t geom,
++							     uint64_t ctl, const uint64_t (&w)[N])
++{
++	using namespace bpftime_recstream;
++	const uint64_t g = recstream_impl::to_global(base);
++	const uint64_t v = recstream_impl::ld_relaxed(g + WORD_OFF);
++	if ((v & W_CLOSED) != 0) {
++		uint32_t smid;
++		asm volatile("mov.u32 %0, %%smid;" : "=r"(smid));
++		recstream_impl::red_add(g + counter_offset(CTR_CLOSED, 0) +
++						(uint64_t)(smid & (CTR_SM_GROUPS - 1)) * CTR_LANES * 8,
++					1);
++		return RET_EAGAIN;
++	}
++	uint64_t from = gpu_maps_recwait::FROM_HINT;
++	if ((v >> W_COUNT_SHIFT) < geom_cap(geom)) {
++		const int64_t r = emit_words(g, geom, w);
++		if (r != RET_ENOSPC)
++			return r;
++		from = gpu_maps_recwait::FROM_EMIT;
++	}
++	uint64_t rec[N];
++#pragma unroll
++	for (int k = 0; k < N; k++)
++		rec[k] = w[k];
++	return (int64_t)recwait_impl::__gpu_maps_recwait_put(ctl, N, (uint64_t)rec, from);
++}
+ } // namespace gpu_maps_dev
+ 
+ #endif
+diff --git a/test/recwait/build_run.sh b/test/recwait/build_run.sh
+index 21785b4..22c68b5 100755
+--- a/test/recwait/build_run.sh
++++ b/test/recwait/build_run.sh
+@@ -10,7 +10,7 @@ L="-L$B -lgpu_maps_stream_c -lgpu_maps_emit_c -Xlinker -rpath=$B -lcuda"
+ nvcc $F "$H/recwait_test.cu" -o "$O/recwait_test" $L 2> "$O/build.log" || { tail -5 "$O/build.log"; exit 2; }
+ nvcc $F -DGPU_MAPS_RECWAIT_FAULT=1 "$H/recwait_test.cu" -o "$O/recwait_test_fault1" $L 2>> "$O/build.log" || exit 2
+ nvcc $F -DGPU_MAPS_RECWAIT_FAULT=2 "$H/recwait_test.cu" -o "$O/recwait_test_fault2" $L 2>> "$O/build.log" || exit 2
+-for c in ${*:-overflow slow stall gone partial drop words ptx unpub control}; do
++for c in ${*:-overflow slow stall gone partial drop words wwords ptx unpub control}; do
+   if [ $c = unpub ]; then
+     timeout -k 5 120 "$O/recwait_test_fault2" unpub > "$O/$c.txt" 2>&1; rc=$?
+     v=$(tail -1 "$O/$c.txt")
+diff --git a/test/recwait/recwait_test.cu b/test/recwait/recwait_test.cu
+index edb84e9..e11a9c0 100644
+--- a/test/recwait/recwait_test.cu
++++ b/test/recwait/recwait_test.cu
+@@ -1,7 +1,11 @@
+ // recwait_test: the record stream's wait-when-full mode on the C API and the
+ // CUDA C device forms (checks T1-T5 of the plan's rules).
+ //
+-//   recwait_test CASE    (overflow | slow | stall | gone | partial | drop | ptx | unpub)
++//   recwait_test CASE    (overflow | slow | stall | gone | partial | drop | words | wwords |
++//                         ptx | unpub)
++//
++// wwords: as overflow, the producer writing through record_output_wait_words
++// (the record's 4 words by value).
+ //
+ // unpub (built with GPU_MAPS_RECWAIT_FAULT=2): one writer reserves a slot in
+ // the first round and never publishes; the crosser's wait for it ends at the
+@@ -86,6 +90,16 @@ __global__ void produce_words(uint64_t base, uint64_t geom, uint64_t launch, uin
+ 		atomicAdd(refused, 1ull);
+ }
+ 
++// The wwords case: record_output_wait_words, 4 words by value, on the wait stream
++__global__ void produce_wwords(uint64_t base, uint64_t geom, uint64_t ctl, uint64_t launch,
++			       uint64_t id0, unsigned long long *refused)
++{
++	const uint64_t id = id0 + (uint64_t)blockIdx.x * blockDim.x + threadIdx.x;
++	const uint64_t w[4] = { id, launch, wordk(id, 2), wordk(id, 3) };
++	if (gpu_maps_dev::record_output_wait_words(base, geom, ctl, w) != 0)
++		atomicAdd(refused, 1ull);
++}
++
+ // ---- the host interface
+ static std::atomic<uint64_t> syncs{ 0 };
+ static std::atomic<void (*)(void)> listener{ nullptr };
+@@ -189,7 +203,7 @@ int main(int argc, char **argv)
+ 	h.at_exit = h_at_exit;
+ 	gpu_maps_c_set_host(&h);
+ 	uint64_t base = 0, packed = 0, ctl = 0;
+-	if (mode == "words")
++	if (mode == "words" || mode == "wwords")
+ 		nw = 4;
+ 	stream = mode == "drop" || mode == "words" ?
+ 			 gpu_maps_c_stream_open(nw * 8, 0, 0, &base, &packed) :
+@@ -243,6 +257,8 @@ int main(int argc, char **argv)
+ 			}
+ 		} else if (mode == "words") {
+ 			produce_words<<<BLOCKS, THREADS>>>(base, geom, l, id0, refused);
++		} else if (mode == "wwords") {
++			produce_wwords<<<BLOCKS, THREADS>>>(base, geom, ctl, l, id0, refused);
+ 		} else {
+ 			produce<<<BLOCKS, THREADS>>>(base, geom, ctl, l, id0, refused, nw);
+ 		}
+@@ -286,7 +302,8 @@ int main(int argc, char **argv)
+ 	// unpub: the stalled writer's attempt is neither written nor dropped
+ 	const uint64_t stalled = mode == "unpub" ? 1 : 0;
+ 	bool ok = attempts == total && delivered + drops + stalled == total && dups == 0 && bad == 0;
+-	if (mode == "overflow" || mode == "slow" || mode == "partial" || mode == "ptx")
++	if (mode == "overflow" || mode == "slow" || mode == "partial" || mode == "ptx" ||
++	    mode == "wwords")
+ 		ok = ok && missing == 0 && drops == 0 && W(2) > 0 && refused_h == 0;
+ 	if (mode == "slow")
+ 		ok = ok && W(4) > 0 && max_launch_s >= 0.3;

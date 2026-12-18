@@ -1,0 +1,14 @@
+--- inject_funcs.cu.before	2026-12-19 04:52:08.218863726 +0900
++++ ../nvbit/tools/bsx/inject_funcs.cu	2026-12-19 04:52:08.242864732 +0900
+@@ -84,7 +84,10 @@
+ extern "C" __device__ __noinline__ void bsx_exit_gmw(int pred, uint64_t starts, uint64_t base, uint64_t geom, uint64_t ctl) {
+     if (!pred) return;
+     bsx_rec_t r;
+-    if (make(starts, &r)) gpu_maps_dev::record_output_wait(base, geom, ctl, &r);
++    if (make(starts, &r)) {
++        const uint64_t w[2] = { r.start, (uint64_t)r.elapsed | ((uint64_t)r.smid << 32) };
++        gpu_maps_dev::record_output_wait_words(base, geom, ctl, w);
++    }
+ }
+ 
+ /* diagnostic: record_output's inline closed/full check only, no write */
