@@ -1093,3 +1093,27 @@ and fp16 convolution.
   for the variant. block_sched on mul_mat_vec_q with a 262,144-entry stream: 473,088 records (3.6%)
   dropped without the flag, none with it (13,021,184, as the full-size reference), at the same
   38.5 t/s (one untimed run each). Results gpu/wait-bpftime-20261217.
+
+- 2026-12-18: NVBit block_sched (entry and exit only) and the three frameworks' own tools on more
+  programs (hotspot, lud, CUTLASS sgemm): counting tools are much cheaper on gpu-maps (NVBit
+  instruction count on hotspot 80.1 -> 7.1 s, Neutrino gmem_bytes 9.5 -> 2.0 s, bpftime
+  threadhist on lud 157 -> 84 ms); per-record tools on NVBit are cheaper on NVBit's own channel.
+  Results gpu/mw-20261218.
+
+- 2026-12-18: the SOSP draft's Jetson to-do list (plsy1/sosp-2027-draft notes/jetson-todo.md),
+  items 1-7: wait mode's reservation made acquire and every GPU wait bounded, unrung records
+  counted (gpu-maps fc23b78, bpftime 0324fb65a); Orin attributes; lane shards against per-SM and
+  one counter; the 80 GB memory trace timed (wait mode 0 dropped, 4.8-5.8% behind NVBit's
+  channel); kernelretsnoop and block_sched in one round, every record delivered, 20 Neutrino runs
+  0 dropped; host-side line counts. Results gpu/sosp-todo-20261218.
+
+- 2026-12-18: constant-key sum lookups shard by SM only (gpu-maps e2bb885, bpftime 9063814ec): lud
+  constant key +15.3 -> +2.3 ms, the latency histogram unchanged; 12 of 71 reference objects lose
+  two lane lines. Results gpu/ck-20261218.
+
+- 2026-12-18: coverage checks (training with llama.cpp finetune, FAISS IVF, CUTLASS fp16 GEMM,
+  backprop) on bpftime, Neutrino and NVBit: every tool's own storage and gpu-maps give the same
+  counts. cuBLAS kernels only under NVBit (no usable PTX). Results gpu/cov-20261218. Record stream
+  plan gpu/rs-plan-20261218; its first step found why delivery passes stall: a blocking
+  legacy-stream cudaMemcpy holds other threads' kernel launches (1.65 s on hotspot), results
+  gpu/dq-20261218.
