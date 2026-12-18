@@ -64,3 +64,8 @@ Same records + drops before and after in every run. lud's drops are the stream's
   collides with a host that does the same (Neutrino does the first two).
 
 So, on this board, the pre-waits need a few lines in each host (Neutrino: the diff above).
+
+## Decision
+
+Kept (user 12-18: "保留，再接另两个"), rule 4 not met as written (hotspot +3.1/+3.3%, the
+delivery of the records that were dropped before). Next: the same pre-waits in NVBit and bpftime.
