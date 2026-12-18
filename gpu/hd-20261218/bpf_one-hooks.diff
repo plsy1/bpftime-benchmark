@@ -1,0 +1,5 @@
+18a19,22
+> # optional (diagnosis): VXTRA adds victim env; NSYS_OUT runs the victim under nsys with the agent
+> # preloaded into the application only
+> VENV="$VENV ${VXTRA:-}"
+> [ -n "${NSYS_OUT:-}" ] && { VCMD="/usr/local/bin/nsys profile -t cuda -s none --cpuctxsw=none -f true -o $NSYS_OUT -e LD_PRELOAD=$BUILD/runtime/agent/libbpftime-agent.so $VCMD"; NOAG=1; }
