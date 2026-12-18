@@ -680,3 +680,24 @@ and for keys that vary within a warp (the latency histogram) within a point of t
 Of the 71 reference objects, the 12 with a constant-key sum lookup lose the two lane lines; the
 others are byte-identical. The combining of a warp's adds to one address is ptxas's, measured,
 not a documented guarantee.
+
+### Pre-waits before blocking copies and frees (12-18)
+
+An application call that blocks the host until the GPU has run the work queued before it holds
+every other thread's `cuLaunchKernel` in the context until it returns (results
+`gpu/dq-20261218`: hotspot's `cudaMemcpy` held a delivery launch 1.65 s). The record stream's
+delivery launches kernels, so it stalled and the stream dropped records (hotspot: 82%).
+
+The attach replaces 18 driver functions with Frida (`nv_attach_prewait_hooks`, slots
+`nv_attach_hook_state::orig_prewait`): `cuMemcpy`, `cuMemcpyDtoH_v2`, `cuMemcpyHtoD_v2`,
+`cuMemcpy2D_v2`, `cuMemcpy2DUnaligned_v2`, `cuMemcpy3D_v2` and their `_ptds` forms,
+`cuMemcpyDtoHAsync_v2` and `cuMemcpyAsync` with their `_ptsz` forms, `cuMemFree_v2`,
+`cuMemFreeHost`. Static cudart reaches them through `cuGetProcAddress`, so they are replaced in
+the driver, not interposed. Each replacement calls the layer's pre-wait
+(`gpu_maps/deliver`, `prewait_*`), then the original: synchronous copies wait for their stream
+(`CU_STREAM_LEGACY`, or `CU_STREAM_PER_THREAD` for the per-thread forms), frees for the context
+(a null `cuMemFree` does not), asynchronous copies only when the host destination is pageable
+(the only case that blocks). The wait is the one the original call makes anyway, through a call
+that does not hold launches (`gpu/pw-20261218`: largest other-thread launch 0.03-0.06 ms against
+1.53-1.55 s); the original then finds the work done. The pre-waits do nothing until a record
+stream block exists in the process. Results: `gpu/pwn-20261218`.

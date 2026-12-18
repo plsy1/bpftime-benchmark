@@ -663,6 +663,10 @@ Details: `attach/nv_attach_impl/README.md`, "CUDA Attach: Load-Time Substitution
   maps to it); the
   `cuLaunchKernel` hook passes such a launch to the original before any other step (its
   probed-code check waits for `load_substitution_mutex`).
+- The blocking driver copies and frees (`nv_attach_prewait_hooks`, 18 functions) pre-wait
+  through `gpu_maps` (`prewait_*`) before the original call; keep each call's wait (copies:
+  their stream, legacy or per-thread; frees: the context; asynchronous copies only into
+  pageable memory) and the replacement in the driver (cudart reaches it via cuGetProcAddress).
 - The record stream's scan kernel strides over the records written; launch it with
   `scan_blocks(E)` (at most the default size's 128 blocks), never a grid that grows with E.
 - The consume step copies staging in bulk (`enqueue_slots`): a staging slot and a queue entry

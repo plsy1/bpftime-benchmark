@@ -137,10 +137,21 @@ struct nv_attach_hook_state {
 	std::atomic<void *> orig_cu_ctx_synchronize{ nullptr };
 	std::atomic<void *> orig_cu_ctx_synchronize_v2{ nullptr };
 	std::atomic<void *> orig_cu_event_synchronize{ nullptr };
+	// the blocking copies and frees, pre-waited (nv_attach_prewait_hooks)
+	static constexpr size_t PREWAIT_HOOKS = 18;
+	std::atomic<void *> orig_prewait[PREWAIT_HOOKS]{};
 
 	// Whether Frida replace hooks have been installed in this process.
 	std::atomic<bool> replacements_installed{ false };
 };
+
+// The pre-waited driver functions (symbol, replacement), in the order of
+// nv_attach_hook_state::orig_prewait.
+struct nv_prewait_hook {
+	const char *symbol;
+	void *replacement;
+};
+extern "C" const nv_prewait_hook *nv_attach_prewait_hooks(size_t *n);
 
 nv_attach_hook_state &nv_attach_get_hook_state();
 void nv_attach_set_active_impl(class nv_attach_impl *impl);

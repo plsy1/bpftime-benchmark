@@ -545,6 +545,15 @@ nv_attach_impl::nv_attach_impl(bool substitute_at_load)
 	replace_hook_once("cuEventSynchronize",
 			  (gpointer)&cuda_driver_function__cuEventSynchronize,
 			  hook_state.orig_cu_event_synchronize);
+	// the blocking copies and frees: a pre-wait first (gpu/pw-20261218)
+	{
+		size_t n = 0;
+		const nv_prewait_hook *hooks = nv_attach_prewait_hooks(&n);
+		for (size_t i = 0; i < n; i++)
+			replace_hook_once(hooks[i].symbol,
+					  (gpointer)hooks[i].replacement,
+					  hook_state.orig_prewait[i]);
+	}
 	gum_interceptor_end_transaction(interceptor);
 	transaction_open = false;
 

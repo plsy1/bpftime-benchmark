@@ -19,6 +19,7 @@
 #include "nv_attach_impl.hpp"
 #include "probed_launch_activity.hpp"
 #include "bpftime_ratelimited_log.hpp"
+#include "recstream_deliver.hpp"
 #include <stdexcept>
 using namespace bpftime;
 using namespace attach;
@@ -699,6 +700,78 @@ extern "C" CUresult cuda_driver_function__cuEventSynchronize(CUevent e)
 	if (r == CUDA_SUCCESS)
 		launch_activity().note_app_sync();
 	return r;
+}
+
+// Pre-waits (gpu/pw-20261218): an application call that blocks until the GPU
+// has run the work queued before it holds every other thread's kernel launch
+// until it returns, so the GPU map delivery, which launches kernels, stalls as
+// long as the application waits. Each replacement waits first with a call that
+// does not hold launches (gpu_maps decides; nothing before a record stream
+// block exists), then makes the original call, which then finds the work done.
+// The wait is the one the original call makes anyway: synchronous copies wait
+// for their stream (legacy or per-thread), frees for the context, asynchronous
+// copies only into pageable memory (the only case that blocks).
+namespace
+{
+namespace pw = bpftime_gpu_maps::recstream;
+template <size_t I> void *prewait_original()
+{
+	return sync_hook_state()->orig_prewait[I].load(
+		std::memory_order_acquire);
+}
+} // namespace
+#define BPFTIME_PW_HOOK(I, NAME, PARAMS, ARGS, WAIT)                           \
+	extern "C" CUresult cuda_driver_function__pw_##NAME PARAMS             \
+	{                                                                      \
+		auto fn = (CUresult(*) PARAMS)prewait_original<I>();           \
+		if (fn == nullptr)                                             \
+			return CUDA_ERROR_NOT_INITIALIZED;                     \
+		WAIT;                                                          \
+		return fn ARGS;                                                \
+	}
+#define PW_LEGACY pw::prewait_stream(CU_STREAM_LEGACY)
+#define PW_PER_THREAD pw::prewait_stream(CU_STREAM_PER_THREAD)
+BPFTIME_PW_HOOK(0, cuMemcpy, (CUdeviceptr d, CUdeviceptr s, size_t n), (d, s, n), PW_LEGACY)
+BPFTIME_PW_HOOK(1, cuMemcpy_ptds, (CUdeviceptr d, CUdeviceptr s, size_t n), (d, s, n), PW_PER_THREAD)
+BPFTIME_PW_HOOK(2, cuMemcpyDtoH_v2, (void *d, CUdeviceptr s, size_t n), (d, s, n), PW_LEGACY)
+BPFTIME_PW_HOOK(3, cuMemcpyDtoH_v2_ptds, (void *d, CUdeviceptr s, size_t n), (d, s, n), PW_PER_THREAD)
+BPFTIME_PW_HOOK(4, cuMemcpyHtoD_v2, (CUdeviceptr d, const void *s, size_t n), (d, s, n), PW_LEGACY)
+BPFTIME_PW_HOOK(5, cuMemcpyHtoD_v2_ptds, (CUdeviceptr d, const void *s, size_t n), (d, s, n), PW_PER_THREAD)
+BPFTIME_PW_HOOK(6, cuMemcpy2D_v2, (const void *p), (p), PW_LEGACY)
+BPFTIME_PW_HOOK(7, cuMemcpy2D_v2_ptds, (const void *p), (p), PW_PER_THREAD)
+BPFTIME_PW_HOOK(8, cuMemcpy2DUnaligned_v2, (const void *p), (p), PW_LEGACY)
+BPFTIME_PW_HOOK(9, cuMemcpy2DUnaligned_v2_ptds, (const void *p), (p), PW_PER_THREAD)
+BPFTIME_PW_HOOK(10, cuMemcpy3D_v2, (const void *p), (p), PW_LEGACY)
+BPFTIME_PW_HOOK(11, cuMemcpy3D_v2_ptds, (const void *p), (p), PW_PER_THREAD)
+BPFTIME_PW_HOOK(12, cuMemcpyDtoHAsync_v2, (void *d, CUdeviceptr s, size_t n, CUstream st), (d, s, n, st), pw::prewait_async_copy(d, st))
+BPFTIME_PW_HOOK(13, cuMemcpyDtoHAsync_v2_ptsz, (void *d, CUdeviceptr s, size_t n, CUstream st), (d, s, n, st), pw::prewait_async_copy(d, st))
+BPFTIME_PW_HOOK(14, cuMemcpyAsync, (CUdeviceptr d, CUdeviceptr s, size_t n, CUstream st), (d, s, n, st), pw::prewait_async_copy((const void *)d, st))
+BPFTIME_PW_HOOK(15, cuMemcpyAsync_ptsz, (CUdeviceptr d, CUdeviceptr s, size_t n, CUstream st), (d, s, n, st), pw::prewait_async_copy((const void *)d, st))
+BPFTIME_PW_HOOK(16, cuMemFree_v2, (CUdeviceptr p), (p), if (p) pw::prewait_context())
+BPFTIME_PW_HOOK(17, cuMemFreeHost, (void *p), (p), pw::prewait_context())
+#undef PW_LEGACY
+#undef PW_PER_THREAD
+#undef BPFTIME_PW_HOOK
+extern "C" const nv_prewait_hook *nv_attach_prewait_hooks(size_t *n)
+{
+#define PW_ENTRY(NAME) { #NAME, (void *)&cuda_driver_function__pw_##NAME }
+	static const nv_prewait_hook hooks[] = {
+		PW_ENTRY(cuMemcpy), PW_ENTRY(cuMemcpy_ptds),
+		PW_ENTRY(cuMemcpyDtoH_v2), PW_ENTRY(cuMemcpyDtoH_v2_ptds),
+		PW_ENTRY(cuMemcpyHtoD_v2), PW_ENTRY(cuMemcpyHtoD_v2_ptds),
+		PW_ENTRY(cuMemcpy2D_v2), PW_ENTRY(cuMemcpy2D_v2_ptds),
+		PW_ENTRY(cuMemcpy2DUnaligned_v2),
+		PW_ENTRY(cuMemcpy2DUnaligned_v2_ptds), PW_ENTRY(cuMemcpy3D_v2),
+		PW_ENTRY(cuMemcpy3D_v2_ptds), PW_ENTRY(cuMemcpyDtoHAsync_v2),
+		PW_ENTRY(cuMemcpyDtoHAsync_v2_ptsz), PW_ENTRY(cuMemcpyAsync),
+		PW_ENTRY(cuMemcpyAsync_ptsz), PW_ENTRY(cuMemFree_v2),
+		PW_ENTRY(cuMemFreeHost),
+	};
+#undef PW_ENTRY
+	static_assert(sizeof(hooks) / sizeof(hooks[0]) ==
+		      nv_attach_hook_state::PREWAIT_HOOKS);
+	*n = sizeof(hooks) / sizeof(hooks[0]);
+	return hooks;
 }
 
 extern "C" CUresult cuda_driver_function__cuLaunchKernel(
