@@ -43,7 +43,7 @@ resolution). Counts equal to drop mode in every run.
 - Prediction "wait within 3% of drop on every cell": met on lud and FAISS IVF, not on hotspot
   (+5.8%) and generation (-3.7%).
 - Keep rule "within 5% on hotspot, lud and generation": lud and generation met; hotspot +5.8%
-  misses by 0.8 points. **Not kept by the rule as written.** Decision: pending (user).
+  misses by 0.8 points. **Not kept by the rule as written.** Kept (user 12-19: "保留").
 - What is left (from the SASS, not measured apart): the function still contains the overflow
   call, so its prologue saves 12 registers to local memory (drop mode: 8) and the stream path
   reloads one of them; the closed check, the reserve and the store are otherwise as in drop mode.
