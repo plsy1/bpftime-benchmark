@@ -611,7 +611,12 @@ TEST_CASE("The record stream reader kernels keep their memory orders",
 	CHECK(occurrences(ptx, "atom.relaxed.gpu.global.cas.b64") == 2); // CLAMP, take
 	CHECK(occurrences(ptx, "atom.acq_rel.gpu.global.exch.b64") == 3); // X S C
 	CHECK(occurrences(ptx, "red.relaxed.gpu.global.add.u64") == 4); // faults done taken
-	CHECK(occurrences(ptx, "vote.sync.ballot.b32") == 1);
+	// the scan: one ballot of the valid slots before the warp's copy, one of
+	// the takes; the copy between two bar.warp.syncs (each lane's acquire
+	// before the other lanes' loads, every copy before any take)
+	CHECK(occurrences(ptx, "vote.sync.ballot.b32") == 2);
+	CHECK(occurrences(ptx, "bar.warp.sync") == 2);
+	CHECK(occurrences(ptx, "shfl.sync.idx.b32") == 1);
 	size_t weak_loads = 0, weak_stores = 0, exch = 0;
 	const std::regex any_access(R"(^\s*(ld|st|atom|red)\.)");
 	for (const auto &l : ptx_lines(RECSTREAM_READER_PTX)) {

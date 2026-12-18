@@ -250,6 +250,15 @@ which delivers at every token, 6.9-7.0% overhead against 0.6% (results `gpu/rsx-
 grid is now `scan_blocks(E)` = min((E + 255) / 256, 128), the default size's grid; streams at or
 below the default size launch exactly the grid they did. Results: `gpu/r2-scangrid-20261213`.
 
+### Record stream scan copy (12-19)
+
+The scan's warp copies its valid slots' words together (gpu_maps 60ee023; the layer's README,
+"Record stream: the scan's copy"). On hotspot (kernelretsnoop port, 32-B records, 29.58 M
+delivered) the region went from 1,966.6-1,971.0 ms to 1,893.7-1,896.2 ms. The reader-kernel test
+in `test_recstream_layout.cpp` counts two ballots, two `bar.warp.sync`s and one shuffle; the
+`r-wide` device case (an 80-thread scan, a partial warp) caught a first version that stepped by
+32 instead of the warp's lanes. Results: `gpu/sb-20261218`, `gpu/sc-20261219`.
+
 
 ### Record stream bulk consume (12-14, step B1)
 
