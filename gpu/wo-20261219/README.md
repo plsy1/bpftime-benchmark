@@ -45,7 +45,7 @@ Prediction (gmw within 2% of gm everywhere) missed on hotspot (+3.3%) and genera
 **Not kept by the rule as written**: K3 missed by one store instruction and hotspot is +3.3%
 against the 3% limit. The change still removes most of hotspot's extra cost (wait mode 156 ms
 faster, 6,511 -> 6,355 ms, with drop mode unchanged at 6,156) and helps every cell.
-Decision: pending (user).
+Decision: kept (user 12-19: "保留").
 
 ## Next (written, not built): `ARGUMENT-reserve.md`
 
