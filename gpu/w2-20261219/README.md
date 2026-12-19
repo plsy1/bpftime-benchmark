@@ -58,7 +58,7 @@ Neutrino block_sched (region ms; stock = Neutrino's own storage):
 | prediction: Neutrino after at or below before | met (-0.2%, -1.5%) |
 | keep rule: C1-C5, counts, no cell more than 2% slower | met (worst: NVBit hotspot +0.5%) |
 
-Kept by the rule as written. Decision: pending (user).
+Kept by the rule as written. Decision: kept (user 12-19: "保留").
 
 ## Reading
 
