@@ -1,0 +1,158 @@
+commit 01402e21ed09c94943e745fdce7777b619c0cd2d
+Author: plsy1 <39407459+plsy1@users.noreply.github.com>
+Date:   Sat Dec 19 21:44:49 2026 +0900
+
+    Record stream: reserve with an acquire add, not acq_rel
+    
+    The writer's reserve (W2) orders its stores after the scan that freed the
+    slot, through the switch's acq_rel exchange: only its acquire half is
+    needed. The word's readers use only its values and each record is
+    published by its own release commit (W4), so the release half had no
+    reader. One GPU-scope memory barrier fewer per record (sm_87: MEMBAR.ALL.GPU
+    + ERRBAR before the ATOMG; the L1 invalidation after it stays).
+    
+    Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+diff --git a/device/gpu_maps.cuh b/device/gpu_maps.cuh
+index fb9804e..dd0f9e8 100644
+--- a/device/gpu_maps.cuh
++++ b/device/gpu_maps.cuh
+@@ -62,7 +62,7 @@ __device__ __forceinline__ void slot_add(uint64_t slot, uint64_t v)
+ }
+ 
+ // The emit's W2-W4 inline: the same protocol as __bpftime_recstream_emit after
+-// its W1 (the caller's hint is the only W1): W2 the acq_rel add that reserves
++// its W1 (the caller's hint is the only W1): W2 the acquire add that reserves
+ // the slot (closed, or the index at or past CAP: counted by the word itself),
+ // W3 the record's words stored weak into the slot, W4 the release store of the
+ // commit. Under a host's register cap (NVBit's 24) the call of the emit and the
+@@ -81,7 +81,7 @@ __device__ __forceinline__ int64_t emit_inline(uint64_t g, uint64_t geom,
+ 	const uint64_t o = ld_relaxed(g + WORD_OFF);
+ 	st_relaxed(g + WORD_OFF, o + W_ADD);
+ #else
+-	const uint64_t o = atom_add_acq_rel(g + WORD_OFF, W_ADD);
++	const uint64_t o = atom_add_acquire(g + WORD_OFF, W_ADD);
+ #endif
+ 	if (is_closed(o))
+ 		return RET_EAGAIN;
+@@ -98,7 +98,7 @@ __device__ __forceinline__ int64_t emit_inline(uint64_t g, uint64_t geom,
+ 	return RET_OK;
+ }
+ 
+-// W2-W4 of record_output_words with the words by value: reserve (acq_rel add), store the
++// W2-W4 of record_output_words with the words by value: reserve (acquire add), store the
+ // words weak from registers, release the commit. Shared by record_output_words and
+ // record_output_wait_words.
+ template <int N>
+@@ -111,7 +111,7 @@ __device__ __forceinline__ int64_t emit_words(uint64_t g, uint64_t geom, const u
+ 	const uint64_t o = ld_relaxed(g + WORD_OFF);
+ 	st_relaxed(g + WORD_OFF, o + W_ADD);
+ #else
+-	const uint64_t o = atom_add_acq_rel(g + WORD_OFF, W_ADD);
++	const uint64_t o = atom_add_acquire(g + WORD_OFF, W_ADD);
+ #endif
+ 	if (is_closed(o))
+ 		return RET_EAGAIN;
+diff --git a/layout/recstream/recstream.cu b/layout/recstream/recstream.cu
+index dc7cba8..0c439f9 100644
+--- a/layout/recstream/recstream.cu
++++ b/layout/recstream/recstream.cu
+@@ -20,9 +20,12 @@
+ //     the layout fingerprint this text was built with
+ //
+ // The writer (SPEC 3.2 with NSH = 1): W1 a strong relaxed load of the word,
+-// a hint only (closed: F2; COUNT >= CAP: F1); W2 atom.acq_rel add of 0x40,
++// a hint only (closed: F2; COUNT >= CAP: F1); W2 atom.acquire add of 0x40,
+ // which selects the buffer and reserves the slot in one read-modify-write
+-// (closed or i >= CAP: counted by the word itself); W3 the record's words,
++// (closed or i >= CAP: counted by the word itself; acquire only: it orders
++// this lap's stores after the scan that freed the slot, through the switch's
++// acq_rel exchange; nothing reads through a release on the word, whose
++// readers use only its values, and the record is published by W4); W3 the record's words,
+ // generic 8-byte loads from the caller, weak 8-byte stores into the slot this
+ // thread alone holds in this lap; W4 the commit word with st.release. F1 and
+ // F2 are one red.relaxed each on their counter row's word of the SM group
+@@ -82,10 +85,10 @@ static __device__ __forceinline__ u64 ld_relaxed(u64 a)
+ 		     : "memory");
+ 	return v;
+ }
+-static __device__ __forceinline__ u64 atom_add_acq_rel(u64 a, u64 v)
++static __device__ __forceinline__ u64 atom_add_acquire(u64 a, u64 v)
+ {
+ 	u64 o;
+-	asm volatile("atom.acq_rel.gpu.global.add.u64 %0, [%1], %2;"
++	asm volatile("atom.acquire.gpu.global.add.u64 %0, [%1], %2;"
+ 		     : "=l"(o)
+ 		     : "l"(a), "l"(v)
+ 		     : "memory");
+@@ -184,7 +187,7 @@ extern "C" __device__ __noinline__ u64 __bpftime_recstream_emit(u64 base,
+ 	const u64 o = ld_relaxed(wa);
+ 	st_relaxed(wa, o + W_ADD);
+ #else
+-	const u64 o = atom_add_acq_rel(wa, W_ADD);
++	const u64 o = atom_add_acquire(wa, W_ADD);
+ #endif
+ 	if (is_closed(o))
+ 		return (u64)RET_EAGAIN;
+diff --git a/layout/recstream_ptx.h b/layout/recstream_ptx.h
+index 02992cc..f456bbd 100644
+--- a/layout/recstream_ptx.h
++++ b/layout/recstream_ptx.h
+@@ -42,7 +42,7 @@ $L__BB0_3:
+ $L__BB0_5:
+ 	mov.u64 	%rd41, 64;
+ 	// begin inline asm
+-	atom.acq_rel.gpu.global.add.u64 %rd39, [%rd26], %rd41;
++	atom.acquire.gpu.global.add.u64 %rd39, [%rd26], %rd41;
+ 	// end inline asm
+ 	and.b64  	%rd43, %rd39, 2;
+ 	setp.ne.s64 	%p4, %rd43, 0;
+diff --git a/layout/recstream_test_ptx.h b/layout/recstream_test_ptx.h
+index 218a0c6..860dea1 100644
+--- a/layout/recstream_test_ptx.h
++++ b/layout/recstream_test_ptx.h
+@@ -46,7 +46,7 @@ $L__BB0_3:
+ $L__BB0_5:
+ 	mov.u64 	%rd41, 64;
+ 	// begin inline asm
+-	atom.acq_rel.gpu.global.add.u64 %rd39, [%rd26], %rd41;
++	atom.acquire.gpu.global.add.u64 %rd39, [%rd26], %rd41;
+ 	// end inline asm
+ 	and.b64  	%rd43, %rd39, 2;
+ 	setp.ne.s64 	%p4, %rd43, 0;
+@@ -1259,7 +1259,7 @@ $L__BB0_3:
+ 	@%p3 bra 	$L__BB0_10;
+ 	mov.u64 	%rd37, 64;
+ 	// begin inline asm
+-	atom.acq_rel.gpu.global.add.u64 %rd35, [%rd26], %rd37;
++	atom.acquire.gpu.global.add.u64 %rd35, [%rd26], %rd37;
+ 	// end inline asm
+ 	and.b64  	%rd39, %rd35, 2;
+ 	setp.ne.s64 	%p4, %rd39, 0;
+@@ -1849,7 +1849,7 @@ $L__BB0_3:
+ $L__BB0_5:
+ 	mov.u64 	%rd41, 64;
+ 	// begin inline asm
+-	atom.acq_rel.gpu.global.add.u64 %rd39, [%rd26], %rd41;
++	atom.acquire.gpu.global.add.u64 %rd39, [%rd26], %rd41;
+ 	// end inline asm
+ 	and.b64  	%rd43, %rd39, 2;
+ 	setp.ne.s64 	%p4, %rd43, 0;
+@@ -2456,7 +2456,7 @@ static const char RECSTREAM_TEST_PTX_NOHINT[] = R"PTX(
+ 	add.s64 	%rd24, %rd21, 128;
+ 	mov.u64 	%rd25, 64;
+ 	// begin inline asm
+-	atom.acq_rel.gpu.global.add.u64 %rd23, [%rd24], %rd25;
++	atom.acquire.gpu.global.add.u64 %rd23, [%rd24], %rd25;
+ 	// end inline asm
+ 	and.b64  	%rd27, %rd23, 2;
+ 	setp.ne.s64 	%p2, %rd27, 0;
+@@ -3033,7 +3033,7 @@ $L__BB0_3:
+ $L__BB0_5:
+ 	mov.u64 	%rd45, 64;
+ 	// begin inline asm
+-	atom.acq_rel.gpu.global.add.u64 %rd43, [%rd30], %rd45;
++	atom.acquire.gpu.global.add.u64 %rd43, [%rd30], %rd45;
+ 	// end inline asm
+ 	and.b64  	%rd47, %rd43, 2;
+ 	setp.ne.s64 	%p4, %rd47, 0;
