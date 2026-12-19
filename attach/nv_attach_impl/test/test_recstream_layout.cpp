@@ -532,7 +532,7 @@ TEST_CASE("The shipped record stream functions keep their memory orders",
 	const std::string ptx = RECSTREAM_PTX;
 	// SPEC 3.2: W1, W2, W4; F1, F2 and the patch-time counts
 	CHECK(occurrences(ptx, "ld.relaxed.gpu.global.b64") == 1); // W1
-	CHECK(occurrences(ptx, "atom.acq_rel.gpu.global.add.u64") == 1); // W2
+	CHECK(occurrences(ptx, "atom.acquire.gpu.global.add.u64") == 1); // W2 (acquire only: gpu/w2-20261219)
 	CHECK(occurrences(ptx, "st.release.gpu.global.b64") == 1); // W4
 	CHECK(occurrences(ptx, "red.relaxed.gpu.global.add.u64") == 3); // F1 F2 count
 	// the only weak accesses are W3's: the caller's record (a generic
