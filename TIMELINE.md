@@ -1193,3 +1193,14 @@ and fp16 convolution.
 - Checks: emitter text identical, 71 of 71 probe objects identical, suites as before, every
   record delivered on NVBit, Neutrino and bpftime; timing level on all 13 cells (worst cell's
   better pass +0.1%).
+
+### 2026-12-20/21: the name leak fixed, the device sources refactored (gpu/dv-20261220)
+
+- gpu-maps 8c92dfc -> 1f19dcd: `device/gpu_maps.cuh` no longer puts the layer's names (`u64`,
+  `smid`, `MAGIC`, `RET_*`, ...) into an nvcc host's global namespace (new `test/no_leak`); the
+  four device sources share `layout/ptx_forms.cuh`, one wrapper per PTX instruction form; the
+  nvcc write paths' hint, refusal count and W2-W4 written once. bpftime 3afe884b8.
+- Checks: the checked-in PTX headers reproduce byte for byte before and after; 71 of 71 probe
+  objects identical; NVBit tools' machine code identical except the pointer form of the
+  drop-mode write (timing level, worst cell's better pass +0.1%). The reader's switch kernel
+  split was reverted: it changed the PTX (a struct in local memory).
