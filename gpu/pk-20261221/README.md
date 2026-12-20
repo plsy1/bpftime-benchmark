@@ -41,3 +41,24 @@ stream). The thread-local map (1530) stays in bpftime.
 | | result |
 |---|---|
 | P1-P5 | met |
+
+## Addendum: 0.1.1 (packaging only)
+
+gpu-maps a778cc9 (no code or interface changes):
+
+- `gpu-maps.pc` finds its prefix relative to itself (the install can be moved); the install
+  carries LICENSE, README.md and CHANGELOG.md;
+- the two C libraries export only the C interface (hidden visibility, linker version script
+  `capi/gpu_maps_c.map`): `libgpu_maps_stream_c` 17 symbols, `libgpu_maps_emit_c` 12, the same
+  lists as before; without it, a build with the C++ runtime static still exported 41 (then 22)
+  `std::` template and typeinfo symbols that a host's own could meet;
+- the CI's second job builds all five libraries for x86_64 Linux in NVIDIA's CUDA 12.4 container
+  (Ubuntu 22.04, GCC 13, the C libraries with the C++ runtime static), runs the tests that need
+  no GPU (the nvcc one included), uses the install from another directory with a C and a CUDA
+  project, and keeps the package; a third job attaches it to a v* tag's release.
+
+Checked on this board (aarch64; the container cannot run here without root): the same link
+flags, ctest 6 of 6 (the GPU tests included), the install moved and used by test/consumer's C
+program and its CUDA build of the hash map test (both run, PASS), no libstdc++ among the C
+libraries' needs, the exports as listed. The x86_64 package is first built by the CI on the push;
+it is not run on an x86_64 GPU.
