@@ -1,0 +1,73 @@
+#include "gpu_maps.cuh"
+extern "C" __global__ void cmp(gpu_maps_dev::hash_geom g, const uint32_t *keys, int n,
+			       uint64_t *oc, uint64_t *op)
+{
+	const uint64_t t = (uint64_t)blockIdx.x * blockDim.x + threadIdx.x;
+#pragma unroll 1
+	for (int i = 0; i < n; i++) {
+		const uint32_t key = keys[i];
+		oc[t * n + i] = gpu_maps_dev::hash_slot(g, key);
+		uint64_t r;
+		asm volatile("{ // bpftime hash-map lookup, map 0\n"
+"	.reg .pred 	%%bph_p0, %%bph_q0;\n"
+"	.reg .b32 	%%bph_k0, %%bph_hk0, %%bph_row0, %%bph_s0, %%bph_l0;\n"
+"	.reg .b64 	%%bph_kk0, %%bph_x0, %%bph_a0, %%bph_h0, %%bph_v0, %%bph_b0, %%bph_m0, %%bph_n0;\n"
+"	mov.u32 	%%bph_k0, %1;\n"
+"	cvt.u64.u32 	%%bph_kk0, %%bph_k0;\n"
+"	xor.b64 	%%bph_x0, %%bph_kk0, 2685821657736338717;\n"
+"	mul.lo.u64 	%%bph_x0, %%bph_x0, -7046029254386353131;\n"
+"	shr.u64 	%%bph_x0, %%bph_x0, 52;\n"
+"	shl.b64 	%%bph_x0, %%bph_x0, 3;\n"
+"	add.u64 	%%bph_a0, %%bph_x0, 6964861184;\n"
+"	cvta.to.global.u64 	%%bph_a0, %%bph_a0;\n"
+"	ld.relaxed.gpu.global.b64 	%%bph_h0, [%%bph_a0];\n"
+"	and.b64 	%%bph_x0, %%bph_h0, 7;\n"
+"	shr.u64 	%%bph_v0, %%bph_h0, 32;\n"
+"	cvt.u32.u64 	%%bph_hk0, %%bph_v0;\n"
+"	setp.eq.u64 	%%bph_p0, %%bph_x0, 2;\n"
+"	setp.eq.and.u32 	%%bph_p0, %%bph_hk0, %%bph_k0, %%bph_p0;\n"
+"	@%%bph_p0 bra 	$Lbph_hit_0;\n"
+"	mov.u64 	%%bph_v0, 0;\n"
+"	setp.eq.u64 	%%bph_q0, %%bph_x0, 0;\n"
+"	@%%bph_q0 bra 	$Lbph_join_0;\n"
+"	mov.u64 	%%bph_b0, 6964846592;\n"
+"	mov.u64 	%%bph_m0, 2000;\n"
+"	mov.u64 	%%bph_n0, 256;\n"
+"	{\n"
+"	.param .b64 	__bph_c0_a0;\n"
+"	st.param.b64 	[__bph_c0_a0], %%bph_b0;\n"
+"	.param .b64 	__bph_c0_a1;\n"
+"	st.param.b64 	[__bph_c0_a1], %%bph_kk0;\n"
+"	.param .b64 	__bph_c0_a2;\n"
+"	st.param.b64 	[__bph_c0_a2], %%bph_m0;\n"
+"	.param .b64 	__bph_c0_a3;\n"
+"	st.param.b64 	[__bph_c0_a3], %%bph_n0;\n"
+"	.param .b64 	__bph_c0_r;\n"
+"	call (__bph_c0_r), __bpftime_devhash_lookup, (__bph_c0_a0, __bph_c0_a1, __bph_c0_a2, __bph_c0_a3);\n"
+"	ld.param.b64 	%%bph_v0, [__bph_c0_r];\n"
+"	}\n"
+"	bra.uni 	$Lbph_join_0;\n"
+"$Lbph_hit_0:\n"
+"	shr.u64 	%%bph_x0, %%bph_h0, 3;\n"
+"	cvt.u32.u64 	%%bph_row0, %%bph_x0;\n"
+"	and.b32 	%%bph_row0, %%bph_row0, 536870911;\n"
+"	mov.u32 	%%bph_s0, %%smid;\n"
+"	and.b32 	%%bph_s0, %%bph_s0, 7;\n"
+"	shl.b32 	%%bph_s0, %%bph_s0, 5;\n"
+"	mov.u32 	%%bph_l0, %%laneid;\n"
+"	or.b32 	%%bph_s0, %%bph_s0, %%bph_l0;\n"
+"	setp.lt.u32 	%%bph_q0, %%bph_row0, 512;\n"
+"	sub.u32 	%%bph_l0, %%bph_row0, 512;\n"
+"	mul.wide.u32 	%%bph_a0, %%bph_l0, 8;\n"
+"	add.u64 	%%bph_a0, %%bph_a0, 6965942528;\n"
+"	mad.lo.u32 	%%bph_s0, %%bph_row0, 256, %%bph_s0;\n"
+"	mul.wide.u32 	%%bph_x0, %%bph_s0, 8;\n"
+"	add.u64 	%%bph_v0, %%bph_x0, 6964893952;\n"
+"	selp.b64 	%%bph_v0, %%bph_v0, %%bph_a0, %%bph_q0;\n"
+"$Lbph_join_0:\n"
+"	mov.u64 	%0, %%bph_v0;\n"
+"} // bpftime hash-map lookup\n"
+"" : "=l"(r) : "r"(key) : "memory");
+		op[t * n + i] = r;
+	}
+}
