@@ -1,0 +1,778 @@
+-- Started CMake for bpftime v0.9.0...
+
+-- copying compiler.h;err.h;filter.h;kernel.h;list.h;overflow.h;ring_buffer.h;types.h from /home/jetson/src/bpftime-proto-70f7/cmake/../third_party/libbpf//include/linux to /home/jetson/src/bpftime-proto-70f7/build-cuda/libbpf//linux
+-- copying linux/bpf.h;linux/bpf_common.h;linux/btf.h;linux/fcntl.h;linux/if_link.h;linux/if_xdp.h;linux/netdev.h;linux/netlink.h;linux/openat2.h;linux/perf_event.h;linux/pkt_cls.h;linux/pkt_sched.h;linux/stddef.h from /home/jetson/src/bpftime-proto-70f7/cmake/../third_party/libbpf//include/uapi/ to /home/jetson/src/bpftime-proto-70f7/build-cuda/libbpf//uapi
+-- copying bpf.h;bpf_common.h;btf.h;fcntl.h;if_link.h;if_xdp.h;netdev.h;netlink.h;openat2.h;perf_event.h;pkt_cls.h;pkt_sched.h;stddef.h from /home/jetson/src/bpftime-proto-70f7/cmake/../third_party/libbpf//include/uapi/linux to /home/jetson/src/bpftime-proto-70f7/build-cuda/libbpf//linux
+-- All headers to copy: /home/jetson/src/bpftime-proto-70f7/build-cuda/libbpf//linux/compiler.h;/home/jetson/src/bpftime-proto-70f7/build-cuda/libbpf//linux/err.h;/home/jetson/src/bpftime-proto-70f7/build-cuda/libbpf//linux/filter.h;/home/jetson/src/bpftime-proto-70f7/build-cuda/libbpf//linux/kernel.h;/home/jetson/src/bpftime-proto-70f7/build-cuda/libbpf//linux/list.h;/home/jetson/src/bpftime-proto-70f7/build-cuda/libbpf//linux/overflow.h;/home/jetson/src/bpftime-proto-70f7/build-cuda/libbpf//linux/ring_buffer.h;/home/jetson/src/bpftime-proto-70f7/build-cuda/libbpf//linux/types.h;/home/jetson/src/bpftime-proto-70f7/build-cuda/libbpf//uapi/linux/bpf.h;/home/jetson/src/bpftime-proto-70f7/build-cuda/libbpf//uapi/linux/bpf_common.h;/home/jetson/src/bpftime-proto-70f7/build-cuda/libbpf//uapi/linux/btf.h;/home/jetson/src/bpftime-proto-70f7/build-cuda/libbpf//uapi/linux/fcntl.h;/home/jetson/src/bpftime-proto-70f7/build-cuda/libbpf//uapi/linux/if_link.h;/home/jetson/src/bpftime-proto-70f7/build-cuda/libbpf//uapi/linux/if_xdp.h;/home/jetson/src/bpftime-proto-70f7/build-cuda/libbpf//uapi/linux/netdev.h;/home/jetson/src/bpftime-proto-70f7/build-cuda/libbpf//uapi/linux/netlink.h;/home/jetson/src/bpftime-proto-70f7/build-cuda/libbpf//uapi/linux/openat2.h;/home/jetson/src/bpftime-proto-70f7/build-cuda/libbpf//uapi/linux/perf_event.h;/home/jetson/src/bpftime-proto-70f7/build-cuda/libbpf//uapi/linux/pkt_cls.h;/home/jetson/src/bpftime-proto-70f7/build-cuda/libbpf//uapi/linux/pkt_sched.h;/home/jetson/src/bpftime-proto-70f7/build-cuda/libbpf//uapi/linux/stddef.h;/home/jetson/src/bpftime-proto-70f7/build-cuda/libbpf//linux/bpf.h;/home/jetson/src/bpftime-proto-70f7/build-cuda/libbpf//linux/bpf_common.h;/home/jetson/src/bpftime-proto-70f7/build-cuda/libbpf//linux/btf.h;/home/jetson/src/bpftime-proto-70f7/build-cuda/libbpf//linux/fcntl.h;/home/jetson/src/bpftime-proto-70f7/build-cuda/libbpf//linux/if_link.h;/home/jetson/src/bpftime-proto-70f7/build-cuda/libbpf//linux/if_xdp.h;/home/jetson/src/bpftime-proto-70f7/build-cuda/libbpf//linux/netdev.h;/home/jetson/src/bpftime-proto-70f7/build-cuda/libbpf//linux/netlink.h;/home/jetson/src/bpftime-proto-70f7/build-cuda/libbpf//linux/openat2.h;/home/jetson/src/bpftime-proto-70f7/build-cuda/libbpf//linux/perf_event.h;/home/jetson/src/bpftime-proto-70f7/build-cuda/libbpf//linux/pkt_cls.h;/home/jetson/src/bpftime-proto-70f7/build-cuda/libbpf//linux/pkt_sched.h;/home/jetson/src/bpftime-proto-70f7/build-cuda/libbpf//linux/stddef.h
+-- System Name: Linux
+-- System Version: 6.8.12-1021-tegra-btf
+-- System Processor: aarch64
+-- Using frida: arch=linux-aarch64, version=16.1.2
+-- Frida Core Devkit already downloaded
+-- Frida GUM Devkit already downloaded
+-- Downloading FridaCore from /home/jetson/src/bpftime-proto-70f7/third_party/frida/frida-core-devkit-16.1.2-linux-arm64.tar.xz
+-- Downloading FridaGum from /home/jetson/src/bpftime-proto-70f7/third_party/frida/frida-gum-devkit-16.1.2-linux-arm64.tar.xz
+-- Skipping ebpf verifier
+-- Adding Catch2 by subdirectory
+-- Build spdlog: 1.15.2
+-- Build type: RelWithDebInfo
+-- Setting SPDLOG_ACTIVE_LEVEL to $<IF:$<CONFIG:Debug>,SPDLOG_LEVEL_TRACE,SPDLOG_LEVEL_INFO>
+-- SPDLOG_ACTIVE_LEVEL=$<IF:$<CONFIG:Debug>,SPDLOG_LEVEL_TRACE,SPDLOG_LEVEL_INFO> (override with -DSPDLOG_ACTIVE_LEVEL=...)
+-- Supporting llvm-jit
+-- Checking LLVM_VERSION_MAJOR macro value...
+-- LLVM_VERSION_MAJOR is: 15
+-- LLVM_DEFINITIONS = -D_GNU_SOURCE -D__STDC_CONSTANT_MACROS -D__STDC_FORMAT_MACROS -D__STDC_LIMIT_MACROS
+-- LLVM_LIBS=LLVMCore;LLVMSupport;LLVMTarget;LLVMAnalysis;LLVMipo;LLVMTransformUtils;LLVMBitReader;LLVMAsmParser;LLVMLinker;LLVMMC;LLVMMCParser;LLVMMCDisassembler;LLVMObject;LLVMExecutionEngine;LLVMRuntimeDyld;LLVMOrcJIT;LLVMMCJIT;LLVMAArch64CodeGen;LLVMAArch64AsmParser;LLVMAArch64Desc;LLVMAArch64Disassembler;LLVMAArch64Info;LLVMAArch64Utils;LLVMNVPTXCodeGen;LLVMNVPTXDesc;LLVMNVPTXInfo
+-- Build unit tests for the project. Tests should always be found in the test folder
+
+-- Supporting ubpf-jit
+-- Build unit tests for the project. Tests should always be found in the test folder
+
+PTX_PASS_EXECUTABLE=$<TARGET_FILE:ptxpass_kprobe_entry>;$<TARGET_FILE:ptxpass_kretprobe>;$<TARGET_FILE:ptxpass_kprobe_memcapture>
+-- Detected CUDA version: 13.2
+-- CUDA 13.2: Using cupti (dynamic library)
+PTX_COMPILER_SHARED_LIB=$<TARGET_FILE:nv_attach_impl_ptx_compiler>
+-- Detected CUDA version: 13.2
+-- CUDA 13.2: Using cupti (dynamic library)
+-- Started CMake for runtime v0.9.0...
+
+-- Building for architecture: aarch64
+INFO Headers: include/
+INFO Found the following sources: src/attach/bpf_attach_ctx.cpp;src/handler/handler_manager.cpp;src/handler/map_handler.cpp;src/handler/perf_event_handler.cpp;src/handler/prog_handler.cpp;src/handler/epoll_handler.cpp;src/handler/memfd_handler.cpp;src/bpftime_shm.cpp;src/bpftime_shm_internal.cpp;src/bpftime_shm_json.cpp;src/bpftime_prog.cpp;src/bpftime_prog_cache.cpp;src/bpftime_prog_reachability.cpp;src/bpftime_config.cpp;src/ufunc.cpp;src/bpf_helper.cpp;src/platform_utils.cpp;src/fork_handlers.cpp;src/producer_identity.cpp;src/bpf_map/userspace/array_map.cpp;src/bpf_map/array_map_binding.cpp;src/bpf_map/map_usage_stats.cpp;src/bpf_map/userspace/fix_hash_map.cpp;src/bpf_map/userspace/var_hash_map.cpp;src/bpf_map/userspace/ringbuf_map.cpp;src/bpf_map/userspace/perf_event_array_map.cpp;src/bpf_map/userspace/per_cpu_array_map.cpp;src/bpf_map/userspace/per_cpu_hash_map.cpp;src/bpf_map/userspace/prog_array.cpp;src/bpf_map/userspace/stack_trace_map.cpp;src/bpf_map/userspace/lru_var_hash_map.cpp;src/bpf_map/userspace/queue.cpp;src/bpf_map/userspace/stack.cpp;src/bpf_map/userspace/bloom_filter.cpp;src/bpf_map/userspace/cgroup_array_map.cpp;src/bpf_map/userspace/lpm_trie_map.cpp;extension/extension_helper.cpp;src/attach/bpf_attach_ctx_cuda.cpp;src/bpf_map/gpu/nv_gpu_gdrcopy.cpp;src/bpf_map/gpu/nv_gpu_per_thread_array_map.cpp;src/bpf_map/gpu/nv_gpu_shared_array_map.cpp;src/bpf_map/gpu/nv_gpu_ringbuf_map.cpp;src/bpf_map/gpu_kernel_shared/array_map_kernel_gpu.cpp;src/bpf_map/gpu/nv_gpu_shared_hash_map.cpp;src/bpf_map/gpu/nv_gpu_array_host_map.cpp;src/bpf_map/gpu/nv_gpu_shared_array_host_map.cpp;src/bpf_map/gpu/nv_gpu_model_maps.cpp;src/bpf_map/gpu/nv_gpu_device_hash_map.cpp;src/bpf_map/gpu/nv_gpu_record_stream_map.cpp;src/bpf_map/gpu/nv_gpu_record_stream_agent.cpp;src/bpf_map/shared/array_map_kernel_user.cpp;src/bpf_map/shared/hash_map_kernel_user.cpp;src/bpf_map/shared/kernel_map_local.cpp;src/bpf_map/shared/percpu_array_map_kernel_user.cpp;src/bpf_map/shared/perf_event_array_kernel_user.cpp
+INFO Found the following boost include dirs : /usr/include
+-- Detected CUDA version: 13.2
+-- CUDA 13.2: Using cupti (dynamic library)
+-- runtime CUDA libs= cuda;cudart;/usr/local/cuda-13.2/targets/sbsa-linux/lib/libnvptxcompiler_static.a;cupti;nvrtc
+-- Added all header and implementation files.
+
+-- Build unit tests for the runtime. Tests should always be found in the test folder
+
+-- Detected CUDA version: 13.2
+-- CUDA 13.2: Using cupti (dynamic library)
+-- Detected CUDA version: 13.2
+-- CUDA 13.2: Using cupti (dynamic library)
+-- Using llvm-jit
+-- Detected CUDA version: 13.2
+-- CUDA 13.2: Using cupti (dynamic library)
+-- Configuring done (0.4s)
+-- Generating done (0.4s)
+-- Build files have been written to: /home/jetson/src/bpftime-proto-70f7/build-cuda
+[  5%] Built target FridaGum
+[  5%] Performing build step for 'libbpf'
+[  5%] Built target ubpf
+make[4]: warning: -j0 forced in submake: resetting jobserver mode.
+  INSTALL  bpf.h libbpf.h btf.h libbpf_common.h libbpf_legacy.h bpf_helpers.h bpf_helper_defs.h bpf_tracing.h bpf_endian.h bpf_core_read.h skel_internal.h libbpf_version.h usdt.bpf.h
+[ 11%] Built target spdlog
+  INSTALL  /home/jetson/src/bpftime-proto-70f7/build-cuda/libbpf/libbpf/libbpf.pc
+  INSTALL  /home/jetson/src/bpftime-proto-70f7/build-cuda/libbpf/libbpf/libbpf.a /home/jetson/src/bpftime-proto-70f7/build-cuda/libbpf/libbpf/libbpf.so /home/jetson/src/bpftime-proto-70f7/build-cuda/libbpf/libbpf/libbpf.so.1 /home/jetson/src/bpftime-proto-70f7/build-cuda/libbpf/libbpf/libbpf.so.1.7.0
+[ 11%] Building CXX object gpu_maps/CMakeFiles/gpu_maps_store.dir/host/gpu_maps_host.cpp.o
+[ 11%] Building CXX object gpu_maps/CMakeFiles/gpu_maps_emit.dir/emit/gpu_maps_emit.cpp.o
+[ 11%] Built target bpftime_syscall_trace_syscall_id_table
+[ 14%] No install step for 'libbpf'
+[ 14%] Completed 'libbpf'
+[ 17%] Built target llvmbpf_vm
+[ 17%] Built target libbpf
+[ 20%] Built target bpftime_ubpf_vm_obj
+[ 23%] Built target nv_attach_impl_ptx_compiler
+[ 29%] Built target bpftime_frida_uprobe_attach_impl
+[ 32%] Built target bpftime_syscall_trace_attach_impl
+[ 35%] Built target ptxpass_core
+[ 35%] Copying headers
+Copying relo_core.h
+[ 35%] Built target bpftime_llvm_vm_obj
+Copying hashmap.h
+[ 35%] Built target bpftime_ubpf_vm
+Copying nlattr.h
+Copying libbpf_internal.h
+[ 35%] Built target ptxpass_kprobe_entry
+[ 52%] Built target copy_headers
+[ 52%] Built target ptxpass_kretprobe
+[ 55%] Built target ptxpass_kprobe_memcapture
+[ 58%] Building CXX object gpu_maps/CMakeFiles/gpu_maps_store.dir/store/recstream_store.cpp.o
+[ 58%] Built target bpftime_llvm_vm
+[ 58%] Built target bpftime_vm
+[ 58%] Building CXX object gpu_maps/CMakeFiles/gpu_maps_store.dir/store/hash_store.cpp.o
+[ 58%] Linking CXX static library libgpu_maps_emit.a
+[ 58%] Built target gpu_maps_emit
+[ 58%] Linking CXX static library libgpu_maps_store.a
+[ 58%] Built target gpu_maps_store
+[ 61%] Building CXX object gpu_maps/CMakeFiles/gpu_maps_deliver.dir/deliver/recstream_trace.cpp.o
+[ 61%] Building CXX object gpu_maps/CMakeFiles/gpu_maps_deliver.dir/deliver/recstream_deliver.cpp.o
+[ 61%] Building CXX object gpu_maps/CMakeFiles/gpu_maps_deliver.dir/deliver/recstream_wait.cpp.o
+[ 61%] Building CXX object gpu_maps/CMakeFiles/gpu_maps_deliver.dir/deliver/prewait.cpp.o
+[ 61%] Building CXX object gpu_maps/CMakeFiles/gpu_maps_deliver.dir/deliver/model_deliver.cpp.o
+[ 61%] Linking CXX static library libgpu_maps_deliver.a
+[ 61%] Built target gpu_maps_deliver
+[ 61%] Building CXX object attach/nv_attach_impl/CMakeFiles/bpftime_nv_attach_impl.dir/nv_attach_impl_frida_setup.cpp.o
+[ 61%] Building CXX object attach/nv_attach_impl/CMakeFiles/bpftime_nv_attach_impl.dir/nv_attach_impl.cpp.o
+[ 61%] Building CXX object attach/nv_attach_impl/CMakeFiles/bpftime_nv_attach_impl.dir/nv_thread_local_routing.cpp.o
+[ 61%] Linking CXX static library libbpftime_nv_attach_impl.a
+[ 67%] Built target bpftime_nv_attach_impl
+[ 67%] Building CXX object runtime/CMakeFiles/runtime.dir/src/handler/map_handler.cpp.o
+[ 67%] Building CXX object runtime/CMakeFiles/runtime.dir/src/attach/bpf_attach_ctx.cpp.o
+[ 67%] Building CXX object runtime/CMakeFiles/runtime.dir/src/handler/handler_manager.cpp.o
+[ 67%] Building CXX object runtime/CMakeFiles/runtime.dir/src/bpftime_shm.cpp.o
+[ 70%] Building CXX object runtime/CMakeFiles/runtime.dir/src/bpftime_shm_internal.cpp.o
+[ 70%] Building CXX object runtime/CMakeFiles/runtime.dir/src/bpftime_shm_json.cpp.o
+[ 70%] Building CXX object runtime/CMakeFiles/runtime.dir/src/bpftime_prog.cpp.o
+[ 70%] Building CXX object runtime/CMakeFiles/runtime.dir/src/bpftime_prog_cache.cpp.o
+[ 70%] Building CXX object runtime/CMakeFiles/runtime.dir/src/bpf_helper.cpp.o
+[ 73%] Building CXX object runtime/CMakeFiles/runtime.dir/src/bpf_map/array_map_binding.cpp.o
+[ 76%] Building CXX object runtime/CMakeFiles/runtime.dir/src/attach/bpf_attach_ctx_cuda.cpp.o
+[ 76%] Building CXX object runtime/CMakeFiles/runtime.dir/src/bpf_map/gpu/nv_gpu_per_thread_array_map.cpp.o
+[ 76%] Building CXX object runtime/CMakeFiles/runtime.dir/src/bpf_map/gpu/nv_gpu_shared_array_map.cpp.o
+[ 76%] Building CXX object runtime/CMakeFiles/runtime.dir/src/bpf_map/gpu/nv_gpu_ringbuf_map.cpp.o
+[ 79%] Building CXX object runtime/CMakeFiles/runtime.dir/src/bpf_map/gpu_kernel_shared/array_map_kernel_gpu.cpp.o
+[ 79%] Building CXX object runtime/CMakeFiles/runtime.dir/src/bpf_map/gpu/nv_gpu_shared_hash_map.cpp.o
+[ 79%] Building CXX object runtime/CMakeFiles/runtime.dir/src/bpf_map/gpu/nv_gpu_array_host_map.cpp.o
+[ 79%] Building CXX object runtime/CMakeFiles/runtime.dir/src/bpf_map/gpu/nv_gpu_shared_array_host_map.cpp.o
+[ 79%] Building CXX object runtime/CMakeFiles/runtime.dir/src/bpf_map/gpu/nv_gpu_model_maps.cpp.o
+[ 79%] Building CXX object runtime/CMakeFiles/runtime.dir/src/bpf_map/gpu/nv_gpu_device_hash_map.cpp.o
+[ 82%] Building CXX object runtime/CMakeFiles/runtime.dir/src/bpf_map/gpu/nv_gpu_record_stream_map.cpp.o
+[ 82%] Building CXX object runtime/CMakeFiles/runtime.dir/src/bpf_map/gpu/nv_gpu_record_stream_agent.cpp.o
+[ 82%] Building CXX object runtime/CMakeFiles/runtime.dir/src/bpf_map/shared/array_map_kernel_user.cpp.o
+[ 82%] Building CXX object runtime/CMakeFiles/runtime.dir/src/bpf_map/shared/hash_map_kernel_user.cpp.o
+[ 82%] Building CXX object runtime/CMakeFiles/runtime.dir/src/bpf_map/shared/kernel_map_local.cpp.o
+[ 82%] Building CXX object runtime/CMakeFiles/runtime.dir/src/bpf_map/shared/percpu_array_map_kernel_user.cpp.o
+[ 85%] Building CXX object runtime/CMakeFiles/runtime.dir/src/bpf_map/shared/perf_event_array_kernel_user.cpp.o
+[ 85%] Linking CXX static library libruntime.a
+[ 97%] Built target runtime
+[ 97%] Building CXX object runtime/agent/CMakeFiles/bpftime-agent.dir/agent.cpp.o
+[ 97%] Linking CXX shared library libbpftime-agent.so
+[100%] Built target bpftime-agent
+[  3%] Built target syscall_id_table
+[  3%] Built target ubpf
+[  3%] Built target gpu_maps_emit
+[  9%] Built target spdlog
+[ 12%] Built target FridaGum
+[ 12%] Performing build step for 'libbpf'
+make[4]: warning: -j0 forced in submake: resetting jobserver mode.
+[ 12%] Built target gpu_maps_store
+  INSTALL  bpf.h libbpf.h btf.h libbpf_common.h libbpf_legacy.h bpf_helpers.h bpf_helper_defs.h bpf_tracing.h bpf_endian.h bpf_core_read.h skel_internal.h libbpf_version.h usdt.bpf.h
+[ 16%] Built target llvmbpf_vm
+  INSTALL  /home/jetson/src/bpftime-proto-70f7/build-cuda/libbpf/libbpf/libbpf.pc
+  INSTALL  /home/jetson/src/bpftime-proto-70f7/build-cuda/libbpf/libbpf/libbpf.a /home/jetson/src/bpftime-proto-70f7/build-cuda/libbpf/libbpf/libbpf.so /home/jetson/src/bpftime-proto-70f7/build-cuda/libbpf/libbpf/libbpf.so.1 /home/jetson/src/bpftime-proto-70f7/build-cuda/libbpf/libbpf/libbpf.so.1.7.0
+[ 19%] Built target bpftime_ubpf_vm_obj
+[ 22%] Built target nv_attach_impl_ptx_compiler
+[ 25%] No install step for 'libbpf'
+[ 25%] Built target bpftime_llvm_vm_obj
+[ 29%] Built target ptxpass_core
+[ 29%] Completed 'libbpf'
+[ 35%] Built target bpftime_llvm_vm
+[ 35%] Built target gpu_maps_deliver
+[ 35%] Built target bpftime_ubpf_vm
+[ 35%] Built target ptxpass_kretprobe
+[ 35%] Built target ptxpass_kprobe_entry
+[ 35%] Built target libbpf
+[ 38%] Built target ptxpass_kprobe_memcapture
+[ 38%] Built target bpftime_vm
+[ 38%] Copying headers
+Copying relo_core.h
+Copying hashmap.h
+Copying nlattr.h
+[ 45%] Built target bpftime_nv_attach_impl
+Copying libbpf_internal.h
+[ 64%] Built target copy_headers
+[ 64%] Building CXX object runtime/CMakeFiles/runtime.dir/src/handler/map_handler.cpp.o
+[ 64%] Building CXX object runtime/CMakeFiles/runtime.dir/src/bpf_helper.cpp.o
+[ 67%] Building CXX object runtime/CMakeFiles/runtime.dir/src/bpf_map/gpu_kernel_shared/array_map_kernel_gpu.cpp.o
+[ 67%] Building CXX object runtime/CMakeFiles/runtime.dir/src/bpf_map/shared/array_map_kernel_user.cpp.o
+[ 67%] Building CXX object runtime/CMakeFiles/runtime.dir/src/bpf_map/shared/hash_map_kernel_user.cpp.o
+[ 67%] Building CXX object runtime/CMakeFiles/runtime.dir/src/bpf_map/shared/kernel_map_local.cpp.o
+[ 67%] Building CXX object runtime/CMakeFiles/runtime.dir/src/bpf_map/shared/percpu_array_map_kernel_user.cpp.o
+[ 70%] Building CXX object runtime/CMakeFiles/runtime.dir/src/bpf_map/shared/perf_event_array_kernel_user.cpp.o
+[ 70%] Linking CXX static library libruntime.a
+[ 96%] Built target runtime
+[ 96%] Building CXX object runtime/syscall-server/CMakeFiles/bpftime-syscall-server.dir/syscall_context.cpp.o
+[ 96%] Building CXX object runtime/syscall-server/CMakeFiles/bpftime-syscall-server.dir/syscall_server_main.cpp.o
+[ 96%] Building CXX object runtime/syscall-server/CMakeFiles/bpftime-syscall-server.dir/syscall_server_utils.cpp.o
+[ 96%] Linking CXX shared library libbpftime-syscall-server.so
+[100%] Built target bpftime-syscall-server
+[  1%] Performing build step for 'libbpf'
+[  1%] Built target ubpf
+make[4]: warning: -j0 forced in submake: resetting jobserver mode.
+[  4%] Built target spdlog
+  INSTALL  bpf.h libbpf.h btf.h libbpf_common.h libbpf_legacy.h bpf_helpers.h bpf_helper_defs.h bpf_tracing.h bpf_endian.h bpf_core_read.h skel_internal.h libbpf_version.h usdt.bpf.h
+  INSTALL  /home/jetson/src/bpftime-proto-70f7/build-cuda/libbpf/libbpf/libbpf.pc
+  INSTALL  /home/jetson/src/bpftime-proto-70f7/build-cuda/libbpf/libbpf/libbpf.a /home/jetson/src/bpftime-proto-70f7/build-cuda/libbpf/libbpf/libbpf.so /home/jetson/src/bpftime-proto-70f7/build-cuda/libbpf/libbpf/libbpf.so.1 /home/jetson/src/bpftime-proto-70f7/build-cuda/libbpf/libbpf/libbpf.so.1.7.0
+[  4%] Built target gpu_maps_emit
+[  4%] Built target gpu_maps_store
+[  5%] No install step for 'libbpf'
+[  6%] Built target FridaGum
+[  6%] Completed 'libbpf'
+[  6%] Built target bpftime_syscall_trace_syscall_id_table
+[  8%] Built target nv_attach_impl_ptx_compiler
+[  8%] Built target syscall_id_table
+[  8%] Built target libbpf
+[  9%] Built target bpftime-shm-allocation-test-helper
+[  9%] Built target bpftime_config_header_test
+[  9%] Built target bpftime-runtime-options-test-helper
+[  9%] Built target bpftime-map-syscall-test-helper
+[ 10%] Built target bpftime-logger-exit-test-helper
+[ 10%] Built target bpftime-close-at-exit-test-lib
+[ 10%] Copying headers
+Copying relo_core.h
+[ 12%] Built target llvmbpf_vm
+[ 13%] Built target bpftime_ubpf_vm_obj
+Copying hashmap.h
+[ 15%] Built target gpu_maps_deliver
+[ 39%] Built target Catch2
+[ 42%] Built target bpftime_frida_uprobe_attach_impl
+Copying nlattr.h
+Copying libbpf_internal.h
+[ 45%] Built target bpftime_syscall_trace_attach_impl
+[ 46%] Built target ptxpass_core
+[ 45%] Built target bpftime-close-at-exit-test-helper
+[ 54%] Built target copy_headers
+[ 54%] Built target bpftime_ubpf_vm
+[ 54%] Built target bpftime_llvm_vm_obj
+[ 54%] Built target Catch2WithMain
+[ 54%] Built target ptxpass_kprobe_entry
+[ 56%] Built target ptxpass_kretprobe
+[ 56%] Built target ptxpass_kprobe_memcapture
+[ 56%] Built target bpftime_test_ebpf_prog_uprobe_trap
+[ 56%] Built target bpftime_test_ebpf_prog_uprobe
+[ 56%] Built target bpftime_test_ebpf_prog_replace
+[ 56%] Built target bpftime_test_ebpf_prog_filter
+[ 57%] Built target bpftime_test_ebpf_prog_helpers
+[ 57%] Built target bpftime_test_ebpf_prog_ufunc
+[ 58%] Built target bpftime_llvm_vm
+[ 58%] Built target bpftime_vm
+[ 61%] Built target bpftime_nv_attach_impl
+[ 61%] Building CXX object runtime/object/CMakeFiles/bpftime-object.dir/bpf_object.cpp.o
+[ 61%] Building CXX object runtime/CMakeFiles/runtime.dir/src/handler/map_handler.cpp.o
+[ 61%] Building CXX object runtime/CMakeFiles/runtime.dir/src/bpf_helper.cpp.o
+[ 63%] Building CXX object runtime/CMakeFiles/runtime.dir/src/bpf_map/gpu_kernel_shared/array_map_kernel_gpu.cpp.o
+[ 63%] Built target bpftime-object
+[ 63%] Building CXX object runtime/CMakeFiles/runtime.dir/src/bpf_map/shared/array_map_kernel_user.cpp.o
+[ 63%] Building CXX object runtime/CMakeFiles/runtime.dir/src/bpf_map/shared/hash_map_kernel_user.cpp.o
+[ 63%] Building CXX object runtime/CMakeFiles/runtime.dir/src/bpf_map/shared/kernel_map_local.cpp.o
+[ 63%] Building CXX object runtime/CMakeFiles/runtime.dir/src/bpf_map/shared/percpu_array_map_kernel_user.cpp.o
+[ 64%] Building CXX object runtime/CMakeFiles/runtime.dir/src/bpf_map/shared/perf_event_array_kernel_user.cpp.o
+[ 64%] Linking CXX static library libruntime.a
+[ 75%] Built target runtime
+[ 75%] Linking CXX shared library libbpftime-agent.so
+[ 75%] Building CXX object runtime/syscall-server/CMakeFiles/bpftime-syscall-server.dir/syscall_context.cpp.o
+[ 76%] Built target bpftime-agent
+[ 76%] Linking CXX shared library libbpftime-syscall-server.so
+[ 78%] Built target bpftime-syscall-server
+[ 78%] Building CXX object runtime/unit-test/CMakeFiles/bpftime_runtime_tests.dir/maps/test_per_cpu_hash_concurrency.cpp.o
+[ 78%] Building CXX object runtime/unit-test/CMakeFiles/bpftime_runtime_tests.dir/maps/test_array_jit_lifetime.cpp.o
+[ 78%] Building CXX object runtime/unit-test/CMakeFiles/bpftime_runtime_tests.dir/maps/test_shm_hash_maps.cpp.o
+[ 79%] Building CXX object runtime/unit-test/CMakeFiles/bpftime_runtime_tests.dir/maps/test_external_map_ops.cpp.o
+[ 79%] Building CXX object runtime/unit-test/CMakeFiles/bpftime_runtime_tests.dir/maps/test_bpftime_hash_map.cpp.o
+[ 79%] Building CXX object runtime/unit-test/CMakeFiles/bpftime_runtime_tests.dir/maps/test_percpu_hash_locks.cpp.o
+[ 79%] Building CXX object runtime/unit-test/CMakeFiles/bpftime_runtime_tests.dir/maps/test_percpu_userspace_layout.cpp.o
+In file included from /usr/include/string.h:548,
+                 from /usr/include/c++/13/cstring:42,
+                 from /home/jetson/src/bpftime-proto-70f7/third_party/Catch2/src/catch2/../catch2/internal/catch_stringref.hpp:16,
+                 from /home/jetson/src/bpftime-proto-70f7/third_party/Catch2/src/catch2/../catch2/internal/catch_stream_end_stop.hpp:11,
+                 from /home/jetson/src/bpftime-proto-70f7/third_party/Catch2/src/catch2/../catch2/catch_message.hpp:13,
+                 from /home/jetson/src/bpftime-proto-70f7/runtime/unit-test/maps/test_bpftime_hash_map.cpp:1:
+In function ‘void* memcpy(void*, const void*, size_t)’,
+    inlined from ‘uint64_t bpftime::bpftime_hash_map::key_hash(const void*) const’ at /home/jetson/src/bpftime-proto-70f7/runtime/src/bpf_map/bpftime_hash_map.hpp:312:15,
+    inlined from ‘uint32_t bpftime::bpftime_hash_map::bucket_of(const void*) const’ at /home/jetson/src/bpftime-proto-70f7/runtime/src/bpf_map/bpftime_hash_map.hpp:329:30,
+    inlined from ‘size_t bpftime::bpftime_hash_map::stripe_of_key(const void*) const’ at /home/jetson/src/bpftime-proto-70f7/runtime/src/bpf_map/bpftime_hash_map.hpp:856:19,
+    inlined from ‘CATCH2_INTERNAL_TEST_22()::<lambda(uint32_t)>’ at /home/jetson/src/bpftime-proto-70f7/runtime/unit-test/maps/test_bpftime_hash_map.cpp:491:63,
+    inlined from ‘CATCH2_INTERNAL_TEST_22()::<lambda(uint32_t)>’ at /home/jetson/src/bpftime-proto-70f7/runtime/unit-test/maps/test_bpftime_hash_map.cpp:503:51,
+    inlined from ‘void CATCH2_INTERNAL_TEST_22()’ at /home/jetson/src/bpftime-proto-70f7/runtime/unit-test/maps/test_bpftime_hash_map.cpp:506:12:
+/usr/include/aarch64-linux-gnu/bits/string_fortified.h:29:33: warning: array subscript ‘long unsigned int[0]’ is partly outside array bounds of ‘uint32_t [1]’ {aka ‘unsigned int [1]’} [-Warray-bounds=]
+   29 |   return __builtin___memcpy_chk (__dest, __src, __len,
+      |          ~~~~~~~~~~~~~~~~~~~~~~~^~~~~~~~~~~~~~~~~~~~~~
+   30 |                                  __glibc_objsize0 (__dest));
+      |                                  ~~~~~~~~~~~~~~~~~~~~~~~~~~
+/home/jetson/src/bpftime-proto-70f7/runtime/unit-test/maps/test_bpftime_hash_map.cpp: In function ‘void CATCH2_INTERNAL_TEST_22()’:
+/home/jetson/src/bpftime-proto-70f7/runtime/unit-test/maps/test_bpftime_hash_map.cpp:503:22: note: object ‘key’ of size 4
+  503 |         auto clear = [&](uint32_t key) { return stripe_of(key) != held; };
+      |                      ^
+In function ‘void* memcpy(void*, const void*, size_t)’,
+    inlined from ‘uint64_t bpftime::bpftime_hash_map::key_hash(const void*) const’ at /home/jetson/src/bpftime-proto-70f7/runtime/src/bpf_map/bpftime_hash_map.hpp:305:15,
+    inlined from ‘uint32_t bpftime::bpftime_hash_map::bucket_of(const void*) const’ at /home/jetson/src/bpftime-proto-70f7/runtime/src/bpf_map/bpftime_hash_map.hpp:329:30,
+    inlined from ‘size_t bpftime::bpftime_hash_map::stripe_of_key(const void*) const’ at /home/jetson/src/bpftime-proto-70f7/runtime/src/bpf_map/bpftime_hash_map.hpp:856:19,
+    inlined from ‘CATCH2_INTERNAL_TEST_22()::<lambda(uint32_t)>’ at /home/jetson/src/bpftime-proto-70f7/runtime/unit-test/maps/test_bpftime_hash_map.cpp:491:63,
+    inlined from ‘CATCH2_INTERNAL_TEST_22()::<lambda(uint32_t)>’ at /home/jetson/src/bpftime-proto-70f7/runtime/unit-test/maps/test_bpftime_hash_map.cpp:503:51,
+    inlined from ‘void CATCH2_INTERNAL_TEST_22()’ at /home/jetson/src/bpftime-proto-70f7/runtime/unit-test/maps/test_bpftime_hash_map.cpp:506:12:
+/usr/include/aarch64-linux-gnu/bits/string_fortified.h:29:33: warning: array subscript ‘long unsigned int[0]’ is partly outside array bounds of ‘uint32_t [1]’ {aka ‘unsigned int [1]’} [-Warray-bounds=]
+   29 |   return __builtin___memcpy_chk (__dest, __src, __len,
+      |          ~~~~~~~~~~~~~~~~~~~~~~~^~~~~~~~~~~~~~~~~~~~~~
+   30 |                                  __glibc_objsize0 (__dest));
+      |                                  ~~~~~~~~~~~~~~~~~~~~~~~~~~
+/home/jetson/src/bpftime-proto-70f7/runtime/unit-test/maps/test_bpftime_hash_map.cpp: In function ‘void CATCH2_INTERNAL_TEST_22()’:
+/home/jetson/src/bpftime-proto-70f7/runtime/unit-test/maps/test_bpftime_hash_map.cpp:503:22: note: object ‘key’ of size 4
+  503 |         auto clear = [&](uint32_t key) { return stripe_of(key) != held; };
+      |                      ^
+In function ‘void* memcpy(void*, const void*, size_t)’,
+    inlined from ‘uint64_t bpftime::bpftime_hash_map::key_hash(const void*) const’ at /home/jetson/src/bpftime-proto-70f7/runtime/src/bpf_map/bpftime_hash_map.hpp:312:15,
+    inlined from ‘uint32_t bpftime::bpftime_hash_map::bucket_of(const void*) const’ at /home/jetson/src/bpftime-proto-70f7/runtime/src/bpf_map/bpftime_hash_map.hpp:329:30,
+    inlined from ‘size_t bpftime::bpftime_hash_map::stripe_of_key(const void*) const’ at /home/jetson/src/bpftime-proto-70f7/runtime/src/bpf_map/bpftime_hash_map.hpp:856:19,
+    inlined from ‘CATCH2_INTERNAL_TEST_22()::<lambda(uint32_t)>’ at /home/jetson/src/bpftime-proto-70f7/runtime/unit-test/maps/test_bpftime_hash_map.cpp:491:63,
+    inlined from ‘CATCH2_INTERNAL_TEST_22()::<lambda(uint32_t)>’ at /home/jetson/src/bpftime-proto-70f7/runtime/unit-test/maps/test_bpftime_hash_map.cpp:503:51,
+    inlined from ‘void CATCH2_INTERNAL_TEST_22()’ at /home/jetson/src/bpftime-proto-70f7/runtime/unit-test/maps/test_bpftime_hash_map.cpp:506:29:
+/usr/include/aarch64-linux-gnu/bits/string_fortified.h:29:33: warning: array subscript ‘long unsigned int[0]’ is partly outside array bounds of ‘uint32_t [1]’ {aka ‘unsigned int [1]’} [-Warray-bounds=]
+   29 |   return __builtin___memcpy_chk (__dest, __src, __len,
+      |          ~~~~~~~~~~~~~~~~~~~~~~~^~~~~~~~~~~~~~~~~~~~~~
+   30 |                                  __glibc_objsize0 (__dest));
+      |                                  ~~~~~~~~~~~~~~~~~~~~~~~~~~
+/home/jetson/src/bpftime-proto-70f7/runtime/unit-test/maps/test_bpftime_hash_map.cpp: In function ‘void CATCH2_INTERNAL_TEST_22()’:
+/home/jetson/src/bpftime-proto-70f7/runtime/unit-test/maps/test_bpftime_hash_map.cpp:503:22: note: object ‘key’ of size 4
+  503 |         auto clear = [&](uint32_t key) { return stripe_of(key) != held; };
+      |                      ^
+In function ‘void* memcpy(void*, const void*, size_t)’,
+    inlined from ‘uint64_t bpftime::bpftime_hash_map::key_hash(const void*) const’ at /home/jetson/src/bpftime-proto-70f7/runtime/src/bpf_map/bpftime_hash_map.hpp:305:15,
+    inlined from ‘uint32_t bpftime::bpftime_hash_map::bucket_of(const void*) const’ at /home/jetson/src/bpftime-proto-70f7/runtime/src/bpf_map/bpftime_hash_map.hpp:329:30,
+    inlined from ‘size_t bpftime::bpftime_hash_map::stripe_of_key(const void*) const’ at /home/jetson/src/bpftime-proto-70f7/runtime/src/bpf_map/bpftime_hash_map.hpp:856:19,
+    inlined from ‘CATCH2_INTERNAL_TEST_22()::<lambda(uint32_t)>’ at /home/jetson/src/bpftime-proto-70f7/runtime/unit-test/maps/test_bpftime_hash_map.cpp:491:63,
+    inlined from ‘CATCH2_INTERNAL_TEST_22()::<lambda(uint32_t)>’ at /home/jetson/src/bpftime-proto-70f7/runtime/unit-test/maps/test_bpftime_hash_map.cpp:503:51,
+    inlined from ‘void CATCH2_INTERNAL_TEST_22()’ at /home/jetson/src/bpftime-proto-70f7/runtime/unit-test/maps/test_bpftime_hash_map.cpp:506:29:
+/usr/include/aarch64-linux-gnu/bits/string_fortified.h:29:33: warning: array subscript ‘long unsigned int[0]’ is partly outside array bounds of ‘uint32_t [1]’ {aka ‘unsigned int [1]’} [-Warray-bounds=]
+   29 |   return __builtin___memcpy_chk (__dest, __src, __len,
+      |          ~~~~~~~~~~~~~~~~~~~~~~~^~~~~~~~~~~~~~~~~~~~~~
+   30 |                                  __glibc_objsize0 (__dest));
+      |                                  ~~~~~~~~~~~~~~~~~~~~~~~~~~
+/home/jetson/src/bpftime-proto-70f7/runtime/unit-test/maps/test_bpftime_hash_map.cpp: In function ‘void CATCH2_INTERNAL_TEST_22()’:
+/home/jetson/src/bpftime-proto-70f7/runtime/unit-test/maps/test_bpftime_hash_map.cpp:503:22: note: object ‘key’ of size 4
+  503 |         auto clear = [&](uint32_t key) { return stripe_of(key) != held; };
+      |                      ^
+In function ‘void* memcpy(void*, const void*, size_t)’,
+    inlined from ‘uint64_t bpftime::bpftime_hash_map::key_hash(const void*) const’ at /home/jetson/src/bpftime-proto-70f7/runtime/src/bpf_map/bpftime_hash_map.hpp:312:15,
+    inlined from ‘uint32_t bpftime::bpftime_hash_map::bucket_of(const void*) const’ at /home/jetson/src/bpftime-proto-70f7/runtime/src/bpf_map/bpftime_hash_map.hpp:329:30,
+    inlined from ‘uint32_t bpftime::bpftime_hash_map::bucket_of_key(const void*) const’ at /home/jetson/src/bpftime-proto-70f7/runtime/src/bpf_map/bpftime_hash_map.hpp:851:19,
+    inlined from ‘void CATCH2_INTERNAL_TEST_20()’ at /home/jetson/src/bpftime-proto-70f7/runtime/unit-test/maps/test_bpftime_hash_map.cpp:444:51:
+/usr/include/aarch64-linux-gnu/bits/string_fortified.h:29:33: warning: array subscript ‘long unsigned int[0]’ is partly outside array bounds of ‘const uint32_t [1]’ {aka ‘const unsigned int [1]’} [-Warray-bounds=]
+   29 |   return __builtin___memcpy_chk (__dest, __src, __len,
+      |          ~~~~~~~~~~~~~~~~~~~~~~~^~~~~~~~~~~~~~~~~~~~~~
+   30 |                                  __glibc_objsize0 (__dest));
+      |                                  ~~~~~~~~~~~~~~~~~~~~~~~~~~
+/home/jetson/src/bpftime-proto-70f7/runtime/unit-test/maps/test_bpftime_hash_map.cpp: In function ‘void CATCH2_INTERNAL_TEST_20()’:
+/home/jetson/src/bpftime-proto-70f7/runtime/unit-test/maps/test_bpftime_hash_map.cpp:442:24: note: object ‘first’ of size 4
+  442 |         const uint32_t first = 1;
+      |                        ^~~~~
+In function ‘void* memcpy(void*, const void*, size_t)’,
+    inlined from ‘uint64_t bpftime::bpftime_hash_map::key_hash(const void*) const’ at /home/jetson/src/bpftime-proto-70f7/runtime/src/bpf_map/bpftime_hash_map.hpp:312:15,
+    inlined from ‘uint32_t bpftime::bpftime_hash_map::bucket_of(const void*) const’ at /home/jetson/src/bpftime-proto-70f7/runtime/src/bpf_map/bpftime_hash_map.hpp:329:30,
+    inlined from ‘uint32_t bpftime::bpftime_hash_map::bucket_of_key(const void*) const’ at /home/jetson/src/bpftime-proto-70f7/runtime/src/bpf_map/bpftime_hash_map.hpp:851:19,
+    inlined from ‘void CATCH2_INTERNAL_TEST_20()’ at /home/jetson/src/bpftime-proto-70f7/runtime/unit-test/maps/test_bpftime_hash_map.cpp:444:24:
+/usr/include/aarch64-linux-gnu/bits/string_fortified.h:29:33: warning: array subscript ‘long unsigned int[0]’ is partly outside array bounds of ‘uint32_t [1]’ {aka ‘unsigned int [1]’} [-Warray-bounds=]
+   29 |   return __builtin___memcpy_chk (__dest, __src, __len,
+      |          ~~~~~~~~~~~~~~~~~~~~~~~^~~~~~~~~~~~~~~~~~~~~~
+   30 |                                  __glibc_objsize0 (__dest));
+      |                                  ~~~~~~~~~~~~~~~~~~~~~~~~~~
+/home/jetson/src/bpftime-proto-70f7/runtime/unit-test/maps/test_bpftime_hash_map.cpp: In function ‘void CATCH2_INTERNAL_TEST_20()’:
+/home/jetson/src/bpftime-proto-70f7/runtime/unit-test/maps/test_bpftime_hash_map.cpp:443:23: note: object ‘key’ of size 4
+  443 |         for (uint32_t key = 1; keys.size() < 80 && key < (1u << 24); ++key)
+      |                       ^~~
+In function ‘void* memcpy(void*, const void*, size_t)’,
+    inlined from ‘uint64_t bpftime::bpftime_hash_map::key_hash(const void*) const’ at /home/jetson/src/bpftime-proto-70f7/runtime/src/bpf_map/bpftime_hash_map.hpp:305:15,
+    inlined from ‘uint32_t bpftime::bpftime_hash_map::bucket_of(const void*) const’ at /home/jetson/src/bpftime-proto-70f7/runtime/src/bpf_map/bpftime_hash_map.hpp:329:30,
+    inlined from ‘uint32_t bpftime::bpftime_hash_map::bucket_of_key(const void*) const’ at /home/jetson/src/bpftime-proto-70f7/runtime/src/bpf_map/bpftime_hash_map.hpp:851:19,
+    inlined from ‘void CATCH2_INTERNAL_TEST_20()’ at /home/jetson/src/bpftime-proto-70f7/runtime/unit-test/maps/test_bpftime_hash_map.cpp:444:24:
+/usr/include/aarch64-linux-gnu/bits/string_fortified.h:29:33: warning: array subscript ‘long unsigned int[0]’ is partly outside array bounds of ‘uint32_t [1]’ {aka ‘unsigned int [1]’} [-Warray-bounds=]
+   29 |   return __builtin___memcpy_chk (__dest, __src, __len,
+      |          ~~~~~~~~~~~~~~~~~~~~~~~^~~~~~~~~~~~~~~~~~~~~~
+   30 |                                  __glibc_objsize0 (__dest));
+      |                                  ~~~~~~~~~~~~~~~~~~~~~~~~~~
+/home/jetson/src/bpftime-proto-70f7/runtime/unit-test/maps/test_bpftime_hash_map.cpp: In function ‘void CATCH2_INTERNAL_TEST_20()’:
+/home/jetson/src/bpftime-proto-70f7/runtime/unit-test/maps/test_bpftime_hash_map.cpp:443:23: note: object ‘key’ of size 4
+  443 |         for (uint32_t key = 1; keys.size() < 80 && key < (1u << 24); ++key)
+      |                       ^~~
+In function ‘void* memcpy(void*, const void*, size_t)’,
+    inlined from ‘uint64_t bpftime::bpftime_hash_map::key_hash(const void*) const’ at /home/jetson/src/bpftime-proto-70f7/runtime/src/bpf_map/bpftime_hash_map.hpp:305:15,
+    inlined from ‘uint32_t bpftime::bpftime_hash_map::bucket_of(const void*) const’ at /home/jetson/src/bpftime-proto-70f7/runtime/src/bpf_map/bpftime_hash_map.hpp:329:30,
+    inlined from ‘uint32_t bpftime::bpftime_hash_map::bucket_of_key(const void*) const’ at /home/jetson/src/bpftime-proto-70f7/runtime/src/bpf_map/bpftime_hash_map.hpp:851:19,
+    inlined from ‘void CATCH2_INTERNAL_TEST_20()’ at /home/jetson/src/bpftime-proto-70f7/runtime/unit-test/maps/test_bpftime_hash_map.cpp:444:51:
+/usr/include/aarch64-linux-gnu/bits/string_fortified.h:29:33: warning: array subscript ‘long unsigned int[0]’ is partly outside array bounds of ‘const uint32_t [1]’ {aka ‘const unsigned int [1]’} [-Warray-bounds=]
+   29 |   return __builtin___memcpy_chk (__dest, __src, __len,
+      |          ~~~~~~~~~~~~~~~~~~~~~~~^~~~~~~~~~~~~~~~~~~~~~
+   30 |                                  __glibc_objsize0 (__dest));
+      |                                  ~~~~~~~~~~~~~~~~~~~~~~~~~~
+/home/jetson/src/bpftime-proto-70f7/runtime/unit-test/maps/test_bpftime_hash_map.cpp: In function ‘void CATCH2_INTERNAL_TEST_20()’:
+/home/jetson/src/bpftime-proto-70f7/runtime/unit-test/maps/test_bpftime_hash_map.cpp:442:24: note: object ‘first’ of size 4
+  442 |         const uint32_t first = 1;
+      |                        ^~~~~
+In function ‘void* memcpy(void*, const void*, size_t)’,
+    inlined from ‘uint64_t bpftime::bpftime_hash_map::key_hash(const void*) const’ at /home/jetson/src/bpftime-proto-70f7/runtime/src/bpf_map/bpftime_hash_map.hpp:312:15,
+    inlined from ‘uint32_t bpftime::bpftime_hash_map::bucket_of(const void*) const’ at /home/jetson/src/bpftime-proto-70f7/runtime/src/bpf_map/bpftime_hash_map.hpp:329:30,
+    inlined from ‘size_t bpftime::bpftime_hash_map::chain_length_of_key(const void*) const’ at /home/jetson/src/bpftime-proto-70f7/runtime/src/bpf_map/bpftime_hash_map.hpp:904:38,
+    inlined from ‘void CATCH2_INTERNAL_TEST_20()’ at /home/jetson/src/bpftime-proto-70f7/runtime/unit-test/maps/test_bpftime_hash_map.cpp:451:2:
+/usr/include/aarch64-linux-gnu/bits/string_fortified.h:29:33: warning: array subscript ‘long unsigned int[0]’ is partly outside array bounds of ‘const uint32_t [1]’ {aka ‘const unsigned int [1]’} [-Warray-bounds=]
+   29 |   return __builtin___memcpy_chk (__dest, __src, __len,
+      |          ~~~~~~~~~~~~~~~~~~~~~~~^~~~~~~~~~~~~~~~~~~~~~
+   30 |                                  __glibc_objsize0 (__dest));
+      |                                  ~~~~~~~~~~~~~~~~~~~~~~~~~~
+/home/jetson/src/bpftime-proto-70f7/runtime/unit-test/maps/test_bpftime_hash_map.cpp: In function ‘void CATCH2_INTERNAL_TEST_20()’:
+/home/jetson/src/bpftime-proto-70f7/runtime/unit-test/maps/test_bpftime_hash_map.cpp:442:24: note: object ‘first’ of size 4
+  442 |         const uint32_t first = 1;
+      |                        ^~~~~
+In function ‘void* memcpy(void*, const void*, size_t)’,
+    inlined from ‘uint64_t bpftime::bpftime_hash_map::key_hash(const void*) const’ at /home/jetson/src/bpftime-proto-70f7/runtime/src/bpf_map/bpftime_hash_map.hpp:305:15,
+    inlined from ‘uint32_t bpftime::bpftime_hash_map::bucket_of(const void*) const’ at /home/jetson/src/bpftime-proto-70f7/runtime/src/bpf_map/bpftime_hash_map.hpp:329:30,
+    inlined from ‘size_t bpftime::bpftime_hash_map::chain_length_of_key(const void*) const’ at /home/jetson/src/bpftime-proto-70f7/runtime/src/bpf_map/bpftime_hash_map.hpp:904:38,
+    inlined from ‘void CATCH2_INTERNAL_TEST_20()’ at /home/jetson/src/bpftime-proto-70f7/runtime/unit-test/maps/test_bpftime_hash_map.cpp:451:2:
+/usr/include/aarch64-linux-gnu/bits/string_fortified.h:29:33: warning: array subscript ‘long unsigned int[0]’ is partly outside array bounds of ‘const uint32_t [1]’ {aka ‘const unsigned int [1]’} [-Warray-bounds=]
+   29 |   return __builtin___memcpy_chk (__dest, __src, __len,
+      |          ~~~~~~~~~~~~~~~~~~~~~~~^~~~~~~~~~~~~~~~~~~~~~
+   30 |                                  __glibc_objsize0 (__dest));
+      |                                  ~~~~~~~~~~~~~~~~~~~~~~~~~~
+/home/jetson/src/bpftime-proto-70f7/runtime/unit-test/maps/test_bpftime_hash_map.cpp: In function ‘void CATCH2_INTERNAL_TEST_20()’:
+/home/jetson/src/bpftime-proto-70f7/runtime/unit-test/maps/test_bpftime_hash_map.cpp:442:24: note: object ‘first’ of size 4
+  442 |         const uint32_t first = 1;
+      |                        ^~~~~
+In function ‘void* memcpy(void*, const void*, size_t)’,
+    inlined from ‘uint64_t bpftime::bpftime_hash_map::key_hash(const void*) const’ at /home/jetson/src/bpftime-proto-70f7/runtime/src/bpf_map/bpftime_hash_map.hpp:312:15,
+    inlined from ‘uint32_t bpftime::bpftime_hash_map::bucket_of(const void*) const’ at /home/jetson/src/bpftime-proto-70f7/runtime/src/bpf_map/bpftime_hash_map.hpp:329:30,
+    inlined from ‘size_t bpftime::bpftime_hash_map::chain_length_of_key(const void*) const’ at /home/jetson/src/bpftime-proto-70f7/runtime/src/bpf_map/bpftime_hash_map.hpp:904:38,
+    inlined from ‘void CATCH2_INTERNAL_TEST_20()’ at /home/jetson/src/bpftime-proto-70f7/runtime/unit-test/maps/test_bpftime_hash_map.cpp:473:2:
+/usr/include/aarch64-linux-gnu/bits/string_fortified.h:29:33: warning: array subscript ‘long unsigned int[0]’ is partly outside array bounds of ‘const uint32_t [1]’ {aka ‘const unsigned int [1]’} [-Warray-bounds=]
+   29 |   return __builtin___memcpy_chk (__dest, __src, __len,
+      |          ~~~~~~~~~~~~~~~~~~~~~~~^~~~~~~~~~~~~~~~~~~~~~
+   30 |                                  __glibc_objsize0 (__dest));
+      |                                  ~~~~~~~~~~~~~~~~~~~~~~~~~~
+/home/jetson/src/bpftime-proto-70f7/runtime/unit-test/maps/test_bpftime_hash_map.cpp: In function ‘void CATCH2_INTERNAL_TEST_20()’:
+/home/jetson/src/bpftime-proto-70f7/runtime/unit-test/maps/test_bpftime_hash_map.cpp:442:24: note: object ‘first’ of size 4
+  442 |         const uint32_t first = 1;
+      |                        ^~~~~
+In function ‘void* memcpy(void*, const void*, size_t)’,
+    inlined from ‘uint64_t bpftime::bpftime_hash_map::key_hash(const void*) const’ at /home/jetson/src/bpftime-proto-70f7/runtime/src/bpf_map/bpftime_hash_map.hpp:305:15,
+    inlined from ‘uint32_t bpftime::bpftime_hash_map::bucket_of(const void*) const’ at /home/jetson/src/bpftime-proto-70f7/runtime/src/bpf_map/bpftime_hash_map.hpp:329:30,
+    inlined from ‘size_t bpftime::bpftime_hash_map::chain_length_of_key(const void*) const’ at /home/jetson/src/bpftime-proto-70f7/runtime/src/bpf_map/bpftime_hash_map.hpp:904:38,
+    inlined from ‘void CATCH2_INTERNAL_TEST_20()’ at /home/jetson/src/bpftime-proto-70f7/runtime/unit-test/maps/test_bpftime_hash_map.cpp:473:2:
+/usr/include/aarch64-linux-gnu/bits/string_fortified.h:29:33: warning: array subscript ‘long unsigned int[0]’ is partly outside array bounds of ‘const uint32_t [1]’ {aka ‘const unsigned int [1]’} [-Warray-bounds=]
+   29 |   return __builtin___memcpy_chk (__dest, __src, __len,
+      |          ~~~~~~~~~~~~~~~~~~~~~~~^~~~~~~~~~~~~~~~~~~~~~
+   30 |                                  __glibc_objsize0 (__dest));
+      |                                  ~~~~~~~~~~~~~~~~~~~~~~~~~~
+/home/jetson/src/bpftime-proto-70f7/runtime/unit-test/maps/test_bpftime_hash_map.cpp: In function ‘void CATCH2_INTERNAL_TEST_20()’:
+/home/jetson/src/bpftime-proto-70f7/runtime/unit-test/maps/test_bpftime_hash_map.cpp:442:24: note: object ‘first’ of size 4
+  442 |         const uint32_t first = 1;
+      |                        ^~~~~
+In function ‘void* memcpy(void*, const void*, size_t)’,
+    inlined from ‘uint64_t bpftime::bpftime_hash_map::key_hash(const void*) const’ at /home/jetson/src/bpftime-proto-70f7/runtime/src/bpf_map/bpftime_hash_map.hpp:312:15,
+    inlined from ‘uint32_t bpftime::bpftime_hash_map::bucket_of(const void*) const’ at /home/jetson/src/bpftime-proto-70f7/runtime/src/bpf_map/bpftime_hash_map.hpp:329:30,
+    inlined from ‘uint32_t bpftime::bpftime_hash_map::bucket_of_key(const void*) const’ at /home/jetson/src/bpftime-proto-70f7/runtime/src/bpf_map/bpftime_hash_map.hpp:851:19,
+    inlined from ‘void CATCH2_INTERNAL_TEST_0()’ at /home/jetson/src/bpftime-proto-70f7/runtime/unit-test/maps/test_bpftime_hash_map.cpp:108:50:
+/usr/include/aarch64-linux-gnu/bits/string_fortified.h:29:33: warning: array subscript ‘long unsigned int[0]’ is partly outside array bounds of ‘int [1]’ [-Warray-bounds=]
+   29 |   return __builtin___memcpy_chk (__dest, __src, __len,
+      |          ~~~~~~~~~~~~~~~~~~~~~~~^~~~~~~~~~~~~~~~~~~~~~
+   30 |                                  __glibc_objsize0 (__dest));
+      |                                  ~~~~~~~~~~~~~~~~~~~~~~~~~~
+/home/jetson/src/bpftime-proto-70f7/runtime/unit-test/maps/test_bpftime_hash_map.cpp: In function ‘void CATCH2_INTERNAL_TEST_0()’:
+/home/jetson/src/bpftime-proto-70f7/runtime/unit-test/maps/test_bpftime_hash_map.cpp:106:21: note: object ‘key1’ of size 4
+  106 |                 int key1 = 1, key2 = 0, key3 = 0;
+      |                     ^~~~
+In function ‘void* memcpy(void*, const void*, size_t)’,
+    inlined from ‘uint64_t bpftime::bpftime_hash_map::key_hash(const void*) const’ at /home/jetson/src/bpftime-proto-70f7/runtime/src/bpf_map/bpftime_hash_map.hpp:312:15,
+    inlined from ‘uint32_t bpftime::bpftime_hash_map::bucket_of(const void*) const’ at /home/jetson/src/bpftime-proto-70f7/runtime/src/bpf_map/bpftime_hash_map.hpp:329:30,
+    inlined from ‘uint32_t bpftime::bpftime_hash_map::bucket_of_key(const void*) const’ at /home/jetson/src/bpftime-proto-70f7/runtime/src/bpf_map/bpftime_hash_map.hpp:851:19,
+    inlined from ‘void CATCH2_INTERNAL_TEST_0()’ at /home/jetson/src/bpftime-proto-70f7/runtime/unit-test/maps/test_bpftime_hash_map.cpp:108:25:
+/usr/include/aarch64-linux-gnu/bits/string_fortified.h:29:33: warning: array subscript ‘long unsigned int[0]’ is partly outside array bounds of ‘int [1]’ [-Warray-bounds=]
+   29 |   return __builtin___memcpy_chk (__dest, __src, __len,
+      |          ~~~~~~~~~~~~~~~~~~~~~~~^~~~~~~~~~~~~~~~~~~~~~
+   30 |                                  __glibc_objsize0 (__dest));
+      |                                  ~~~~~~~~~~~~~~~~~~~~~~~~~~
+/home/jetson/src/bpftime-proto-70f7/runtime/unit-test/maps/test_bpftime_hash_map.cpp: In function ‘void CATCH2_INTERNAL_TEST_0()’:
+/home/jetson/src/bpftime-proto-70f7/runtime/unit-test/maps/test_bpftime_hash_map.cpp:107:26: note: object ‘k’ of size 4
+  107 |                 for (int k = 2; key3 == 0; k++) {
+      |                          ^
+In function ‘void* memcpy(void*, const void*, size_t)’,
+    inlined from ‘uint64_t bpftime::bpftime_hash_map::key_hash(const void*) const’ at /home/jetson/src/bpftime-proto-70f7/runtime/src/bpf_map/bpftime_hash_map.hpp:305:15,
+    inlined from ‘uint32_t bpftime::bpftime_hash_map::bucket_of(const void*) const’ at /home/jetson/src/bpftime-proto-70f7/runtime/src/bpf_map/bpftime_hash_map.hpp:329:30,
+    inlined from ‘uint32_t bpftime::bpftime_hash_map::bucket_of_key(const void*) const’ at /home/jetson/src/bpftime-proto-70f7/runtime/src/bpf_map/bpftime_hash_map.hpp:851:19,
+    inlined from ‘void CATCH2_INTERNAL_TEST_0()’ at /home/jetson/src/bpftime-proto-70f7/runtime/unit-test/maps/test_bpftime_hash_map.cpp:108:25:
+/usr/include/aarch64-linux-gnu/bits/string_fortified.h:29:33: warning: array subscript ‘long unsigned int[0]’ is partly outside array bounds of ‘int [1]’ [-Warray-bounds=]
+   29 |   return __builtin___memcpy_chk (__dest, __src, __len,
+      |          ~~~~~~~~~~~~~~~~~~~~~~~^~~~~~~~~~~~~~~~~~~~~~
+   30 |                                  __glibc_objsize0 (__dest));
+      |                                  ~~~~~~~~~~~~~~~~~~~~~~~~~~
+/home/jetson/src/bpftime-proto-70f7/runtime/unit-test/maps/test_bpftime_hash_map.cpp: In function ‘void CATCH2_INTERNAL_TEST_0()’:
+/home/jetson/src/bpftime-proto-70f7/runtime/unit-test/maps/test_bpftime_hash_map.cpp:107:26: note: object ‘k’ of size 4
+  107 |                 for (int k = 2; key3 == 0; k++) {
+      |                          ^
+In function ‘void* memcpy(void*, const void*, size_t)’,
+    inlined from ‘uint64_t bpftime::bpftime_hash_map::key_hash(const void*) const’ at /home/jetson/src/bpftime-proto-70f7/runtime/src/bpf_map/bpftime_hash_map.hpp:305:15,
+    inlined from ‘uint32_t bpftime::bpftime_hash_map::bucket_of(const void*) const’ at /home/jetson/src/bpftime-proto-70f7/runtime/src/bpf_map/bpftime_hash_map.hpp:329:30,
+    inlined from ‘uint32_t bpftime::bpftime_hash_map::bucket_of_key(const void*) const’ at /home/jetson/src/bpftime-proto-70f7/runtime/src/bpf_map/bpftime_hash_map.hpp:851:19,
+    inlined from ‘void CATCH2_INTERNAL_TEST_0()’ at /home/jetson/src/bpftime-proto-70f7/runtime/unit-test/maps/test_bpftime_hash_map.cpp:108:50:
+/usr/include/aarch64-linux-gnu/bits/string_fortified.h:29:33: warning: array subscript ‘long unsigned int[0]’ is partly outside array bounds of ‘int [1]’ [-Warray-bounds=]
+   29 |   return __builtin___memcpy_chk (__dest, __src, __len,
+      |          ~~~~~~~~~~~~~~~~~~~~~~~^~~~~~~~~~~~~~~~~~~~~~
+   30 |                                  __glibc_objsize0 (__dest));
+      |                                  ~~~~~~~~~~~~~~~~~~~~~~~~~~
+/home/jetson/src/bpftime-proto-70f7/runtime/unit-test/maps/test_bpftime_hash_map.cpp: In function ‘void CATCH2_INTERNAL_TEST_0()’:
+/home/jetson/src/bpftime-proto-70f7/runtime/unit-test/maps/test_bpftime_hash_map.cpp:106:21: note: object ‘key1’ of size 4
+  106 |                 int key1 = 1, key2 = 0, key3 = 0;
+      |                     ^~~~
+In file included from /usr/include/string.h:548,
+                 from /home/jetson/src/bpftime-proto-70f7/third_party/spdlog/include/spdlog/fmt/bundled/base.h:18,
+                 from /home/jetson/src/bpftime-proto-70f7/third_party/spdlog/include/spdlog/fmt/bundled/format.h:41,
+                 from /home/jetson/src/bpftime-proto-70f7/third_party/spdlog/include/spdlog/fmt/bundled/core.h:5,
+                 from /home/jetson/src/bpftime-proto-70f7/third_party/spdlog/include/spdlog/fmt/fmt.h:24,
+                 from /home/jetson/src/bpftime-proto-70f7/third_party/spdlog/include/spdlog/common.h:50,
+                 from /home/jetson/src/bpftime-proto-70f7/third_party/spdlog/include/spdlog/spdlog.h:12,
+                 from /home/jetson/src/bpftime-proto-70f7/runtime/src/bpf_map/map_common_def.hpp:8,
+                 from /home/jetson/src/bpftime-proto-70f7/runtime/src/bpf_map/userspace/array_map.hpp:8,
+                 from /home/jetson/src/bpftime-proto-70f7/runtime/src/handler/map_handler.hpp:9,
+                 from /home/jetson/src/bpftime-proto-70f7/runtime/unit-test/maps/test_percpu_hash_locks.cpp:10:
+In function ‘void* memcpy(void*, const void*, size_t)’,
+    inlined from ‘uint64_t bpftime::bpftime_hash_map::key_hash(const void*) const’ at /home/jetson/src/bpftime-proto-70f7/runtime/src/bpf_map/bpftime_hash_map.hpp:312:15,
+    inlined from ‘uint32_t bpftime::bpftime_hash_map::bucket_of(const void*) const’ at /home/jetson/src/bpftime-proto-70f7/runtime/src/bpf_map/bpftime_hash_map.hpp:329:30,
+    inlined from ‘size_t bpftime::bpftime_hash_map::stripe_of_key(const void*) const’ at /home/jetson/src/bpftime-proto-70f7/runtime/src/bpf_map/bpftime_hash_map.hpp:856:19,
+    inlined from ‘size_t {anonymous}::stripe_of_key(bpftime::per_cpu_hash_map_impl&, uint32_t)’ at /home/jetson/src/bpftime-proto-70f7/runtime/unit-test/maps/test_percpu_hash_locks.cpp:66:43,
+    inlined from ‘void CATCH2_INTERNAL_TEST_6()’ at /home/jetson/src/bpftime-proto-70f7/runtime/unit-test/maps/test_percpu_hash_locks.cpp:190:37:
+/usr/include/aarch64-linux-gnu/bits/string_fortified.h:29:33: warning: array subscript ‘long unsigned int[0]’ is partly outside array bounds of ‘uint32_t [1]’ {aka ‘unsigned int [1]’} [-Warray-bounds=]
+   29 |   return __builtin___memcpy_chk (__dest, __src, __len,
+      |          ~~~~~~~~~~~~~~~~~~~~~~~^~~~~~~~~~~~~~~~~~~~~~
+   30 |                                  __glibc_objsize0 (__dest));
+      |                                  ~~~~~~~~~~~~~~~~~~~~~~~~~~
+In file included from /home/jetson/src/bpftime-proto-70f7/third_party/Catch2/src/catch2/../catch2/catch_test_macros.hpp:15,
+                 from /home/jetson/src/bpftime-proto-70f7/runtime/unit-test/maps/test_percpu_hash_locks.cpp:13:
+/home/jetson/src/bpftime-proto-70f7/runtime/unit-test/maps/test_percpu_hash_locks.cpp: In function ‘void CATCH2_INTERNAL_TEST_6()’:
+/home/jetson/src/bpftime-proto-70f7/third_party/Catch2/src/catch2/../catch2/internal/catch_test_registry.hpp:89:63: note: object ‘key’ of size 4
+   89 |         INTERNAL_CATCH_TESTCASE2( INTERNAL_CATCH_UNIQUE_NAME( CATCH2_INTERNAL_TEST_ ), __VA_ARGS__ )
+      |                                                               ^~~~~~~~~~~~~~~~~~~~~
+/home/jetson/src/bpftime-proto-70f7/third_party/Catch2/src/catch2/../catch2/internal/catch_test_registry.hpp:87:21: note: in definition of macro ‘INTERNAL_CATCH_TESTCASE2’
+   87 |         static void TestName()
+      |                     ^~~~~~~~
+/home/jetson/src/bpftime-proto-70f7/third_party/Catch2/src/catch2/../catch2/internal/catch_unique_name.hpp:13:55: note: in expansion of macro ‘INTERNAL_CATCH_UNIQUE_NAME_LINE2’
+   13 | #define INTERNAL_CATCH_UNIQUE_NAME_LINE( name, line ) INTERNAL_CATCH_UNIQUE_NAME_LINE2( name, line )
+      |                                                       ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/home/jetson/src/bpftime-proto-70f7/third_party/Catch2/src/catch2/../catch2/internal/catch_unique_name.hpp:15:46: note: in expansion of macro ‘INTERNAL_CATCH_UNIQUE_NAME_LINE’
+   15 | #  define INTERNAL_CATCH_UNIQUE_NAME( name ) INTERNAL_CATCH_UNIQUE_NAME_LINE( name, __COUNTER__ )
+      |                                              ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/home/jetson/src/bpftime-proto-70f7/third_party/Catch2/src/catch2/../catch2/internal/catch_test_registry.hpp:89:35: note: in expansion of macro ‘INTERNAL_CATCH_UNIQUE_NAME’
+   89 |         INTERNAL_CATCH_TESTCASE2( INTERNAL_CATCH_UNIQUE_NAME( CATCH2_INTERNAL_TEST_ ), __VA_ARGS__ )
+      |                                   ^~~~~~~~~~~~~~~~~~~~~~~~~~
+/home/jetson/src/bpftime-proto-70f7/third_party/Catch2/src/catch2/../catch2/catch_test_macros.hpp:142:28: note: in expansion of macro ‘INTERNAL_CATCH_TESTCASE’
+  142 |   #define TEST_CASE( ... ) INTERNAL_CATCH_TESTCASE( __VA_ARGS__ )
+      |                            ^~~~~~~~~~~~~~~~~~~~~~~
+/home/jetson/src/bpftime-proto-70f7/runtime/unit-test/maps/test_percpu_hash_locks.cpp:181:1: note: in expansion of macro ‘TEST_CASE’
+  181 | TEST_CASE("per-cpu hash updates of an existing key wait for its stripe",
+      | ^~~~~~~~~
+In function ‘void* memcpy(void*, const void*, size_t)’,
+    inlined from ‘uint64_t bpftime::bpftime_hash_map::key_hash(const void*) const’ at /home/jetson/src/bpftime-proto-70f7/runtime/src/bpf_map/bpftime_hash_map.hpp:305:15,
+    inlined from ‘uint32_t bpftime::bpftime_hash_map::bucket_of(const void*) const’ at /home/jetson/src/bpftime-proto-70f7/runtime/src/bpf_map/bpftime_hash_map.hpp:329:30,
+    inlined from ‘size_t bpftime::bpftime_hash_map::stripe_of_key(const void*) const’ at /home/jetson/src/bpftime-proto-70f7/runtime/src/bpf_map/bpftime_hash_map.hpp:856:19,
+    inlined from ‘size_t {anonymous}::stripe_of_key(bpftime::per_cpu_hash_map_impl&, uint32_t)’ at /home/jetson/src/bpftime-proto-70f7/runtime/unit-test/maps/test_percpu_hash_locks.cpp:66:43,
+    inlined from ‘void CATCH2_INTERNAL_TEST_6()’ at /home/jetson/src/bpftime-proto-70f7/runtime/unit-test/maps/test_percpu_hash_locks.cpp:190:37:
+/usr/include/aarch64-linux-gnu/bits/string_fortified.h:29:33: warning: array subscript ‘long unsigned int[0]’ is partly outside array bounds of ‘uint32_t [1]’ {aka ‘unsigned int [1]’} [-Warray-bounds=]
+   29 |   return __builtin___memcpy_chk (__dest, __src, __len,
+      |          ~~~~~~~~~~~~~~~~~~~~~~~^~~~~~~~~~~~~~~~~~~~~~
+   30 |                                  __glibc_objsize0 (__dest));
+      |                                  ~~~~~~~~~~~~~~~~~~~~~~~~~~
+/home/jetson/src/bpftime-proto-70f7/runtime/unit-test/maps/test_percpu_hash_locks.cpp: In function ‘void CATCH2_INTERNAL_TEST_6()’:
+/home/jetson/src/bpftime-proto-70f7/third_party/Catch2/src/catch2/../catch2/internal/catch_test_registry.hpp:89:63: note: object ‘key’ of size 4
+   89 |         INTERNAL_CATCH_TESTCASE2( INTERNAL_CATCH_UNIQUE_NAME( CATCH2_INTERNAL_TEST_ ), __VA_ARGS__ )
+      |                                                               ^~~~~~~~~~~~~~~~~~~~~
+/home/jetson/src/bpftime-proto-70f7/third_party/Catch2/src/catch2/../catch2/internal/catch_test_registry.hpp:87:21: note: in definition of macro ‘INTERNAL_CATCH_TESTCASE2’
+   87 |         static void TestName()
+      |                     ^~~~~~~~
+/home/jetson/src/bpftime-proto-70f7/third_party/Catch2/src/catch2/../catch2/internal/catch_unique_name.hpp:13:55: note: in expansion of macro ‘INTERNAL_CATCH_UNIQUE_NAME_LINE2’
+   13 | #define INTERNAL_CATCH_UNIQUE_NAME_LINE( name, line ) INTERNAL_CATCH_UNIQUE_NAME_LINE2( name, line )
+      |                                                       ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/home/jetson/src/bpftime-proto-70f7/third_party/Catch2/src/catch2/../catch2/internal/catch_unique_name.hpp:15:46: note: in expansion of macro ‘INTERNAL_CATCH_UNIQUE_NAME_LINE’
+   15 | #  define INTERNAL_CATCH_UNIQUE_NAME( name ) INTERNAL_CATCH_UNIQUE_NAME_LINE( name, __COUNTER__ )
+      |                                              ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/home/jetson/src/bpftime-proto-70f7/third_party/Catch2/src/catch2/../catch2/internal/catch_test_registry.hpp:89:35: note: in expansion of macro ‘INTERNAL_CATCH_UNIQUE_NAME’
+   89 |         INTERNAL_CATCH_TESTCASE2( INTERNAL_CATCH_UNIQUE_NAME( CATCH2_INTERNAL_TEST_ ), __VA_ARGS__ )
+      |                                   ^~~~~~~~~~~~~~~~~~~~~~~~~~
+/home/jetson/src/bpftime-proto-70f7/third_party/Catch2/src/catch2/../catch2/catch_test_macros.hpp:142:28: note: in expansion of macro ‘INTERNAL_CATCH_TESTCASE’
+  142 |   #define TEST_CASE( ... ) INTERNAL_CATCH_TESTCASE( __VA_ARGS__ )
+      |                            ^~~~~~~~~~~~~~~~~~~~~~~
+/home/jetson/src/bpftime-proto-70f7/runtime/unit-test/maps/test_percpu_hash_locks.cpp:181:1: note: in expansion of macro ‘TEST_CASE’
+  181 | TEST_CASE("per-cpu hash updates of an existing key wait for its stripe",
+      | ^~~~~~~~~
+In function ‘void* memcpy(void*, const void*, size_t)’,
+    inlined from ‘uint64_t bpftime::bpftime_hash_map::key_hash(const void*) const’ at /home/jetson/src/bpftime-proto-70f7/runtime/src/bpf_map/bpftime_hash_map.hpp:312:15,
+    inlined from ‘uint32_t bpftime::bpftime_hash_map::bucket_of(const void*) const’ at /home/jetson/src/bpftime-proto-70f7/runtime/src/bpf_map/bpftime_hash_map.hpp:329:30,
+    inlined from ‘size_t bpftime::bpftime_hash_map::stripe_of_key(const void*) const’ at /home/jetson/src/bpftime-proto-70f7/runtime/src/bpf_map/bpftime_hash_map.hpp:856:19,
+    inlined from ‘void CATCH2_INTERNAL_TEST_2()’ at /home/jetson/src/bpftime-proto-70f7/runtime/unit-test/maps/test_percpu_hash_locks.cpp:157:44:
+/usr/include/aarch64-linux-gnu/bits/string_fortified.h:29:33: warning: array subscript ‘long unsigned int[0]’ is partly outside array bounds of ‘const uint32_t [1]’ {aka ‘const unsigned int [1]’} [-Warray-bounds=]
+   29 |   return __builtin___memcpy_chk (__dest, __src, __len,
+      |          ~~~~~~~~~~~~~~~~~~~~~~~^~~~~~~~~~~~~~~~~~~~~~
+   30 |                                  __glibc_objsize0 (__dest));
+      |                                  ~~~~~~~~~~~~~~~~~~~~~~~~~~
+/home/jetson/src/bpftime-proto-70f7/runtime/unit-test/maps/test_percpu_hash_locks.cpp: In function ‘void CATCH2_INTERNAL_TEST_2()’:
+/home/jetson/src/bpftime-proto-70f7/runtime/unit-test/maps/test_percpu_hash_locks.cpp:155:32: note: object ‘k3’ of size 4
+  155 |                 const uint32_t k3 = 33;
+      |                                ^~
+In function ‘void* memcpy(void*, const void*, size_t)’,
+    inlined from ‘uint64_t bpftime::bpftime_hash_map::key_hash(const void*) const’ at /home/jetson/src/bpftime-proto-70f7/runtime/src/bpf_map/bpftime_hash_map.hpp:305:15,
+    inlined from ‘uint32_t bpftime::bpftime_hash_map::bucket_of(const void*) const’ at /home/jetson/src/bpftime-proto-70f7/runtime/src/bpf_map/bpftime_hash_map.hpp:329:30,
+    inlined from ‘size_t bpftime::bpftime_hash_map::stripe_of_key(const void*) const’ at /home/jetson/src/bpftime-proto-70f7/runtime/src/bpf_map/bpftime_hash_map.hpp:856:19,
+    inlined from ‘void CATCH2_INTERNAL_TEST_2()’ at /home/jetson/src/bpftime-proto-70f7/runtime/unit-test/maps/test_percpu_hash_locks.cpp:157:44:
+/usr/include/aarch64-linux-gnu/bits/string_fortified.h:29:33: warning: array subscript ‘long unsigned int[0]’ is partly outside array bounds of ‘const uint32_t [1]’ {aka ‘const unsigned int [1]’} [-Warray-bounds=]
+   29 |   return __builtin___memcpy_chk (__dest, __src, __len,
+      |          ~~~~~~~~~~~~~~~~~~~~~~~^~~~~~~~~~~~~~~~~~~~~~
+   30 |                                  __glibc_objsize0 (__dest));
+      |                                  ~~~~~~~~~~~~~~~~~~~~~~~~~~
+/home/jetson/src/bpftime-proto-70f7/runtime/unit-test/maps/test_percpu_hash_locks.cpp: In function ‘void CATCH2_INTERNAL_TEST_2()’:
+/home/jetson/src/bpftime-proto-70f7/runtime/unit-test/maps/test_percpu_hash_locks.cpp:155:32: note: object ‘k3’ of size 4
+  155 |                 const uint32_t k3 = 33;
+      |                                ^~
+[ 79%] Building CXX object runtime/unit-test/CMakeFiles/bpftime_runtime_tests.dir/maps/test_map_create_checks.cpp.o
+[ 79%] Building CXX object runtime/unit-test/CMakeFiles/bpftime_runtime_tests.dir/maps/test_gpu_map_without_ipc.cpp.o
+[ 80%] Building CXX object runtime/unit-test/CMakeFiles/bpftime_runtime_tests.dir/maps/test_gpu_device_hash.cpp.o
+[ 80%] Building CXX object runtime/unit-test/CMakeFiles/bpftime_runtime_tests.dir/maps/test_gpu_record_stream.cpp.o
+[ 80%] Building CXX object runtime/unit-test/CMakeFiles/bpftime_runtime_tests.dir/maps/test_map_usage_stats.cpp.o
+[ 80%] Building CXX object runtime/unit-test/CMakeFiles/bpftime_runtime_tests.dir/maps/test_kernel_user_maps.cpp.o
+[ 80%] Building CXX object runtime/unit-test/CMakeFiles/bpftime_runtime_tests.dir/maps/test_map_flags_enforcement.cpp.o
+[ 80%] Building CXX object runtime/unit-test/CMakeFiles/bpftime_runtime_tests.dir/__/fuzz/map_ops_fuzzer.cpp.o
+[ 80%] Building CXX object runtime/unit-test/CMakeFiles/bpftime_runtime_tests.dir/test_bpftime_shm_json.cpp.o
+In file included from /usr/include/string.h:548,
+                 from /usr/include/c++/13/cstring:42,
+                 from /usr/include/boost/interprocess/errors.hpp:44,
+                 from /usr/include/boost/interprocess/detail/os_file_functions.hpp:24,
+                 from /usr/include/boost/interprocess/detail/managed_memory_impl.hpp:27,
+                 from /usr/include/boost/interprocess/managed_shared_memory.hpp:25,
+                 from /home/jetson/src/bpftime-proto-70f7/runtime/unit-test/maps/test_gpu_device_hash.cpp:9:
+In function ‘void* memcpy(void*, const void*, size_t)’,
+    inlined from ‘uint64_t bpftime::bpftime_hash_map::key_hash(const void*) const’ at /home/jetson/src/bpftime-proto-70f7/runtime/src/bpf_map/bpftime_hash_map.hpp:312:15,
+    inlined from ‘uint32_t bpftime::bpftime_hash_map::bucket_of(const void*) const’ at /home/jetson/src/bpftime-proto-70f7/runtime/src/bpf_map/bpftime_hash_map.hpp:329:30,
+    inlined from ‘size_t bpftime::bpftime_hash_map::stripe_of_key(const void*) const’ at /home/jetson/src/bpftime-proto-70f7/runtime/src/bpf_map/bpftime_hash_map.hpp:856:19,
+    inlined from ‘void CATCH2_INTERNAL_TEST_16()’ at /home/jetson/src/bpftime-proto-70f7/runtime/unit-test/maps/test_gpu_device_hash.cpp:708:43:
+/usr/include/aarch64-linux-gnu/bits/string_fortified.h:29:33: warning: array subscript ‘long unsigned int[0]’ is partly outside array bounds of ‘const uint32_t [1]’ {aka ‘const unsigned int [1]’} [-Warray-bounds=]
+   29 |   return __builtin___memcpy_chk (__dest, __src, __len,
+      |          ~~~~~~~~~~~~~~~~~~~~~~~^~~~~~~~~~~~~~~~~~~~~~
+   30 |                                  __glibc_objsize0 (__dest));
+      |                                  ~~~~~~~~~~~~~~~~~~~~~~~~~~
+/home/jetson/src/bpftime-proto-70f7/runtime/unit-test/maps/test_gpu_device_hash.cpp: In function ‘void CATCH2_INTERNAL_TEST_16()’:
+/home/jetson/src/bpftime-proto-70f7/runtime/unit-test/maps/test_gpu_device_hash.cpp:707:24: note: object ‘k’ of size 4
+  707 |         const uint32_t k = 42; // a prefilled key: its stripe has a key
+      |                        ^
+In function ‘void* memcpy(void*, const void*, size_t)’,
+    inlined from ‘uint64_t bpftime::bpftime_hash_map::key_hash(const void*) const’ at /home/jetson/src/bpftime-proto-70f7/runtime/src/bpf_map/bpftime_hash_map.hpp:305:15,
+    inlined from ‘uint32_t bpftime::bpftime_hash_map::bucket_of(const void*) const’ at /home/jetson/src/bpftime-proto-70f7/runtime/src/bpf_map/bpftime_hash_map.hpp:329:30,
+    inlined from ‘size_t bpftime::bpftime_hash_map::stripe_of_key(const void*) const’ at /home/jetson/src/bpftime-proto-70f7/runtime/src/bpf_map/bpftime_hash_map.hpp:856:19,
+    inlined from ‘void CATCH2_INTERNAL_TEST_16()’ at /home/jetson/src/bpftime-proto-70f7/runtime/unit-test/maps/test_gpu_device_hash.cpp:708:43:
+/usr/include/aarch64-linux-gnu/bits/string_fortified.h:29:33: warning: array subscript ‘long unsigned int[0]’ is partly outside array bounds of ‘const uint32_t [1]’ {aka ‘const unsigned int [1]’} [-Warray-bounds=]
+   29 |   return __builtin___memcpy_chk (__dest, __src, __len,
+      |          ~~~~~~~~~~~~~~~~~~~~~~~^~~~~~~~~~~~~~~~~~~~~~
+   30 |                                  __glibc_objsize0 (__dest));
+      |                                  ~~~~~~~~~~~~~~~~~~~~~~~~~~
+/home/jetson/src/bpftime-proto-70f7/runtime/unit-test/maps/test_gpu_device_hash.cpp: In function ‘void CATCH2_INTERNAL_TEST_16()’:
+/home/jetson/src/bpftime-proto-70f7/runtime/unit-test/maps/test_gpu_device_hash.cpp:707:24: note: object ‘k’ of size 4
+  707 |         const uint32_t k = 42; // a prefilled key: its stripe has a key
+      |                        ^
+[ 80%] Building CXX object runtime/unit-test/CMakeFiles/bpftime_runtime_tests.dir/test_probe.cpp.o
+[ 80%] Building CXX object runtime/unit-test/CMakeFiles/bpftime_runtime_tests.dir/test_shm_allocation_failure.cpp.o
+[ 80%] Building CXX object runtime/unit-test/CMakeFiles/bpftime_runtime_tests.dir/test_prog_after_shm_release.cpp.o
+[ 80%] Building CXX object runtime/unit-test/CMakeFiles/bpftime_runtime_tests.dir/test_epoll.cpp.o
+[ 82%] Building CXX object runtime/unit-test/CMakeFiles/bpftime_runtime_tests.dir/tailcall/test_user_to_kernel_tailcall.cpp.o
+[ 82%] Building CXX object runtime/unit-test/CMakeFiles/bpftime_runtime_tests.dir/attach_with_ebpf/test_attach_filter_with_ebpf.cpp.o
+In file included from /usr/include/c++/13/ios:45,
+                 from /usr/include/c++/13/ostream:40,
+                 from /home/jetson/src/bpftime-proto-70f7/third_party/Catch2/src/catch2/../catch2/internal/catch_reusable_string_stream.hpp:15,
+                 from /home/jetson/src/bpftime-proto-70f7/third_party/Catch2/src/catch2/../catch2/catch_tostring.hpp:19,
+                 from /home/jetson/src/bpftime-proto-70f7/third_party/Catch2/src/catch2/../catch2/internal/catch_decomposer.hpp:11,
+                 from /home/jetson/src/bpftime-proto-70f7/third_party/Catch2/src/catch2/../catch2/internal/catch_assertion_handler.hpp:12,
+                 from /home/jetson/src/bpftime-proto-70f7/third_party/Catch2/src/catch2/../catch2/internal/catch_test_macro_impl.hpp:12,
+                 from /home/jetson/src/bpftime-proto-70f7/third_party/Catch2/src/catch2/../catch2/catch_test_macros.hpp:11,
+                 from /home/jetson/src/bpftime-proto-70f7/runtime/unit-test/test_shm_allocation_failure.cpp:6:
+In member function ‘std::basic_streambuf<_CharT, _Traits>::char_type* std::basic_streambuf<_CharT, _Traits>::egptr() const [with _CharT = char; _Traits = std::char_traits<char>]’,
+    inlined from ‘std::basic_streambuf<_CharT, _Traits>::int_type std::basic_streambuf<_CharT, _Traits>::sbumpc() [with _CharT = char; _Traits = std::char_traits<char>]’ at /usr/include/c++/13/streambuf:326:49,
+    inlined from ‘std::istreambuf_iterator<_CharT, _Traits>& std::istreambuf_iterator<_CharT, _Traits>::operator++() [with _CharT = char; _Traits = std::char_traits<char>]’ at /usr/include/c++/13/bits/streambuf_iterator.h:173:17,
+    inlined from ‘constexpr void std::__cxx11::basic_string<_CharT, _Traits, _Alloc>::_M_construct(_InIterator, _InIterator, std::input_iterator_tag) [with _InIterator = std::istreambuf_iterator<char, std::char_traits<char> >; _CharT = char; _Traits = std::char_traits<char>; _Alloc = std::allocator<char>]’ at /usr/include/c++/13/bits/basic_string.tcc:182:6,
+    inlined from ‘constexpr std::__cxx11::basic_string<_CharT, _Traits, _Alloc>::basic_string(_InputIterator, _InputIterator, const _Alloc&) [with _InputIterator = std::istreambuf_iterator<char, std::char_traits<char> >; <template-parameter-2-2> = void; _CharT = char; _Traits = std::char_traits<char>; _Alloc = std::allocator<char>]’ at /usr/include/c++/13/bits/basic_string.h:765:16,
+    inlined from ‘void CATCH2_INTERNAL_TEST_10()’ at /home/jetson/src/bpftime-proto-70f7/runtime/unit-test/test_shm_allocation_failure.cpp:402:64:
+/usr/include/c++/13/streambuf:495:30: warning: potential null pointer dereference [-Wnull-dereference]
+  495 |       egptr() const { return _M_in_end; }
+      |                              ^~~~~~~~~
+In member function ‘std::basic_streambuf<_CharT, _Traits>::char_type* std::basic_streambuf<_CharT, _Traits>::gptr() const [with _CharT = char; _Traits = std::char_traits<char>]’,
+    inlined from ‘std::basic_streambuf<_CharT, _Traits>::int_type std::basic_streambuf<_CharT, _Traits>::sbumpc() [with _CharT = char; _Traits = std::char_traits<char>]’ at /usr/include/c++/13/streambuf:326:33,
+    inlined from ‘std::istreambuf_iterator<_CharT, _Traits>& std::istreambuf_iterator<_CharT, _Traits>::operator++() [with _CharT = char; _Traits = std::char_traits<char>]’ at /usr/include/c++/13/bits/streambuf_iterator.h:173:17,
+    inlined from ‘constexpr void std::__cxx11::basic_string<_CharT, _Traits, _Alloc>::_M_construct(_InIterator, _InIterator, std::input_iterator_tag) [with _InIterator = std::istreambuf_iterator<char, std::char_traits<char> >; _CharT = char; _Traits = std::char_traits<char>; _Alloc = std::allocator<char>]’ at /usr/include/c++/13/bits/basic_string.tcc:182:6,
+    inlined from ‘constexpr std::__cxx11::basic_string<_CharT, _Traits, _Alloc>::basic_string(_InputIterator, _InputIterator, const _Alloc&) [with _InputIterator = std::istreambuf_iterator<char, std::char_traits<char> >; <template-parameter-2-2> = void; _CharT = char; _Traits = std::char_traits<char>; _Alloc = std::allocator<char>]’ at /usr/include/c++/13/bits/basic_string.h:765:16,
+    inlined from ‘void CATCH2_INTERNAL_TEST_10()’ at /home/jetson/src/bpftime-proto-70f7/runtime/unit-test/test_shm_allocation_failure.cpp:402:64:
+/usr/include/c++/13/streambuf:492:30: warning: potential null pointer dereference [-Wnull-dereference]
+  492 |       gptr()  const { return _M_in_cur;  }
+      |                              ^~~~~~~~~
+In member function ‘std::basic_streambuf<_CharT, _Traits>::char_type* std::basic_streambuf<_CharT, _Traits>::egptr() const [with _CharT = char; _Traits = std::char_traits<char>]’,
+    inlined from ‘std::basic_streambuf<_CharT, _Traits>::int_type std::basic_streambuf<_CharT, _Traits>::sbumpc() [with _CharT = char; _Traits = std::char_traits<char>]’ at /usr/include/c++/13/streambuf:326:49,
+    inlined from ‘std::istreambuf_iterator<_CharT, _Traits>& std::istreambuf_iterator<_CharT, _Traits>::operator++() [with _CharT = char; _Traits = std::char_traits<char>]’ at /usr/include/c++/13/bits/streambuf_iterator.h:173:17,
+    inlined from ‘constexpr void std::__cxx11::basic_string<_CharT, _Traits, _Alloc>::_M_construct(_InIterator, _InIterator, std::input_iterator_tag) [with _InIterator = std::istreambuf_iterator<char, std::char_traits<char> >; _CharT = char; _Traits = std::char_traits<char>; _Alloc = std::allocator<char>]’ at /usr/include/c++/13/bits/basic_string.tcc:209:6,
+    inlined from ‘constexpr std::__cxx11::basic_string<_CharT, _Traits, _Alloc>::basic_string(_InputIterator, _InputIterator, const _Alloc&) [with _InputIterator = std::istreambuf_iterator<char, std::char_traits<char> >; <template-parameter-2-2> = void; _CharT = char; _Traits = std::char_traits<char>; _Alloc = std::allocator<char>]’ at /usr/include/c++/13/bits/basic_string.h:765:16,
+    inlined from ‘void CATCH2_INTERNAL_TEST_10()’ at /home/jetson/src/bpftime-proto-70f7/runtime/unit-test/test_shm_allocation_failure.cpp:402:64:
+/usr/include/c++/13/streambuf:495:30: warning: potential null pointer dereference [-Wnull-dereference]
+  495 |       egptr() const { return _M_in_end; }
+      |                              ^~~~~~~~~
+In member function ‘std::basic_streambuf<_CharT, _Traits>::char_type* std::basic_streambuf<_CharT, _Traits>::gptr() const [with _CharT = char; _Traits = std::char_traits<char>]’,
+    inlined from ‘std::basic_streambuf<_CharT, _Traits>::int_type std::basic_streambuf<_CharT, _Traits>::sbumpc() [with _CharT = char; _Traits = std::char_traits<char>]’ at /usr/include/c++/13/streambuf:326:33,
+    inlined from ‘std::istreambuf_iterator<_CharT, _Traits>& std::istreambuf_iterator<_CharT, _Traits>::operator++() [with _CharT = char; _Traits = std::char_traits<char>]’ at /usr/include/c++/13/bits/streambuf_iterator.h:173:17,
+    inlined from ‘constexpr void std::__cxx11::basic_string<_CharT, _Traits, _Alloc>::_M_construct(_InIterator, _InIterator, std::input_iterator_tag) [with _InIterator = std::istreambuf_iterator<char, std::char_traits<char> >; _CharT = char; _Traits = std::char_traits<char>; _Alloc = std::allocator<char>]’ at /usr/include/c++/13/bits/basic_string.tcc:209:6,
+    inlined from ‘constexpr std::__cxx11::basic_string<_CharT, _Traits, _Alloc>::basic_string(_InputIterator, _InputIterator, const _Alloc&) [with _InputIterator = std::istreambuf_iterator<char, std::char_traits<char> >; <template-parameter-2-2> = void; _CharT = char; _Traits = std::char_traits<char>; _Alloc = std::allocator<char>]’ at /usr/include/c++/13/bits/basic_string.h:765:16,
+    inlined from ‘void CATCH2_INTERNAL_TEST_10()’ at /home/jetson/src/bpftime-proto-70f7/runtime/unit-test/test_shm_allocation_failure.cpp:402:64:
+/usr/include/c++/13/streambuf:492:30: warning: potential null pointer dereference [-Wnull-dereference]
+  492 |       gptr()  const { return _M_in_cur;  }
+      |                              ^~~~~~~~~
+[ 82%] Building CXX object runtime/unit-test/CMakeFiles/bpftime_runtime_tests.dir/attach_with_ebpf/test_attach_uprobe_with_ebpf.cpp.o
+[ 82%] Building CXX object runtime/unit-test/CMakeFiles/bpftime_runtime_tests.dir/attach_with_ebpf/test_shm_progs_attach.cpp.o
+[ 82%] Building CXX object runtime/unit-test/CMakeFiles/bpftime_runtime_tests.dir/test_aot_cache.cpp.o
+In file included from /home/jetson/src/bpftime-proto-70f7/third_party/Catch2/src/catch2/../catch2/catch_test_macros.hpp:15,
+                 from /home/jetson/src/bpftime-proto-70f7/runtime/unit-test/attach_with_ebpf/test_shm_progs_attach.cpp:27:
+/home/jetson/src/bpftime-proto-70f7/third_party/Catch2/src/catch2/../catch2/internal/catch_test_registry.hpp:81:30: warning: ‘optnone’ attribute directive ignored [-Wattributes]
+   81 |         static void TestName(); \
+      |                              ^
+/home/jetson/src/bpftime-proto-70f7/third_party/Catch2/src/catch2/../catch2/internal/catch_test_registry.hpp:89:9: note: in expansion of macro ‘INTERNAL_CATCH_TESTCASE2’
+   89 |         INTERNAL_CATCH_TESTCASE2( INTERNAL_CATCH_UNIQUE_NAME( CATCH2_INTERNAL_TEST_ ), __VA_ARGS__ )
+      |         ^~~~~~~~~~~~~~~~~~~~~~~~
+/home/jetson/src/bpftime-proto-70f7/third_party/Catch2/src/catch2/../catch2/catch_test_macros.hpp:142:28: note: in expansion of macro ‘INTERNAL_CATCH_TESTCASE’
+  142 |   #define TEST_CASE( ... ) INTERNAL_CATCH_TESTCASE( __VA_ARGS__ )
+      |                            ^~~~~~~~~~~~~~~~~~~~~~~
+/home/jetson/src/bpftime-proto-70f7/runtime/unit-test/attach_with_ebpf/test_shm_progs_attach.cpp:196:26: note: in expansion of macro ‘TEST_CASE’
+  196 | __attribute__((optnone)) TEST_CASE("Test shm progs attach")
+      |                          ^~~~~~~~~
+[ 82%] Building CXX object runtime/unit-test/CMakeFiles/bpftime_runtime_tests.dir/cuda/test_cuda_compile.cpp.o
+[ 82%] Building CXX object runtime/unit-test/CMakeFiles/bpftime_runtime_tests.dir/cuda/test_cuda_host_call.cpp.o
+[ 82%] Building CXX object runtime/unit-test/CMakeFiles/bpftime_runtime_tests.dir/cuda/test_cuda_no_device.cpp.o
+[ 83%] Building CXX object runtime/unit-test/CMakeFiles/bpftime_runtime_tests.dir/cuda/test_gpu_devhash_device.cpp.o
+[ 83%] Building CXX object runtime/unit-test/CMakeFiles/bpftime_runtime_tests.dir/cuda/test_gpu_recstream_device.cpp.o
+[ 83%] Building CXX object runtime/unit-test/CMakeFiles/bpftime_runtime_tests.dir/cuda/test_gpu_device_array.cpp.o
+[ 83%] Building CXX object runtime/unit-test/CMakeFiles/bpftime_runtime_tests.dir/cuda/test_gpu_tl_byvalue.cpp.o
+[ 83%] Building CXX object runtime/unit-test/CMakeFiles/bpftime_runtime_tests.dir/__/syscall-server/syscall_server_utils.cpp.o
+[ 83%] Building CXX object runtime/unit-test/CMakeFiles/bpftime_runtime_tests.dir/__/syscall-server/syscall_context.cpp.o
+[ 83%] Linking CXX executable bpftime_runtime_tests
+[100%] Built target bpftime_runtime_tests
+[  0%] Built target gpu_maps_emit
+[  0%] Built target gpu_maps_store
+[  6%] Built target spdlog
+[  9%] Built target FridaGum
+[ 12%] Built target gpu_maps_deliver
+[ 16%] Built target llvmbpf_vm
+[ 19%] Built target nv_attach_impl_ptx_compiler
+[ 77%] Built target Catch2
+[ 80%] Built target ptxpass_core
+[ 80%] Built target Catch2WithMain
+[ 80%] Built target ptxpass_kretprobe
+[ 83%] Built target ptxpass_kprobe_entry
+[ 83%] Built target ptxpass_kprobe_memcapture
+[ 90%] Built target bpftime_nv_attach_impl
+[ 90%] Building CXX object attach/nv_attach_impl/test/CMakeFiles/bpftime_nv_attach_tests.dir/test_sum_map_routing.cpp.o
+[ 93%] Building CXX object attach/nv_attach_impl/test/CMakeFiles/bpftime_nv_attach_tests.dir/test_special_register_routing.cpp.o
+[ 93%] Building CXX object attach/nv_attach_impl/test/CMakeFiles/bpftime_nv_attach_tests.dir/test_device_array_routing.cpp.o
+[ 93%] Building CXX object attach/nv_attach_impl/test/CMakeFiles/bpftime_nv_attach_tests.dir/test_hash_map_routing.cpp.o
+[ 93%] Building CXX object attach/nv_attach_impl/test/CMakeFiles/bpftime_nv_attach_tests.dir/test_thread_local_byvalue.cpp.o
+[ 93%] Building CXX object attach/nv_attach_impl/test/CMakeFiles/bpftime_nv_attach_tests.dir/test_devhash_layout.cpp.o
+[ 93%] Building CXX object attach/nv_attach_impl/test/CMakeFiles/bpftime_nv_attach_tests.dir/test_recstream_layout.cpp.o
+[ 96%] Building CXX object attach/nv_attach_impl/test/CMakeFiles/bpftime_nv_attach_tests.dir/test_recstream_routing.cpp.o
+[ 96%] Linking CXX executable bpftime_nv_attach_tests
+[100%] Built target bpftime_nv_attach_tests
+[ 50%] Built target spdlog
+[ 75%] Built target llvmbpf_vm
+[100%] Built target ptxpass_core
+[100%] Built target ptxpass_kprobe_entry
+[ 50%] Built target spdlog
+[ 75%] Built target llvmbpf_vm
+[100%] Built target ptxpass_core
+[100%] Built target ptxpass_kretprobe
+[ 40%] Built target spdlog
+[ 60%] Built target llvmbpf_vm
+[ 80%] Built target ptxpass_core
+[100%] Built target ptxpass_kprobe_memcapture
+[  0%] Built target gpu_maps_emit
+[  0%] Building CXX object gpu_maps/CMakeFiles/gpu_maps_emit_c.dir/capi/gpu_maps_emit_c.cpp.o
+[100%] Linking CXX shared library libgpu_maps_emit_c.so
+[100%] Built target gpu_maps_emit_c
+[  0%] Built target gpu_maps_store
+[ 50%] Built target gpu_maps_deliver
+[100%] Building CXX object gpu_maps/CMakeFiles/gpu_maps_stream_c.dir/capi/gpu_maps_stream_c.cpp.o
+[100%] Linking CXX shared library libgpu_maps_stream_c.so
+[100%] Built target gpu_maps_stream_c

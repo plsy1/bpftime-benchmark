@@ -1,0 +1,28 @@
+build rc=0
+7
+dumps rc=0
+C3 dumps: files 71 identical to w2 71 other 0
+recstream rc=0
+other rc=0
+nodevice rc=0
+nvattach rc=1
+g-recstream: All tests passed (41279 assertions in 27 test cases)
+g-other: All tests passed (10137 assertions in 81 test cases)
+g-nodevice: All tests passed (15 assertions in 1 test case)
+g-nvattach: test cases:    133 |    132 passed | 1 failed
+/home/jetson/src/bpftime-proto-70f7/attach/nv_attach_impl/test/test_ptx_failure.cpp:25: FAILED:
+recwait rc=2
+device_forms rc=1
+Traceback (most recent call last):
+  File "/home/jetson/src/gpu-maps/test/device_forms/check.py", line 72, in <module>
+    subprocess.run(['nvcc', '-O2', '-arch=native', '--expt-relaxed-constexpr', '-I', os.environ.get('GPU_MAPS_DEVICE_DIR', os.path.join(ROOT, 'device')),
+  File "/usr/lib/python3.12/subprocess.py", line 548, in run
+    with Popen(*popenargs, **kwargs) as process:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 1026, in __init__
+    self._execute_child(args, executable, preexec_fn, close_fds,
+  File "/usr/lib/python3.12/subprocess.py", line 1955, in _execute_child
+    raise child_exception_type(errno_num, err_msg, err_filename)
+FileNotFoundError: [Errno 2] No such file or directory: 'nvcc'
+0
+exit 1
