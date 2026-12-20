@@ -1226,3 +1226,9 @@ and fp16 convolution.
 - Correction to the entry above: gpu-maps holds four maps (sum array, per-thread array, device
   hash map, record stream), all now usable by both probe routes; the thread-local map (1530)
   stays in bpftime.
+
+- 0.1.1 (packaging only, gpu-maps a778cc9): a movable install, the license in it, C libraries
+  that export only the C interface, and CI/CD on GitHub: every push also builds all five
+  libraries for x86_64 Linux in a CUDA 12.4 container (tests without a GPU, the install used by
+  a C and a CUDA project); a v* tag attaches that package to the release. Built and linked by
+  the CI, not run on an x86_64 GPU.
