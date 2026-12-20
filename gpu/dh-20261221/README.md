@@ -2,7 +2,7 @@
 
 Rules: [RULES-dh.md](RULES-dh.md) (written before the change). gpu-maps 1f19dcd -> 5c8bbea.
 
-**Kept by the rule as written. Decision: pending (user).**
+**Kept by the rule as written. Decision: kept (user 12-21: "保留并推送").**
 
 ## What is added (device/gpu_maps.cuh)
 
