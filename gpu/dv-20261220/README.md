@@ -3,7 +3,7 @@
 Rules: [RULES-dv.md](RULES-dv.md) (written before the changes; D2 amended before any timing).
 gpu-maps 8c92dfc -> 1f19dcd, four commits; bpftime 3afe884b8 moves its submodule.
 
-**Kept by the rule as written. Decision: pending (user).**
+**Kept by the rule as written. Decision: kept (user 12-21: "保留并推送").**
 
 ## What changed
 
