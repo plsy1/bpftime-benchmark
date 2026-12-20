@@ -3,7 +3,7 @@
 Rules: [RULES-rf.md](RULES-rf.md) (written before the runs; C5 and C6 amended before any run).
 gpu-maps c22fc05 (code of 01402e2) -> 8c92dfc, seven commits; bpftime's submodule moved to it.
 
-**Kept by the rule as written. Decision: pending (user).**
+**Kept by the rule as written. Decision: kept (user 12-20: "保留并推送").**
 
 ## What changed (no behaviour change)
 
