@@ -3,7 +3,7 @@
 Rules: [RULES-pk.md](RULES-pk.md) (written before the change). gpu-maps 5c8bbea -> 4349f52;
 bpftime moves its submodule.
 
-**Kept by the rule as written. Decision: pending (user).**
+**Kept by the rule as written. Decision: kept (user 12-21: "推送并发布"), released as v0.1.0.**
 
 ## What is added
 
