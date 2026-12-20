@@ -1181,3 +1181,15 @@ and fp16 convolution.
   overflowing: hotspot +21% -> +5.8%, lud +18% -> +2.1%, generation -21% -> -3.7% t/s, FAISS
   IVF +1.1%. Hotspot misses the 5% keep rule by 0.8 points; kept by the user. Drop mode's code
   unchanged (SASS identical); recwait suite PASS with a new by-value case.
+
+### 2026-12-20: gpu-maps refactor, layers one and two (gpu/rf-20261220)
+
+- gpu-maps c22fc05 -> 8c92dfc (seven commits, no behaviour change): the two delivery files
+  split by phase and by concern (the snapshot delivery's 273-line function into per-map
+  steps with one schedule type; the record stream's wait-when-full channel, per-pass trace and
+  pre-waits in files of their own), the helpers both copied once, store accessors in place of
+  hand-computed word offsets, emitter helpers, comments without plan tags or private paths; a
+  new emitter sample test (63 cases). bpftime 446d8b4ee moves its submodule.
+- Checks: emitter text identical, 71 of 71 probe objects identical, suites as before, every
+  record delivered on NVBit, Neutrino and bpftime; timing level on all 13 cells (worst cell's
+  better pass +0.1%).
