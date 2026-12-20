@@ -1204,3 +1204,13 @@ and fp16 convolution.
   objects identical; NVBit tools' machine code identical except the pointer form of the
   drop-mode write (timing level, worst cell's better pass +0.1%). The reader's switch kernel
   split was reverted: it changed the PTX (a struct in local memory).
+
+### 2026-12-21: the device hash map for nvcc hosts (gpu/dh-20261221)
+
+- gpu-maps 5c8bbea: `device/gpu_maps.cuh` gets the device hash map (`make_hash_geom`,
+  `hash_slot`, `hash_insert`, `hash_add`), so NVBit-style hosts can use all five maps. New
+  `test/device_hash`: every thread's `hash_slot` equals the emitter's PTX in the same thread over
+  a real map (3.2 million lookups, sharded and single rows, empty and taken home slots), counts
+  reach the host's mirror exactly, a full map takes max_entries keys; also under a 24-register
+  cap. Device sources, PTX headers and the NVBit tools' existing functions unchanged.
+  bpftime: submodule moved only.
