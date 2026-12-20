@@ -1214,3 +1214,15 @@ and fp16 convolution.
   reach the host's mirror exactly, a full map takes max_entries keys; also under a 24-register
   cap. Device sources, PTX headers and the NVBit tools' existing functions unchanged.
   bpftime: submodule moved only.
+
+### 2026-12-21: packaging gpu-maps 0.1.0 (gpu/pk-20261221)
+
+- gpu-maps 4349f52: version 0.1.0 (`capi/gpu_maps_version.h`; shared libraries with SONAME
+  `.so.0`), `install()`, a CMake package (`find_package(gpu_maps)`, `gpu_maps::` targets),
+  `gpu-maps.pc`, ctest (GPU tests labelled), a GitHub workflow for what needs no GPU, and
+  CHANGELOG.md. Checked: an install used from outside by find_package (the hash map test, nvcc)
+  and by pkg-config (the wait-mode test); ctest 6 of 6; the no-CUDA path as the workflow runs
+  it; bpftime (add_subdirectory) installs nothing of it and its outputs are byte-identical.
+- Correction to the entry above: gpu-maps holds four maps (sum array, per-thread array, device
+  hash map, record stream), all now usable by both probe routes; the thread-local map (1530)
+  stays in bpftime.
